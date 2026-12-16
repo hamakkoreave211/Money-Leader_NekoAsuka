@@ -365,10 +365,31 @@ function bankPassbookText(text,era=''){
     return date+' '+line.slice(m[0].length).replace(/^\.\s*/,'');
   }).join('\n');
 }
+function joinPassbookContinuations(text){
+  const out=[];
+  const dated=/^(?:20\d{2}|\d{1,2})[-/.]\d{1,2}[-/.]\d{1,2}\s+[^*\d]+/;
+  const money=/[*¥]\s*\d+(?:,\d{3})*/g;
+  const continuation=/^(?:[*¥]\s*\d+(?:,\d{3})*\s*){1,2}$/;
+  for(const raw of text.split(/\r?\n/)){
+    const line=raw.trim(),prev=out.at(-1)||'';
+    if(dated.test(prev)&&continuation.test(line)){
+      const a=[...prev.matchAll(money)],b=[...line.matchAll(money)];
+      // A single bare amount on either line is ambiguous without an explicit balance label.
+      if(a.length===0&&b.length===2&&!/\d/.test(prev.replace(dated,''))){
+        out[out.length-1]=prev+' '+line;continue;
+      }
+      if(a.length===1&&b.length===1&&/(?:カード|ATM|払戻)\s+[*¥]\s*[\d,]+\s*(?:セ[ブフ]ン|ENET)[^\n]*$/i.test(prev)){
+        out[out.length-1]=prev+' '+line;continue;
+      }
+    }
+    out.push(raw);
+  }
+  return out.join('\n');
+}
 function passbookNumber(v){return parseOCRYen(String(v??'').normalize('NFKC').trim().replace(/^[¥*]\s*/,''),true)}
 function bankScanRows(text,era='',strict=false,previousBalance=null){
   const rows=[],skipped=[],snapshots=[];let columns=null,date='',segment=0,sourceIndex=-1;
-  for(const raw of bankPassbookText(text,era).split(/\r?\n/)){
+  for(const raw of joinPassbookContinuations(bankPassbookText(text,era)).split(/\r?\n/)){
     sourceIndex++;const line=raw.trim().replace(/(残高\s*[:：]?\s*)\*\s*/g,'$1');if(!line){date='';columns=null;segment++;continue}if(/^【要確認/.test(line)){date='';columns=null;skipped.push(line);segment++;continue}
     if(passbookDateHits(line).length>1){date='';columns=null;segment++;skipped.push(line);continue}
     const h=line.match(/^(?:日付|年月日)\s+(?:摘要|内容)\s+(.+)$/);
