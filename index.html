@@ -437,9 +437,23 @@ function repairPassbookBalanceSuffix(text){
     return [a,b,p,c,d].every(Number.isSafeInteger)&&a>0&&c>0&&p-a===b&&b-c===d?line.slice(0,-1):line;
   }).join('\n');
 }
+function repairPassbookSplitFee(text){
+  const out=[];
+  const fee=/^(20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}\s+\.?\s*手数料)\s+\*\s*([\d,]+)$/;
+  const bare=/^\*\s*([\d,]+)$/;
+  for(const raw of text.split(/\r?\n/)){
+    const a=out.at(-1)?.trim().match(fee),b=raw.trim().match(bare),p=out.at(-2)?.trim().match(/^20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}\s+.+?\*\s*[\d,]+\s+\*\s*([\d,]+)$/);
+    if(a&&b&&p){
+      const [amount,after,before]=[a[2],b[1],p[1]].map(v=>parseOCRYen(v));
+      if([amount,after,before].every(Number.isSafeInteger)&&amount>0&&before-amount===after){out[out.length-1]=a[1]+' *'+a[2]+' *'+b[1];continue}
+    }
+    out.push(raw);
+  }
+  return out.join('\n');
+}
 function bankScanRows(text,era='',strict=false,previousBalance=null){
   const rows=[],skipped=[],snapshots=[];let columns=null,date='',segment=0,sourceIndex=-1;
-  for(const raw of repairPassbookBalanceSuffix(passbookOCRNoise(joinPassbookContinuations(repairPassbookMixedRows(repairPassbookFeeTriplets(bankPassbookText(text,era)))))).split(/\r?\n/)){
+  for(const raw of repairPassbookSplitFee(repairPassbookBalanceSuffix(passbookOCRNoise(joinPassbookContinuations(repairPassbookMixedRows(repairPassbookFeeTriplets(bankPassbookText(text,era))))))).split(/\r?\n/)){
     sourceIndex++;const line=raw.trim().replace(/(残高\s*[:：]?\s*)\*\s*/g,'$1');if(!line){date='';columns=null;segment++;continue}if(/^【要確認/.test(line)){date='';columns=null;skipped.push(line);segment++;continue}
     if(passbookDateHits(line).length>1){date='';columns=null;segment++;skipped.push(line);continue}
     const h=line.match(/^(?:日付|年月日)\s+(?:摘要|内容)\s+(.+)$/);
