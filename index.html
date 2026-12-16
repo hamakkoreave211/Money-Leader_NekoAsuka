@@ -386,6 +386,22 @@ function joinPassbookContinuations(text){
   }
   return out.join('\n');
 }
+function repairPassbookFeeTriplets(text){
+  const lines=text.split(/\r?\n/),out=[];
+  const fee=/^((?:20\d{2}|\d{2})[-/.]\d{1,2}[-/.]\d{1,2}\s+\.?\s*手数料)\s+\*\s*([\d,]+)$/;
+  const bare=/^\*\s*([\d,]+)$/;
+  for(let i=0;i<lines.length;i++){
+    const a=lines[i].match(fee),b=lines[i+1]?.match(bare),c=lines[i+2]?.match(bare);
+    if(a&&b&&c){
+      const [before,amount,after]=[a[2],b[1],c[1]].map(v=>parseOCRYen(v));
+      if([before,amount,after].every(Number.isSafeInteger)&&amount>0&&before-amount===after){
+        out.push(a[1]+' *'+b[1]+' *'+c[1]);i+=2;continue;
+      }
+    }
+    out.push(lines[i]);
+  }
+  return out.join('\n');
+}
 function passbookOCRNoise(text){
   return text.split(/\r?\n/).map(line=>{
     if(/通帳繰越機.*繰越願います|他店支払いの小切手等でご入金のとき|お支払可能時刻は小切手等|詳細は窓口にご照会ください/.test(line)&&! /[*¥]\s*\d/.test(line))return '';
@@ -395,7 +411,7 @@ function passbookOCRNoise(text){
 function passbookNumber(v){return parseOCRYen(String(v??'').normalize('NFKC').trim().replace(/^[¥*]\s*/,''),true)}
 function bankScanRows(text,era='',strict=false,previousBalance=null){
   const rows=[],skipped=[],snapshots=[];let columns=null,date='',segment=0,sourceIndex=-1;
-  for(const raw of passbookOCRNoise(joinPassbookContinuations(bankPassbookText(text,era))).split(/\r?\n/)){
+  for(const raw of passbookOCRNoise(joinPassbookContinuations(repairPassbookFeeTriplets(bankPassbookText(text,era)))).split(/\r?\n/)){
     sourceIndex++;const line=raw.trim().replace(/(残高\s*[:：]?\s*)\*\s*/g,'$1');if(!line){date='';columns=null;segment++;continue}if(/^【要確認/.test(line)){date='';columns=null;skipped.push(line);segment++;continue}
     if(passbookDateHits(line).length>1){date='';columns=null;segment++;skipped.push(line);continue}
     const h=line.match(/^(?:日付|年月日)\s+(?:摘要|内容)\s+(.+)$/);
