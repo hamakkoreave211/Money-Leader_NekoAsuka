@@ -357,7 +357,7 @@ function normalizeBankPayment(t){let v=String(t||'').normalize('NFKC');for(const
 function bankColumnRows(text){const out=[];for(const raw of text.normalize('NFKC').split(/\r?\n/)){const m=raw.trim().match(/^(20\d{2})[年/.\-](\d{1,2})[月/.\-](\d{1,2})日?\s+(.+?)\s+(?:入金|預入)\s*[:：]?\s*([\d,]+|-)\s+(?:出金|払戻)\s*[:：]?\s*([\d,]+|-)\s+残高\s*[:：]?\s*(-?[\d,]+)\s*円?$/);if(!m)continue;const date=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'),num=x=>x==='-'?0:parseOCRYen(x,true),inc=num(m[5]),exp=num(m[6]),balance=parseOCRYen(m[7],true);if(openingLabel(m[4])||!validDate(date)||![inc,exp,balance].every(Number.isSafeInteger)||inc<0||exp<0||Boolean(inc)===Boolean(exp)||Math.max(inc,exp)>999999999)continue;const kind=inc?'income':'expense';out.push({date,kind,amount:inc||exp,balance,...bankMemoDetails(m[4],kind)})}return out}
 function bankPassbookText(text,era=''){
   return text.normalize('NFKC').split(/\r?\n/).map(raw=>{
-    let line=raw.trim();
+    let line=raw.trim().replace(/^[.\x22|\-]+\s*(?=\d{2}[-/.]\d{1,2}[-/.]\d{1,2})/,'').replace(/^0(\d{2}[-/.]\d{1,2}[-/.]\d{1,2})(?=\s|[^\d])/,'$1').replace(/^(\d{2}[-/.]\d{1,2}[-/.]\d{1,2})(?=[ァ-ヶ一-龯])/,'$1 ').replace(/(\d,)\s+(?=\d{3}(?!\d))/g,'$1');
     const m=line.match(/^(?:(令和|平成|昭和|R|H|S)\s*)?(元|\d{1,2})\s*[年/.\-]\s*(\d{1,2})\s*[月/.\-]\s*(\d{1,2})日?(?=\s|[.]|$)/i);
     if(!m)return line;
     const date=eraOCRDate(m[1]||era,m[2],m[3],m[4]);
