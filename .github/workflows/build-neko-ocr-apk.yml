@@ -1,0 +1,53 @@
+name: Build Neko Money OCR APK
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ocr-mlkit
+      - main
+    paths:
+      - 'ocr-android/**'
+      - '.github/workflows/build-neko-ocr-apk.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Compile Android app
+        run: gradle -p ocr-android --no-daemon :app:assembleDebug
+      - name: Verify APK signature and Internet permission
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="ocr-android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK not found}}"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$sdk/build-tools/35.0.0/aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/neko-money-ocr-permissions.txt"
+          if grep -Fq "android.permission.INTERNET" "$RUNNER_TEMP/neko-money-ocr-permissions.txt"; then
+            echo "Unexpected Internet permission" >&2
+            exit 1
+          fi
+          cp "$apk" "$RUNNER_TEMP/NekoMoneyOCR.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NekoMoneyOCR-APK
+          path: |
+            ${{ runner.temp }}/NekoMoneyOCR.apk
+            ${{ runner.temp }}/neko-money-ocr-permissions.txt
+          if-no-files-found: error
+          retention-days: 7
