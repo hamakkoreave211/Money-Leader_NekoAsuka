@@ -386,10 +386,16 @@ function joinPassbookContinuations(text){
   }
   return out.join('\n');
 }
+function passbookOCRNoise(text){
+  return text.split(/\r?\n/).map(line=>{
+    if(/通帳繰越機.*繰越願います|他店支払いの小切手等でご入金のとき|お支払可能時刻は小切手等|詳細は窓口にご照会ください/.test(line)&&! /[*¥]\s*\d/.test(line))return '';
+    return line.replace(/((?:カード|ATM|払戻)\s+[*¥]\s*[\d,]+)\s*(?:セ[ブフ][゛"]?ン|ENET)\s*[-ー]\s*\d{6,8}(?=\s|$)/gi,'$1').replace(/((?:タコウ|他行)\s+[*¥]\s*[\d,]+)\s*\(\d{3,4}-\d{3,4}\)(?=\s|$)/g,'$1');
+  }).join('\n');
+}
 function passbookNumber(v){return parseOCRYen(String(v??'').normalize('NFKC').trim().replace(/^[¥*]\s*/,''),true)}
 function bankScanRows(text,era='',strict=false,previousBalance=null){
   const rows=[],skipped=[],snapshots=[];let columns=null,date='',segment=0,sourceIndex=-1;
-  for(const raw of joinPassbookContinuations(bankPassbookText(text,era)).split(/\r?\n/)){
+  for(const raw of passbookOCRNoise(joinPassbookContinuations(bankPassbookText(text,era))).split(/\r?\n/)){
     sourceIndex++;const line=raw.trim().replace(/(残高\s*[:：]?\s*)\*\s*/g,'$1');if(!line){date='';columns=null;segment++;continue}if(/^【要確認/.test(line)){date='';columns=null;skipped.push(line);segment++;continue}
     if(passbookDateHits(line).length>1){date='';columns=null;segment++;skipped.push(line);continue}
     const h=line.match(/^(?:日付|年月日)\s+(?:摘要|内容)\s+(.+)$/);
