@@ -1,0 +1,310 @@
+package jp.neko.moneyocr;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
+import android.graphics.Rect;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.PersistableBundle;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import androidx.core.content.FileProvider;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** A data-free native OCR companion: photographs stay in app cache only until recognition. */
+public final class MainActivity extends Activity {
+    private static final int PICK = 101, CAPTURE = 102;
+    private final ExecutorService decoder = Executors.newSingleThreadExecutor();
+    private TextRecognizer recognizer;
+    private File pendingPhoto;
+    private Button photoButton, pickButton, copyButton, returnButton;
+    private CheckBox alignRows;
+    private EditText output;
+    private TextView status;
+    private boolean busy, disposed;
+    private Text lastText;
+
+    @Override public void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        // Models come bundled with the APK. Reuse this recognizer for subsequent images.
+        recognizer = TextRecognition.getClient(new JapaneseTextRecognizerOptions.Builder().build());
+        if (saved != null) {
+            String path = saved.getString("pendingPhoto");
+            if (path != null) {
+                File candidate = new File(path);
+                if (candidate.getParentFile() != null && candidate.getParentFile().equals(captureDirectory())) pendingPhoto = candidate;
+            }
+        }
+        purgeStaleCaptures();
+        makeUi();
+        if (saved == null) acceptSharedImage(getIntent());
+    }
+    /** Only process an explicitly shared, read-granted content URI. */
+    @SuppressWarnings("deprecation")
+    private void acceptSharedImage(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        String mime = intent.getType();
+        if (mime == null || !mime.startsWith("image/")) return;
+        Uri uri;
+        try {
+            uri = Build.VERSION.SDK_INT >= 33
+                ? intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class)
+                : intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        } catch (RuntimeException e) {
+            status.setText("共有画像を読み取れませんでした。");
+            return;
+        }
+        if (uri != null && "content".equals(uri.getScheme())) recognize(uri, null);
+        else status.setText("画像を選んでください。");
+    }
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private File captureDirectory() { return new File(getCacheDir(), "ocr_capture"); }
+    private void purgeStaleCaptures() {
+        File[] files = captureDirectory().listFiles();
+        if (files != null) for (File f : files) {
+            if (!f.equals(pendingPhoto) && System.currentTimeMillis() - f.lastModified() > 86400000L) f.delete();
+        }
+    }
+    private void makeUi() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(18), dp(18), dp(18));
+        scroll.addView(root);
+        TextView title = new TextView(this);
+        title.setText("ネコ飛鳥 OCR"); title.setTextSize(25); title.setGravity(Gravity.CENTER_VERTICAL);
+        root.addView(title);
+        TextView note = new TextView(this);
+        note.setText("Google ML Kit（日本語・端末内認識）\n通帳は1ページずつ、文字が正面を向くように撮影してください。");
+        note.setPadding(0,dp(8),0,dp(8)); root.addView(note);
+        alignRows = new CheckBox(this);
+        alignRows.setText("通帳の行を横方向に整列する");
+        alignRows.setChecked("passbook".equals(getIntent().getStringExtra("layout")));
+        root.addView(alignRows);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        photoButton = button("撮影する", this::takePhoto);
+        pickButton = button("画像を選ぶ", this::pickPhoto);
+        actions.addView(photoButton,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        actions.addView(pickButton,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        root.addView(actions);
+        status = new TextView(this);
+        status.setText("画像を1枚選んでください。");
+        status.setPadding(0,dp(12),0,dp(8)); root.addView(status);
+        output = new EditText(this);
+        output.setMinLines(9); output.setGravity(Gravity.TOP|Gravity.START);
+        output.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        output.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        output.setHint("読み取った文字がここに表示されます。");
+        output.setSaveEnabled(false);
+        root.addView(output,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        copyButton = button("認識文字をコピー", () -> copy(false));
+        returnButton = button("コピーして台帳へ戻る", () -> copy(true));
+        root.addView(copyButton); root.addView(returnButton);
+        copyButton.setEnabled(false); returnButton.setEnabled(false);
+        alignRows.setOnCheckedChangeListener((view,on) -> {
+            if (!busy && lastText != null) output.setText(render(lastText,on));
+        });
+        setContentView(scroll);
+        root.setFocusableInTouchMode(true); root.requestFocus();
+    }
+    private Button button(String label, Runnable action) {
+        Button b = new Button(this); b.setText(label); b.setAllCaps(false);
+        b.setOnClickListener(v -> action.run()); return b;
+    }
+    private void setBusy(boolean value) {
+        busy=value; photoButton.setEnabled(!value); pickButton.setEnabled(!value);
+        alignRows.setEnabled(!value); output.setEnabled(!value);
+        copyButton.setEnabled(!value && output.length()>0); returnButton.setEnabled(!value && output.length()>0);
+    }
+    private void pickPhoto() {
+        if (busy) return;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+        try { startActivityForResult(i,PICK); }
+        catch (RuntimeException e) { status.setText("画像選択画面を開けませんでした。"); }
+    }
+    private void takePhoto() {
+        if (busy) return;
+        try {
+            File dir=captureDirectory();
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("capture cache");
+            pendingPhoto=File.createTempFile("scan_",".jpg",dir);
+            Uri uri=FileProvider.getUriForFile(this,getPackageName()+".files",pendingPhoto);
+            Intent i=new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            i.putExtra(MediaStore.EXTRA_OUTPUT,uri);
+            i.setClipData(ClipData.newRawUri("OCR",uri));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            startActivityForResult(i,CAPTURE);
+        } catch (Exception e) {
+            if (pendingPhoto != null) pendingPhoto.delete();
+            pendingPhoto=null; status.setText("カメラを開けませんでした。画像選択をお試しください。");
+        }
+    }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (pendingPhoto != null) state.putString("pendingPhoto",pendingPhoto.getAbsolutePath());
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data) {
+        super.onActivityResult(request,result,data);
+        if (request == CAPTURE) {
+            File photo=pendingPhoto; pendingPhoto=null;
+            if (photo == null) return;
+            if (result == RESULT_OK && photo.length()>0) {
+                Uri uri=FileProvider.getUriForFile(this,getPackageName()+".files",photo);
+                revokeUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                recognize(uri,photo);
+            } else { photo.delete(); status.setText("撮影を中止しました。"); }
+        } else if (request == PICK && result == RESULT_OK && data != null && data.getData() != null) {
+            recognize(data.getData(),null);
+        }
+    }
+    /** Decode at bounded resolution with orientation handling; no upsampling. */
+    private Bitmap decode(Uri uri, boolean passbook) throws IOException {
+        int longSide=passbook?3600:2800;
+        long pixelLimit=passbook?9_000_000L:6_000_000L;
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),uri),(d,info,src)->{
+            int w=info.getSize().getWidth(),h=info.getSize().getHeight();
+            double scale=Math.min(1.0,Math.min((double)longSide/Math.max(w,h),Math.sqrt((double)pixelLimit/((double)w*h))));
+            d.setTargetSize(Math.max(1,(int)Math.round(w*scale)),Math.max(1,(int)Math.round(h*scale)));
+            d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+            d.setMemorySizePolicy(ImageDecoder.MEMORY_POLICY_LOW_RAM);
+        });
+    }
+    private void recognize(Uri uri, File temporary) {
+        if (busy || disposed) { if (temporary!=null) temporary.delete(); return; }
+        final boolean passbook=alignRows.isChecked();
+        final long start=SystemClock.elapsedRealtime();
+        lastText=null; output.setText(""); setBusy(true);
+        status.setText("画像準備中…");
+        decoder.execute(() -> {
+            Bitmap bitmap=null;
+            try {
+                bitmap=decode(uri,passbook);
+                if (bitmap==null) throw new IOException("empty bitmap");
+                final Bitmap image=bitmap;
+                final long prepared=SystemClock.elapsedRealtime();
+                final int w=image.getWidth(),h=image.getHeight();
+                runOnUiThread(() -> {
+                    if (disposed) { image.recycle(); if (temporary != null) temporary.delete(); return; }
+                    status.setText("端末内OCRで読み取り中…");
+                    try {
+                        recognizer.process(InputImage.fromBitmap(image,0)).addOnCompleteListener(task -> {
+                            try {
+                                if (disposed) return;
+                                long end=SystemClock.elapsedRealtime();
+                                if (task.isSuccessful() && task.getResult()!=null && !task.getResult().getText().trim().isEmpty()) {
+                                    lastText=task.getResult();
+                                    output.setText(render(lastText,passbook));
+                                    status.setText(String.format(Locale.JAPAN,"%d×%d px ／ 画像準備 %.2f秒 ／ OCR %.2f秒 ／ 合計 %.2f秒\n原本と文字・数値を確認してください。",
+                                        w,h,(prepared-start)/1000.0,(end-prepared)/1000.0,(end-start)/1000.0));
+                                } else { status.setText("文字を認識できませんでした。拡大して撮影し直してください。"); }
+                            } finally {
+                                image.recycle(); if (temporary != null) temporary.delete();
+                                if (!disposed) setBusy(false);
+                            }
+                        });
+                    } catch (RuntimeException e) {
+                        image.recycle(); if (temporary!=null) temporary.delete();
+                        if (!disposed) { status.setText("OCRを実行できませんでした。再試行してください。"); setBusy(false); }
+                    }
+                });
+            } catch (Exception | OutOfMemoryError e) {
+                if (bitmap!=null) bitmap.recycle();
+                if (temporary!=null) temporary.delete();
+                runOnUiThread(() -> { if (!disposed) { status.setText("画像を読み込めませんでした。別の画像または小さな画像を選択してください。");setBusy(false); } });
+            }
+        });
+    }
+    private static final class Segment {
+        final String text; final Rect box;
+        Segment(String text,Rect box){this.text=text;this.box=new Rect(box);}
+    }
+    private static String render(Text text,boolean rows) {
+        if (!rows) return text.getText();
+        List<Segment> segments=new ArrayList<>();
+        for (Text.TextBlock b:text.getTextBlocks()) for (Text.Line l:b.getLines()) {
+            Rect box=l.getBoundingBox();
+            if (box==null || box.height()<=0) return text.getText();
+            segments.add(new Segment(l.getText(),box));
+        }
+        if (segments.isEmpty()) return text.getText();
+        segments.sort(Comparator.comparingInt((Segment s)->s.box.centerY()).thenComparingInt(s->s.box.left));
+        List<List<Segment>> lines=new ArrayList<>();
+        for (Segment s:segments) {
+            List<Segment> current=lines.isEmpty()?null:lines.get(lines.size()-1);
+            if (current==null || !sameLine(current.get(0).box,s.box)) {
+                current=new ArrayList<>(); lines.add(current);
+            }
+            current.add(s);
+        }
+        StringBuilder result=new StringBuilder();
+        for (List<Segment> line:lines) {
+            line.sort(Comparator.comparingInt(s->s.box.left));
+            if (result.length()>0) result.append('\n');
+            boolean first=true;
+            for (Segment s:line) {
+                if (!first) result.append("   "); first=false;
+                result.append(s.text.trim());
+            }
+        }
+        return result.toString();
+    }
+    private static boolean sameLine(Rect a,Rect b) {
+        int min=Math.min(a.height(),b.height());
+        int overlap=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
+        return overlap>=min*0.55 && Math.abs(a.centerY()-b.centerY())<=min*0.65;
+    }
+    private void copy(boolean returnToLedger) {
+        String result=output.getText().toString().trim();
+        if (busy || result.isEmpty()) return;
+        ClipboardManager clipboard=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard==null) { status.setText("クリップボードを利用できません。");return; }
+        ClipData clip=ClipData.newPlainText("OCR文字",result);
+        if (Build.VERSION.SDK_INT>=33) {
+            PersistableBundle extras=new PersistableBundle();
+            extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);
+            clip.getDescription().setExtras(extras);
+        }
+        clipboard.setPrimaryClip(clip);
+        status.setText("コピーしました。台帳で貼り付け、原本と照合してください。");
+        if (returnToLedger) finish();
+    }
+    @Override protected void onDestroy() {
+        disposed=true;
+        decoder.shutdown();
+        if (recognizer!=null) recognizer.close();
+        if (isFinishing() && pendingPhoto!=null) pendingPhoto.delete();
+        super.onDestroy();
+    }
+}
