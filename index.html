@@ -426,6 +426,14 @@ function bankScanRows(text,era='',strict=false,previousBalance=null){
   reconcileStatementDirections(rows,snapshots,previousBalance);
   return {rows,skipped,snapshots};
 }
+function passbookReversedPair(previous,row,next){
+  if(!next||!row||row.kind||row.balanceOnly||next.balanceOnly||next.reviewReason||!/\*\s*[\d,]+\s+\*\s*[\d,]+\s*$/.test(row.raw||''))return null;
+  const a=row.amount,b=row.balance,n=next.amount,z=next.balance;
+  if(![previous,a,b,n,z].every(Number.isSafeInteger)||a<=0||b<=0||n<=0||a===b)return null;
+  const candidates=[[a,b],[b,a]].filter(([amount,balance])=>amount<=999999999&&Math.abs(balance-previous)===amount&&Math.abs(z-balance)===n&&(!next.kind||next.kind===(z>balance?'income':'expense')));
+  if(candidates.length!==1||candidates[0][1]===b)return null;
+  const [amount,balance]=candidates[0];return {amount,balance,kind:balance>previous?'income':'expense'};
+}
 function reconcileStatementDirections(rows,snapshots=[],previousBalance=null){
   const groups=new Map();for(const r of rows){if(!groups.has(r.segment))groups.set(r.segment,[]);groups.get(r.segment).push(r)}
   for(const group of groups.values()){
@@ -437,8 +445,10 @@ function reconcileStatementDirections(rows,snapshots=[],previousBalance=null){
     const supplied=groups.size===1&&Number.isSafeInteger(previousBalance);
     let prev=!reverse&&opening?{balance:opening.amount}:supplied?{balance:previousBalance}:null;
     const knownOrder=forward||reverse||!!opening||supplied;
-    for(const r of ordered){
+    for(const [i,r] of ordered.entries()){
       if(prev&&Number.isSafeInteger(r.balance)&&Number.isSafeInteger(prev.balance)){
+        const pair=knownOrder?passbookReversedPair(prev.balance,r,ordered[i+1]):null;
+        if(pair)Object.assign(r,pair,bankMemoDetails(r.memo,pair.kind),{inferredFromBalance:true,reviewReason:'前後残高による金額・残高の列逆転候補：原本確認が必要'});
         const delta=r.balance-prev.balance,k=delta>0?'income':'expense';
         r.previousPassbookBalance=prev.balance;r.balanceDelta=delta;
         if(r.balanceOnly){
