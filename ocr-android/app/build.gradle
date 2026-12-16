@@ -17,6 +17,8 @@ android {
     }
 }
 dependencies {
+    // Align Kotlin standard-library modules brought in by AndroidX and ML Kit.
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.core:core:1.13.1'
     implementation 'com.google.mlkit:text-recognition-japanese:16.0.1'
 }
