@@ -53,9 +53,7 @@ public final class MainActivity extends Activity {
     private CheckBox alignRows;
     private EditText output;
     private TextView status;
-    private boolean busy, disposed, modelReady;
-    private boolean preparingModel;
-    private Uri queuedUri; private File queuedPhoto;
+    private boolean busy, disposed;
     private Text lastText;
     private String lastResultJson;
     private String ledgerId, ledgerMode, ledgerAction;
@@ -72,7 +70,7 @@ public final class MainActivity extends Activity {
             }
         }
         OcrTransferImage.purge(this);
-        // Japanese model is provided locally by Google Play services after initial download.
+        // Models come bundled with the APK. Reuse this recognizer for subsequent images.
         recognizer = TextRecognition.getClient(new JapaneseTextRecognizerOptions.Builder().build());
         if (saved != null) {
             String path = saved.getString("pendingPhoto");
@@ -83,32 +81,10 @@ public final class MainActivity extends Activity {
         }
         purgeStaleCaptures();
         makeUi();
-        prepareModel(saved==null?ledgerAction:null);
-    }
-    private void prepareModel(String initialAction) {
-        if(preparingModel||disposed)return;
-        preparingModel=true;setBusy(true);status.setText("日本語OCRモデルを確認しています…");
-        decoder.execute(()->{
-            try{
-                OcrModel.ensure(this,recognizer,msg->runOnUiThread(()->{if(!disposed)status.setText(msg);}));
-                runOnUiThread(()->{
-                    if(disposed||isFinishing())return;
-                    preparingModel=false;modelReady=true;setBusy(false);
-                    status.setText("画像を1枚選んでください。");
-                    if(queuedUri!=null){Uri uri=queuedUri;File photo=queuedPhoto;queuedUri=null;queuedPhoto=null;recognize(uri,photo);}
-                    else if("camera".equals(initialAction))takePhoto();
-                    else if("gallery".equals(initialAction))pickPhoto();
-                });
-            }catch(Exception error){
-                runOnUiThread(()->{
-                    if(disposed||isFinishing())return;
-                    preparingModel=false;modelReady=false;setBusy(false);
-                    if(queuedPhoto!=null)queuedPhoto.delete();queuedUri=null;queuedPhoto=null;
-                    String message="日本語OCRモデルの準備が未完了です。通信状態とGoogle Play開発者サービスを確認して再試行してください。";
-                    if(ledgerId!=null)finishError(message);else status.setText(message);
-                });
-            }
-        });
+        if (ledgerId!=null && saved==null) {
+            if ("camera".equals(ledgerAction)) photoButton.post(this::takePhoto);
+            else if ("gallery".equals(ledgerAction)) pickButton.post(this::pickPhoto);
+        }
     }
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private File captureDirectory() { return new File(getCacheDir(), "ocr_capture"); }
@@ -156,7 +132,7 @@ public final class MainActivity extends Activity {
         if (ledgerId==null) { root.addView(copyButton);root.addView(returnButton); }
         else {
             alignRows.setEnabled(false);alignRows.setVisibility(View.GONE);
-            root.addView(button("読取を中止して台帳に戻る",()->{if(!busy||preparingModel)finish();}));
+            root.addView(button("読取を中止して台帳に戻る",()->{if(!busy)finish();}));
         }
         copyButton.setEnabled(false); returnButton.setEnabled(false);
         alignRows.setOnCheckedChangeListener((view,on) -> {
@@ -176,14 +152,12 @@ public final class MainActivity extends Activity {
     }
     private void pickPhoto() {
         if (busy) return;
-        if(!modelReady){prepareModel("gallery");return;}
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
         try { startActivityForResult(i,PICK); }
         catch (RuntimeException e) { status.setText("画像選択画面を開けませんでした。"); }
     }
     private void takePhoto() {
         if (busy) return;
-        if(!modelReady){prepareModel("camera");return;}
         try {
             File dir=captureDirectory();
             if (!dir.exists() && !dir.mkdirs()) throw new IOException("capture cache");
@@ -237,9 +211,6 @@ public final class MainActivity extends Activity {
         return 0L;
     }
     private void recognize(Uri uri, File temporary) {
-        if(preparingModel&&!disposed){
-            if(queuedPhoto!=null)queuedPhoto.delete();queuedUri=uri;queuedPhoto=temporary;return;
-        }
         if (busy || disposed) { if (temporary!=null) temporary.delete(); return; }
         final boolean passbook=alignRows.isChecked();
         final boolean vending="vending".equals(ledgerMode);
@@ -388,9 +359,8 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         disposed=true;
         if(ledgerId!=null&&!delivered)OcrTransferImage.discard(this,ledgerId);
-        if(preparingModel)decoder.shutdownNow();else decoder.shutdown();
+        decoder.shutdown();
         if (recognizer!=null) recognizer.close();
-        if(queuedPhoto!=null)queuedPhoto.delete();
         if (isFinishing() && pendingPhoto!=null) pendingPhoto.delete();
         super.onDestroy();
     }

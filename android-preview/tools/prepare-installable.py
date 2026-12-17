@@ -24,23 +24,8 @@ a=s.index("function receivedPanel(){")
 b=s.index("\n\nwindow.addEventListener('pagehide',stopCamera)",a)
 s=s[:a]+"""function receivedPanel(){return el('p','旧版の移行候補は、Chrome版で必要な明細を確認・保存してからJSONバックアップで移行してください。アプリには個人明細を同梱しません。','muted')}"""+s[b:]
 once('<p class="muted">P189 第6工程 Android統合検証版</p>',
-     '<p class="muted">P192 Androidアプリ版（超軽量・端末内OCR）</p><button type="button" id="pinHomeShortcut" style="margin-bottom:8px">ホーム画面に追加</button><p id="pinHomeStatus" class="muted" role="status" hidden></p>')
-once("installNativeLedger();", """installNativeLedger();
-const pinHomeButton=$('pinHomeShortcut'), pinHomeStatus=$('pinHomeStatus');
-pinHomeButton.onclick=async()=>{
-  pinHomeButton.disabled=true; pinHomeStatus.hidden=false;
-  pinHomeStatus.textContent='ホーム画面への追加を申請中…';
-  const fallback='アプリ一覧で「ネコ飛鳥流金銭管理台帳」を長押しし、ホーム画面に移動してください。';
-  try{
-    if(typeof window.nekoOCR?.pinShortcut!=='function') {pinHomeStatus.textContent=fallback;return}
-    const status=await window.nekoOCR.pinShortcut();
-    pinHomeStatus.textContent=status==='requested'
-      ?'追加の確認画面が表示されたら承認してください。表示されない場合はホーム画面を確認し、必要に応じてアプリ一覧から追加してください。'
-      :'お使いのホームアプリは自動追加に対応していません。'+fallback;
-  }catch(e){pinHomeStatus.textContent='追加を申請できませんでした。'+fallback}
-  finally{pinHomeButton.disabled=false}
-};""")
-once("P188のAPKビルドは成功済み。P189更新版のAndroid実機確認は未実施。","P192：日本語OCRの初回モデル取得はGoogle Play開発者サービス経由。画像認識は取得後に端末内で実行。公式明細ファイル取り込み・照合、既存の保存領域を維持。Android実機確認は未実施。")
+     '<p class="muted">P193 Androidアプリ版（日本語OCR内蔵）</p>')
+once("P188のAPKビルドは成功済み。P189更新版のAndroid実機確認は未実施。","P193：日本語OCR内蔵（初回モデル取得不要）。公式明細ファイル取り込み・照合、既存の保存領域を維持。Android実機確認は未実施。")
 once('<script src="neko-native-ocr-bridge.js"></script>','<script src="neko-native-ocr-bridge.js"></script><script src="statement-import.js"></script>')
 once("['note','手書きのノート']];","['note','手書きのノート'],['statement','公式明細（CSV・PDF・履歴）']];")
 once("if(mode.value==='note'){content.append", "if(mode.value==='statement'){window.statementImportPanel(content);return}\n  if(mode.value==='note'){content.append")

@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- ML Kit optional modules are downloaded by Google Play services. No direct Internet permission. -->
+    <!-- Bundled local recognition. No Internet permission. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
     <application android:label="ネコ飛鳥流金銭管理台帳" android:allowBackup="false"
         android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true" android:icon="@drawable/ic_ledger">
-        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr_japanese"/>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

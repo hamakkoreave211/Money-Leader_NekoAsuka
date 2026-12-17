@@ -36,7 +36,6 @@ final class StatementReader {
             if(pdf){
                 StringBuilder result=new StringBuilder();
                 try(TextRecognizer recognizer=TextRecognition.getClient(new JapaneseTextRecognizerOptions.Builder().build())){
-                    OcrModel.ensure(context,recognizer,msg->{});
                     try(ParcelFileDescriptor descriptor=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);
                         PdfRenderer renderer=new PdfRenderer(descriptor)){
                         pages=renderer.getPageCount();
