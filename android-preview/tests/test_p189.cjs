@@ -12,7 +12,7 @@ class Element {
 }
 const doc={body:new Element('body'),createElement:t=>new Element(t),createTextNode:s=>String(s),getElementById(id){if(!this.nodes.has(id))this.nodes.set(id,new Element());return this.nodes.get(id)},nodes:new Map(),addEventListener(){},querySelectorAll:s=>doc.body.querySelectorAll(s),querySelector:s=>doc.body.querySelector(s)};
 const store=new Map(),c=vm.createContext({console,document:doc,window:{addEventListener(){},location:{href:''}},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},navigator:{},alert:msg=>{throw Error(msg)},confirm:()=>true,URL,Blob,crypto:require('node:crypto').webcrypto,setTimeout:()=>0,clearTimeout(){},requestAnimationFrame(){},performance,location:{href:'https://example.test/index.html'},TextEncoder,TextDecoder});
-const script=fs.readFileSync(process.argv[2]||'index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+const html=fs.readFileSync(process.argv[2]||'index.html','utf8');assert(html.includes('.income{color:#1759b5}'));assert(html.includes('.expense{color:#b91c1c}'));const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 vm.runInContext(script.replace("drawImages();switchTab('home');","/* mock test startup */"),c);
 const run=x=>vm.runInContext(x,c),json=x=>JSON.parse(run('JSON.stringify('+x+')'));
 run('render=()=>{};drawImages=()=>{};review=()=>{};state={version:1,opening:1000,entries:[],bankAccounts:[{id:"a",name:"銀行A",opening:10000}],bankEntries:[]};');
