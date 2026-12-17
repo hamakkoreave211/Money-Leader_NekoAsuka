@@ -5,11 +5,11 @@ android {
     namespace 'jp.neko.moneyocr'
     compileSdk 35
     defaultConfig {
-        applicationId 'jp.neko.moneyocr'
+        applicationId 'jp.neko.moneyledger'
         minSdk 28
         targetSdk 34
-        versionCode 3
-        versionName '2.1-phase6-preview'
+        versionCode 4
+        versionName 'P189'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
