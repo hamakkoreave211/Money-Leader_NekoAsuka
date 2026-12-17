@@ -30,7 +30,7 @@ function createNekoOCRBridge(native,opts={}){
       if(!/^[A-Za-z0-9_-]{1,80}$/.test(id))return reject(Error('要求IDが不正です。'));
       const p={id,kind,mode:extra.mode,resolve,reject,receiving:false,timer:null};
       pending=p;
-      p.timer=setTimeout(()=>cancel(p,Error('操作がタイムアウトしました。再試行してください。')),timeout);
+      p.timer=setTimeout(()=>cancel(p,Error('操作がタイムアウトしました。再試行してください。')),kind==='statement'?Math.max(timeout,900000):timeout);
       try{post({type:kind,id,...extra})}catch(e){finish(p,e)}
     });
   }
@@ -43,6 +43,9 @@ function createNekoOCRBridge(native,opts={}){
       if(p.kind==='backup'){
         if(v.saved!==true)throw Error('バックアップ保存を確認できませんでした。');
         finish(p,null,true);
+      }else if(p.kind==='statement'){
+        if(!['text','pdf'].includes(v.format)||typeof v.text!=='string'||v.text.length>240000||!Number.isSafeInteger(v.pages)||v.pages<0||v.pages>10)throw Error('明細の形式が不正です。');
+        finish(p,null,{format:v.format,text:v.text,pages:v.pages});
       }else if(p.kind==='pinShortcut'){
         if(!['requested','unsupported'].includes(v.status))throw Error('ホーム画面追加の応答が不正です。');
         finish(p,null,v.status);
@@ -74,6 +77,7 @@ function createNekoOCRBridge(native,opts={}){
     backup(data){if(typeof data!=='string'||!data||data.length>5*1024*1024)return Promise.reject(Error('バックアップが大きすぎます。'));return begin('backup',{data})},
     restore(){return begin('restore')},
     pinShortcut(){return begin('pinShortcut')},
+    statement(){return begin('statement')},
     cancel(){if(pending)cancel(pending,Error('操作を中止しました。'))}
   };
 }

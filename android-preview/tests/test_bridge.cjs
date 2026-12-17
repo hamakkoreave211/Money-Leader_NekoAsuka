@@ -31,6 +31,7 @@ const create=require('../app/src/main/assets/neko-native-ocr-bridge.js');
  const pin=bridge.pinShortcut();assert.deepEqual(posts.at(-1),{type:'pinShortcut',id:'request-9'});await bridge.receive(JSON.stringify({id:'request-9',status:'requested'}));assert.equal(await pin,'requested');
  const unsupported=bridge.pinShortcut();await bridge.receive(JSON.stringify({id:'request-10',status:'unsupported'}));assert.equal(await unsupported,'unsupported');
  const invalid=bridge.pinShortcut();const invalidResult=assert.rejects(invalid,/応答が不正/);await bridge.receive(JSON.stringify({id:'request-11',status:'pinned'}));await invalidResult;
+ const file=bridge.statement();assert.equal(posts.at(-1).type,'statement');await bridge.receive(JSON.stringify({id:'request-12',format:'text',text:'日付,摘要,出金',pages:0}));assert.deepEqual(await file,{format:'text',text:'日付,摘要,出金',pages:0});
  const timeout=create(native,{idFactory:()=> 'timeout',timeoutMs:5,fetchImage:async()=>blob});
  await assert.rejects(timeout.recognize('jp'),/タイムアウト/);
  assert(posts.some(v=>v.type==='cancel'&&v.id==='timeout'));

@@ -36,7 +36,7 @@ import java.util.Collections;
 public final class LedgerActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String PAGE = ORIGIN + "/assets/index.html";
-    private static final int OCR = 201, LOAD_JSON = 202, SAVE_JSON = 203;
+    private static final int OCR = 201, LOAD_JSON = 202, SAVE_JSON = 203, READ_STATEMENT = 204;
     private static final int MAX_BACKUP = 5 * 1024 * 1024;
     private WebView web;
     private boolean closed;
@@ -45,6 +45,8 @@ public final class LedgerActivity extends Activity {
     private String backupId, backupJson;
     private JavaScriptReplyProxy restoreReply;
     private String restoreId;
+    private String statementId;
+    private JavaScriptReplyProxy statementReply;
     private boolean writing;
     private static final class Transfer {
         final String id,mime;
@@ -75,7 +77,7 @@ public final class LedgerActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (PAGE.equals(url) || (ORIGIN + "/assets/neko-native-ocr-bridge.js").equals(url)) {
+                if (PAGE.equals(url) || (ORIGIN + "/assets/neko-native-ocr-bridge.js").equals(url) || (ORIGIN + "/assets/statement-import.js").equals(url)) {
                     WebResourceResponse response = loader.shouldInterceptRequest(request.getUrl());
                     if (response != null) return response;
                 }
@@ -113,7 +115,7 @@ public final class LedgerActivity extends Activity {
             });
         web.loadUrl(PAGE);
     }
-    private boolean busy() { return session.current()!=null||backupId!=null||restoreId!=null||writing; }
+    private boolean busy() { return session.current()!=null||backupId!=null||restoreId!=null||statementId!=null||writing; }
     private void releaseTransfer(String id){
         Transfer t=imageTransfer;
         if(t!=null && t.id.equals(id)){imageTransfer=null;OcrTransferImage.discard(this,id);}
@@ -131,6 +133,7 @@ public final class LedgerActivity extends Activity {
                 case "releaseImage": releaseTransfer(id);break;
                 case "restore": startRestore(id,reply);break;
                 case "pinShortcut": pinHomeShortcut(id,reply);break;
+                case "statement": startStatement(id,reply);break;
                 case "backup": startBackup(id, msg.optString("data"), reply); break;
                 default: error(reply,id,"未対応の操作です。");
             }
@@ -190,6 +193,14 @@ public final class LedgerActivity extends Activity {
         try{startActivityForResult(pick,LOAD_JSON);}
         catch(RuntimeException e){restoreId=null;restoreReply=null;error(reply,id,"バックアップを選択できませんでした。");}
     }
+    private void startStatement(String id,JavaScriptReplyProxy reply){
+        if(busy()){error(reply,id,"他の処理中です。");return;}
+        statementId=id;statementReply=reply;
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/*","application/csv","application/pdf","application/vnd.ms-excel","application/octet-stream"});
+        try{startActivityForResult(pick,READ_STATEMENT);}
+        catch(RuntimeException e){statementId=null;statementReply=null;error(reply,id,"明細ファイルを選択できませんでした。");}
+    }
     private void clearBackup() { backupId=null;backupJson=null;backupReply=null; }
     private void send(JavaScriptReplyProxy reply, String data) {
         if (closed || reply == null || !PAGE.equals(web.getUrl())) return;
@@ -223,6 +234,19 @@ public final class LedgerActivity extends Activity {
             }catch(JSONException e){
                 OcrTransferImage.discard(this,id);error(reply,id,"認識結果または原画像を受信できませんでした。");
             }
+        } else if(request==READ_STATEMENT){
+            String id=statementId;JavaScriptReplyProxy reply=statementReply;statementId=null;statementReply=null;
+            if(id==null)return;
+            if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"明細の選択を中止しました。");return;}
+            Uri source=data.getData();writing=true;
+            new Thread(()->{
+                String payload=null,problem=null;
+                try{payload=StatementReader.read(this,source).put("id",id).toString();}
+                catch(java.io.IOException e){problem=e.getMessage();}
+                catch(Exception|OutOfMemoryError e){problem="明細を読み取れませんでした。PDFの場合は日本語OCRモデルの準備・通信状態を確認し、10ページ以下で再試行してください。";}
+                final String value=payload,message=problem;
+                runOnUiThread(()->{writing=false;if(value==null)error(reply,id,message==null?"読み取り失敗":message);else send(reply,value);});
+            },"statement-read").start();
         } else if(request==LOAD_JSON){
             String id=restoreId;JavaScriptReplyProxy reply=restoreReply;restoreId=null;restoreReply=null;
             if(id==null)return;

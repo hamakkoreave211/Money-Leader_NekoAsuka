@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const {csv,guess,dateOf,money,parse}=require('../app/src/main/assets/statement-import.js');
+let table=csv('\uFEFF日付,摘要,入金額,出金額,残高\r\n2026/12/01,"給与,本社","10,000",0,"20,000"\r\n2026/12/02,ﾀｺｳ,0,"1,200","18,800"');
+let rows=parse(table.slice(1),guess(table[0]));
+assert.deepEqual(rows.rows.map(r=>[r.date,r.kind,r.amount,r.balance]),[['2026-12-01','income',10000,20000],['2026-12-02','expense',1200,18800]]);
+assert.equal(rows.rows[0].memo,'給与,本社');
+table=csv('日付,取引内容,取引区分,取引金額（円）\n2026-12-01 10:00,店A,支払い,100\n2026-12-02,チャージ,入金,1000\n2026-12-02,不明,,100');
+rows=parse(table.slice(1),guess(table[0]),{payment:true});
+assert.equal(rows.rows.length,2);assert(rows.rows[0].eligible);assert(!rows.rows[1].eligible);assert.equal(rows.errors.length,1);
+assert.equal(dateOf('2026/02/30'),'');assert.equal(money('100.2'),null);assert.throws(()=>csv('a,"b'));
+table=csv('日付,摘要,入金,出金\n2026-12-01,不正,100,100\n2026-12-02,繰越,100,0\n2026-12-02,不明,foo,10');
+assert.equal(parse(table.slice(1),guess(table[0])).rows.length,0);
+console.log('PASS: official CSV quoted cells, signed/explicit flow, bank balance, date validation, no guessed direction or transfer registration');
