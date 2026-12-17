@@ -17,6 +17,8 @@ android {
     }
 }
 dependencies {
+    // Align legacy ML Kit/AndroidX transitive Kotlin JDK variants with stdlib.
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'com.google.mlkit:text-recognition-japanese:16.0.1'
