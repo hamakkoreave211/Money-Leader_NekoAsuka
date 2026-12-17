@@ -182,11 +182,18 @@ public final class MainActivity extends Activity {
         if (request == CAPTURE) {
             File photo=pendingPhoto; pendingPhoto=null;
             if (photo == null) { if(ledgerId!=null)finishError("撮影画像が見つかりませんでした。再試行してください。");return; }
-            if (result == RESULT_OK && photo.length()>0) {
-                Uri uri=FileProvider.getUriForFile(this,getPackageName()+".files",photo);
-                revokeUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                recognize(uri,photo);
-            } else { photo.delete(); status.setText("撮影を中止しました。"); if(ledgerId!=null)finish(); }
+            Uri uri=FileProvider.getUriForFile(this,getPackageName()+".files",photo);
+            revokeUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            if (result != RESULT_OK) { photo.delete(); status.setText("撮影を中止しました。"); if(ledgerId!=null)finish(); return; }
+            if (photo.length()==0 && data!=null && data.getData()!=null) {
+                try (java.io.InputStream in=getContentResolver().openInputStream(data.getData()); java.io.FileOutputStream out=new java.io.FileOutputStream(photo)) {
+                    if(in==null)throw new IOException("empty stream");
+                    byte[] buffer=new byte[65536]; long total=0; int n;
+                    while((n=in.read(buffer))!=-1){total+=n;if(total>32L*1024*1024)throw new IOException("image too large");out.write(buffer,0,n);}
+                } catch(Exception e){photo.delete();if(ledgerId!=null)finishError("撮影画像の受け渡しに失敗しました："+e.getClass().getSimpleName());else status.setText("撮影画像の受け渡しに失敗しました。");return;}
+            }
+            if(photo.length()==0){photo.delete();String message="カメラから撮影画像が返されませんでした。画像選択で再試行してください。";if(ledgerId!=null)finishError(message);else status.setText(message);return;}
+            recognize(uri,photo);
         } else if (request == PICK && result == RESULT_OK && data != null && data.getData() != null) {
             recognize(data.getData(),null);
         } else if (request==PICK && ledgerId!=null) finish();
