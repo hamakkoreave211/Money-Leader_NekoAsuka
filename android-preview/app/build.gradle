@@ -8,8 +8,19 @@ android {
         applicationId 'jp.neko.moneyledger'
         minSdk 28
         targetSdk 34
-        versionCode 5
-        versionName 'P190'
+        versionCode 6
+        versionName 'P191'
+        ndk {
+            // Preserve both 32-bit and 64-bit ARM devices; omit Intel emulator binaries.
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

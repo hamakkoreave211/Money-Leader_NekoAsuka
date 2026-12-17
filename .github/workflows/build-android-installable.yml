@@ -52,6 +52,19 @@ jobs:
           "$sdk/aapt" dump permissions "$apk" >/tmp/neko-installable/app-permissions.txt
           grep -q "package: name='jp.neko.moneyledger'" /tmp/neko-installable/app-badging.txt
           ! grep -q 'android.permission.INTERNET' /tmp/neko-installable/app-permissions.txt
+          grep -q "versionCode='6' versionName='P191'" /tmp/neko-installable/app-badging.txt
+          grep -q "launchable-activity: name='jp.neko.moneyocr.LedgerActivity'" /tmp/neko-installable/app-badging.txt
+          python3 - "$apk" <<'PY_CHECK'
+          import sys, zipfile, pathlib
+          p=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(p) as z:
+              names=z.namelist()
+              abis={n.split('/')[1] for n in names if n.startswith('lib/') and n.endswith('.so')}
+              assert abis=={'arm64-v8a','armeabi-v7a'}, abis
+              assert any(n.startswith('assets/mlkit-google-ocr-models/') and '/Jpan_ctc/' in n for n in names)
+              assert p.stat().st_size < 30_000_000, p.stat().st_size
+              print("P191 package", p.stat().st_size, "bytes; ABIs", sorted(abis))
+          PY_CHECK
           "$sdk/zipalign" -f -P 16 4 "$apk" /tmp/neko-installable/ledger-unsigned.apk
           "$sdk/zipalign" -c -P 16 4 /tmp/neko-installable/ledger-unsigned.apk
           if "$sdk/apksigner" verify "$apk" >/dev/null 2>&1; then echo "Unexpected signature"; exit 1; fi
@@ -64,7 +77,7 @@ jobs:
           (cd /tmp/neko-installable && sha256sum ledger-unsigned.apk apksig-8.7.3.jar > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: neko-ledger-P190-unsigned
+          name: neko-ledger-P191-unsigned
           path: /tmp/neko-installable/
           if-no-files-found: error
           retention-days: 1
