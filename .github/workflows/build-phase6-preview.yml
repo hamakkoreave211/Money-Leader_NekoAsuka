@@ -30,8 +30,9 @@ jobs:
           java -ea -cp /tmp/neko-session jp.neko.moneyocr.OcrRequestSessionTest
       - name: Provision Android SDK command-line tools
         uses: android-actions/setup-android@v3
-      - name: Install Android SDK
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: 'false'
       - name: Compile Android preview (do not upload APK)
         working-directory: android-preview
         run: gradle --no-daemon :app:assembleDebug
