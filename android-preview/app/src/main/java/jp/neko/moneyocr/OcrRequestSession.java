@@ -11,7 +11,7 @@ final class OcrRequestSession {
     static boolean validMode(String mode) {
         if(mode==null)return false;
         switch (mode) {
-            case "receipt": case "note": case "support": case "resona": case "jp": return true;
+            case "vending": case "receipt": case "note": case "support": case "resona": case "jp": return true;
             default: return false;
         }
     }

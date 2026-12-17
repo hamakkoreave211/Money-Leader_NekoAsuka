@@ -26,6 +26,8 @@ const create=require('../app/src/main/assets/neko-native-ocr-bridge.js');
  const p5=bridge.restore();await bridge.receive(JSON.stringify({id:'request-5',data:'{"version":1}'}));assert.equal(await p5,'{"version":1}');
  await assert.rejects(bridge.recognize('unknown'),/読取対象/);
  const p6=bridge.recognize('note');const denied=assert.rejects(p6,/中止/);await bridge.receive(JSON.stringify({id:'request-6',error:'中止しました。'}));await denied;
+ const p7=bridge.recognize('vending','gallery');await bridge.receive(result('request-7',{text:'',lines:[],fileModified:1760000000000,captured:false}));const vr=await p7;assert.equal(vr.text,'');assert.equal(vr.fileModified,1760000000000);assert.equal(vr.blob,blob);
+ const p8=bridge.recognize('receipt');const empty=assert.rejects(p8,/形式/);await bridge.receive(result('request-8',{text:'',lines:[]}));await empty;
  const timeout=create(native,{idFactory:()=> 'timeout',timeoutMs:5,fetchImage:async()=>blob});
  await assert.rejects(timeout.recognize('jp'),/タイムアウト/);
  assert(posts.some(v=>v.type==='cancel'&&v.id==='timeout'));

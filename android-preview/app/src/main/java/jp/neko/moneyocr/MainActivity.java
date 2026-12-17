@@ -203,9 +203,17 @@ public final class MainActivity extends Activity {
             d.setMemorySizePolicy(ImageDecoder.MEMORY_POLICY_LOW_RAM);
         });
     }
+    private long imageModified(Uri uri) {
+        try (android.database.Cursor cursor=getContentResolver().query(uri,
+                new String[]{android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED}, null,null,null)) {
+            if(cursor!=null&&cursor.moveToFirst()&&!cursor.isNull(0))return cursor.getLong(0);
+        } catch(RuntimeException ignored) { /* Not every image provider exposes this field. */ }
+        return 0L;
+    }
     private void recognize(Uri uri, File temporary) {
         if (busy || disposed) { if (temporary!=null) temporary.delete(); return; }
         final boolean passbook=alignRows.isChecked();
+        final boolean vending="vending".equals(ledgerMode);
         final long start=SystemClock.elapsedRealtime();
         lastText=null; lastResultJson=null;
         final String recognitionId=OcrRequestId.resolve(ledgerId);
@@ -229,6 +237,7 @@ public final class MainActivity extends Activity {
             Bitmap bitmap=null;
             try {
                 if(ledgerId!=null)OcrTransferImage.prepare(this,recognitionId,uri);
+                final long modified=temporary==null?imageModified(uri):0L;
                 bitmap=decode(uri,passbook);
                 if (bitmap==null) throw new IOException("empty bitmap");
                 final Bitmap image=bitmap;
@@ -242,7 +251,7 @@ public final class MainActivity extends Activity {
                             try {
                                 if (disposed) return;
                                 long end=SystemClock.elapsedRealtime();
-                                if (task.isSuccessful() && task.getResult()!=null && !task.getResult().getText().trim().isEmpty()) {
+                                if (task.isSuccessful() && task.getResult()!=null && (vending || !task.getResult().getText().trim().isEmpty())) {
                                     lastText=task.getResult();
                                     try { lastResultJson=OcrResultJson.encode(recognitionId,lastText,w,h); }
                                     catch (org.json.JSONException e) { lastResultJson=null; }
@@ -251,7 +260,8 @@ public final class MainActivity extends Activity {
                                         else{
                                             try{
                                                 String wire=new org.json.JSONObject(lastResultJson).put("mime",mime)
-                                                    .put("seconds",(end-start)/1000.0).toString();
+                                                    .put("seconds",(end-start)/1000.0).put("captured",temporary!=null)
+                                                    .put("fileModified",modified).toString();
                                                 if(wire.length()>240000)finishError("認識結果が大きすぎます。1ページずつ読み取ってください。");
                                                 else { delivered=true;setResult(RESULT_OK,new Intent().putExtra("ledgerOcrResult",wire));finish(); }
                                             }catch(org.json.JSONException e){finishError("認識結果の変換に失敗しました。");}

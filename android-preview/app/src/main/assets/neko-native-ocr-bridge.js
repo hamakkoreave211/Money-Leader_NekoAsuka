@@ -1,7 +1,7 @@
 /* Phase 6: origin-bound Android WebMessage bridge. OCR results and backups remain local. */
 (function(root){
 'use strict';
-const modes=new Set(['receipt','note','support','resona','jp']);
+const modes=new Set(['receipt','vending','note','support','resona','jp']);
 const raster=new Set(['image/jpeg','image/png','image/webp','image/gif','image/bmp','image/avif']);
 function createNekoOCRBridge(native,opts={}){
   let pending=null;
@@ -28,7 +28,7 @@ function createNekoOCRBridge(native,opts={}){
       if(pending)return reject(Error('別の処理が実行中です。'));
       const id=idFactory();
       if(!/^[A-Za-z0-9_-]{1,80}$/.test(id))return reject(Error('要求IDが不正です。'));
-      const p={id,kind,resolve,reject,receiving:false,timer:null};
+      const p={id,kind,mode:extra.mode,resolve,reject,receiving:false,timer:null};
       pending=p;
       p.timer=setTimeout(()=>cancel(p,Error('操作がタイムアウトしました。再試行してください。')),timeout);
       try{post({type:kind,id,...extra})}catch(e){finish(p,e)}
@@ -47,7 +47,7 @@ function createNekoOCRBridge(native,opts={}){
         if(typeof v.data!=='string'||v.data.length>5*1024*1024)throw Error('バックアップ形式が不正です。');
         finish(p,null,v.data);
       }else{
-        if(typeof v.text!=='string'||!v.text.trim()||v.text.length>240000||
+        if(typeof v.text!=='string'||(!v.text.trim()&&p.mode!=='vending')||v.text.length>240000||
           !Number.isSafeInteger(v.width)||!Number.isSafeInteger(v.height)||v.width<=0||v.height<=0||
           v.width>10000||v.height>10000||!v.imageReady||!raster.has(v.mime))throw Error('認識結果の形式が不正です。');
         const lines=(Array.isArray(v.lines)?v.lines:[]).filter(l=>l&&typeof l.text==='string'&&l.text.trim()&&
@@ -56,7 +56,7 @@ function createNekoOCRBridge(native,opts={}){
         const blob=await fetchImage(p.id);
         if(!blob||blob.size<=0||blob.size>32*1024*1024||!raster.has(blob.type)||blob.type!==v.mime)
           throw Error('原画像の形式が不正です。');
-        finish(p,null,{text:v.text,width:v.width,height:v.height,lines,blob,seconds:Number.isFinite(v.seconds)&&v.seconds>=0?v.seconds:null,requiresConfirmation:true});
+        finish(p,null,{text:v.text,width:v.width,height:v.height,lines,blob,seconds:Number.isFinite(v.seconds)&&v.seconds>=0?v.seconds:null,captured:v.captured===true,fileModified:Number.isSafeInteger(v.fileModified)&&v.fileModified>0?v.fileModified:null,requiresConfirmation:true});
       }
     }catch(e){finish(p,e)}
     finally{if(p.kind==='ocr')try{post({type:'releaseImage',id:p.id})}catch{}}

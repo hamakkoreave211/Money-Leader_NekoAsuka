@@ -6,6 +6,7 @@ public class OcrRequestSessionTest {
   assert s.begin("1","jp"); assert !s.begin("2","receipt"); assert !s.finish("2");
   assert "1".equals(s.current()); assert s.finish("1"); assert !s.finish("1");
   assert s.begin("2","receipt"); assert s.finish("2"); assert s.current()==null;
-  System.out.println("PASS: 12 session assertions");
+  assert s.begin("vending1","vending"); assert s.finish("vending1");
+  System.out.println("PASS: 14 session assertions");
  }
 }
