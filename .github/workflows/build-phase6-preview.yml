@@ -18,14 +18,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Package existing P188 source locally on runner
+      - name: Package existing P189 source locally on runner
         run: python3 android-preview/tools/pack-ledger.py index.html
       - name: Test bridge and ledger
         working-directory: android-preview
         run: |
           node tests/test_bridge.cjs
           node tests/test_ledger.cjs
-          node tests/test_p188.cjs app/src/main/assets/index.html
+          node tests/test_p189.cjs app/src/main/assets/index.html
           mkdir -p /tmp/neko-session
           javac -d /tmp/neko-session app/src/main/java/jp/neko/moneyocr/OcrRequestId.java app/src/main/java/jp/neko/moneyocr/OcrRequestSession.java tests/OcrRequestSessionTest.java
           java -ea -cp /tmp/neko-session jp.neko.moneyocr.OcrRequestSessionTest
