@@ -43,6 +43,9 @@ function createNekoOCRBridge(native,opts={}){
       if(p.kind==='backup'){
         if(v.saved!==true)throw Error('バックアップ保存を確認できませんでした。');
         finish(p,null,true);
+      }else if(p.kind==='pinShortcut'){
+        if(!['requested','unsupported'].includes(v.status))throw Error('ホーム画面追加の応答が不正です。');
+        finish(p,null,v.status);
       }else if(p.kind==='restore'){
         if(typeof v.data!=='string'||v.data.length>5*1024*1024)throw Error('バックアップ形式が不正です。');
         finish(p,null,v.data);
@@ -70,6 +73,7 @@ function createNekoOCRBridge(native,opts={}){
     },
     backup(data){if(typeof data!=='string'||!data||data.length>5*1024*1024)return Promise.reject(Error('バックアップが大きすぎます。'));return begin('backup',{data})},
     restore(){return begin('restore')},
+    pinShortcut(){return begin('pinShortcut')},
     cancel(){if(pending)cancel(pending,Error('操作を中止しました。'))}
   };
 }

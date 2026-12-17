@@ -17,13 +17,16 @@ class Element {
  const store=new Map(),operations=[];let allowRestore=false;
  let resultText; const sample='2026-10-01 給与 入金 5000 出金 0 残高 15000\n2026-10-02 手数料 入金 0 出金 110 残高 14890';
  const blob=new Blob(['mock-original'],{type:'image/jpeg'});
- let savedData;
- const bridge={available:()=>true,recognize:async(mode,action)=>{operations.push([mode,action]);return {text:resultText??sample,width:1000,height:1000,lines:(resultText??sample).split('\n').map((text,i)=>({text,left:10,right:990,top:10+40*i,bottom:40+40*i})),blob,seconds:0.2}},backup:async data=>{savedData=data;return true},restore:async()=>savedData};
+ let savedData,pinStatus="requested";
+ const bridge={available:()=>true,recognize:async(mode,action)=>{operations.push([mode,action]);return {text:resultText??sample,width:1000,height:1000,lines:(resultText??sample).split('\n').map((text,i)=>({text,left:10,right:990,top:10+40*i,bottom:40+40*i})),blob,seconds:0.2}},backup:async data=>{savedData=data;return true},restore:async()=>savedData,pinShortcut:async()=>pinStatus};
  const c=vm.createContext({console,document:doc,window:{addEventListener(){},location:{href:''},nekoOCR:bridge},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},navigator:{},alert(){},confirm(){return allowRestore},URL,Blob,crypto:require('node:crypto').webcrypto,setTimeout:()=>0,clearTimeout(){},requestAnimationFrame(){},performance,location:{href:'https://appassets.androidplatform.net/assets/index.html'},TextEncoder,TextDecoder});
  // No rendering engine exists here: use minimal DOM and substitute only render entry points.
  vm.runInContext(script.replace("drawImages();switchTab('home');","/* mock test startup */"),c);
  vm.runInContext("drawImages=()=>{};review=()=>{};render=()=>{}; $('captureType').value='jp'",c);
  const initial=vm.runInContext('JSON.stringify(state)',c);
+ await vm.runInContext("$('pinHomeShortcut').onclick()",c);assert.match(nodes.get('pinHomeStatus').textContent,/承認/);assert.equal(nodes.get('pinHomeShortcut').disabled,false);
+ pinStatus='unsupported';await vm.runInContext("$('pinHomeShortcut').onclick()",c);assert.match(nodes.get('pinHomeStatus').textContent,/長押し/);
+ assert.equal(vm.runInContext('JSON.stringify(state)',c),initial);assert.equal(store.size,0);
  await vm.runInContext("$('camStart').onclick()",c);
  assert.deepEqual(operations,[['jp','camera']]);assert.equal(vm.runInContext('images.length',c),1);
  const imported=vm.runInContext('images[0]',c);assert.equal(imported.blob,blob);assert.equal(imported.sourceType,'jp');assert.equal(imported.nativeOCR,true);assert(imported.url.startsWith('blob:'));

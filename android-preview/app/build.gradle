@@ -8,8 +8,8 @@ android {
         applicationId 'jp.neko.moneyledger'
         minSdk 28
         targetSdk 34
-        versionCode 4
-        versionName 'P189'
+        versionCode 5
+        versionName 'P190'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

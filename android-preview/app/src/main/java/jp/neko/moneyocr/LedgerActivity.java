@@ -3,6 +3,9 @@ package jp.neko.moneyocr;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebChromeClient;
@@ -127,12 +130,36 @@ public final class LedgerActivity extends Activity {
                 case "cancel": if(id.equals(session.current()))ocrReply=null;break;
                 case "releaseImage": releaseTransfer(id);break;
                 case "restore": startRestore(id,reply);break;
+                case "pinShortcut": pinHomeShortcut(id,reply);break;
                 case "backup": startBackup(id, msg.optString("data"), reply); break;
                 default: error(reply,id,"未対応の操作です。");
             }
         } catch (JSONException | IllegalArgumentException e) {
             if (id != null && id.matches("[A-Za-z0-9_-]{1,80}")) error(reply,id,"要求形式が不正です。");
         }
+    }
+    // Android asks the active launcher to pin the icon; approval belongs to the user.
+    private void pinHomeShortcut(String id, JavaScriptReplyProxy reply) {
+        if (busy()) { error(reply,id,"他の処理が完了してからお試しください。"); return; }
+        String status = "unsupported";
+        try {
+            ShortcutManager manager = getSystemService(ShortcutManager.class);
+            if (manager != null && manager.isRequestPinShortcutSupported()) {
+                Intent launch = new Intent(this, LedgerActivity.class)
+                    .setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                ShortcutInfo shortcut = new ShortcutInfo.Builder(this,"neko-ledger-home")
+                    .setShortLabel("金銭管理台帳")
+                    .setLongLabel("ネコ飛鳥流金銭管理台帳")
+                    .setIcon(Icon.createWithResource(this,R.drawable.ic_ledger))
+                    .setIntent(launch).build();
+                if (manager.requestPinShortcut(shortcut,null)) status = "requested";
+            }
+        } catch (RuntimeException ignored) {
+            status = "unsupported";
+        }
+        try { send(reply,new JSONObject().put("id",id).put("status",status).toString()); }
+        catch (JSONException ignored) {}
     }
     private void startOCR(String id, String mode, String action, JavaScriptReplyProxy reply) {
         if (busy() || !("camera".equals(action) || "gallery".equals(action) || "choose".equals(action)) || !session.begin(id,mode)) {

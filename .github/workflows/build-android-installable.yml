@@ -64,7 +64,7 @@ jobs:
           (cd /tmp/neko-installable && sha256sum ledger-unsigned.apk apksig-8.7.3.jar > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: neko-ledger-P189-unsigned
+          name: neko-ledger-P190-unsigned
           path: /tmp/neko-installable/
           if-no-files-found: error
           retention-days: 1
