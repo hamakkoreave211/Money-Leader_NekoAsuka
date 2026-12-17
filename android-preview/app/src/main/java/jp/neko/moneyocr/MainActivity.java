@@ -200,7 +200,7 @@ public final class MainActivity extends Activity {
             double scale=Math.min(1.0,Math.min((double)longSide/Math.max(w,h),Math.sqrt((double)pixelLimit/((double)w*h))));
             d.setTargetSize(Math.max(1,(int)Math.round(w*scale)),Math.max(1,(int)Math.round(h*scale)));
             d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-            d.setMemorySizePolicy(ImageDecoder.MEMORY_POLICY_LOW_RAM);
+            d.setMemorySizePolicy(ImageDecoder.MEMORY_POLICY_DEFAULT);
         });
     }
     private long imageModified(Uri uri) {
@@ -271,7 +271,11 @@ public final class MainActivity extends Activity {
                                     output.setText(render(lastText,passbook));
                                     status.setText(String.format(Locale.JAPAN,"%d×%d px ／ 画像準備 %.2f秒 ／ OCR %.2f秒 ／ 合計 %.2f秒\n原本と文字・数値を確認してください。",
                                         w,h,(prepared-start)/1000.0,(end-prepared)/1000.0,(end-start)/1000.0));
-                                } else { status.setText("文字を認識できませんでした。拡大して撮影し直してください。");if(ledgerId!=null)finishError("文字を認識できませんでした。"); }
+                                } else {
+                                    Exception failure=task.getException();
+                                    String message=task.isSuccessful()?"ML Kit認識結果が空です（"+w+"×"+h+" px）。":"ML Kit認識失敗："+(failure==null?"原因不明":failure.getClass().getSimpleName()+(failure instanceof com.google.mlkit.common.MlKitException?" code="+((com.google.mlkit.common.MlKitException)failure).getErrorCode():""));
+                                    status.setText(message);if(ledgerId!=null)finishError(message);
+                                }
                             } finally {
                                 ocrSession.finish(recognitionId);
                                 image.recycle(); if (temporary != null) temporary.delete();
