@@ -49,7 +49,7 @@ assert.deepEqual(json('categoryFlowRows(state,"2026-12").find(r=>r.category==="c
 assert.deepEqual(json('categoryFlowRows(state,"2026-12").find(r=>r.category==="unused")'),{category:'unused',transfer:false,income:0,expense:0});
 assert.deepEqual(json('generalLedgerRows([{date:"2026-12-05",account:"現金",kind:"expense",amount:600,category:"custom",memo:"receipt",items:[{name:"A",category:"食料品",amount:100},{name:"B",category:"custom",amount:500}]}]).map(x=>[x.values[0],x.values[5]])'),[['食料品','¥100'],['custom','¥500']]);
 assert.equal(run('categoryFlowTable(state,"2026-12").querySelectorAll("td").some(x=>x.className==="num account-blue")'),true);
-assert.deepEqual(json('renderDataMatch($("matches"),"receipt").children.map(x=>x.value)'),['receipt','passbook','bankApp','note','statement']);
+assert.deepEqual(json('renderDataMatch($("matches"),"receipt").children.map(x=>x.value)'),['receipt','passbook','bankApp','note','statement','resonaLink']);
 run('var mode=renderDataMatch($("matches"),"passbook");mode.value="bankApp";mode.onchange()');
 assert.equal(run('dataMatchType'),'bankApp');assert.equal(run('$("matches").textContent.includes("明細を確認・登録")'),true);
 run('mode.value="note";mode.onchange()');assert.equal(run('$("matches").textContent.includes("ノートの明細を確認・登録")'),true);

@@ -130,12 +130,30 @@ public final class LedgerActivity extends Activity {
                 case "releaseImage": releaseTransfer(id);break;
                 case "restore": startRestore(id,reply);break;
                 case "statement": startStatement(id,reply);break;
+                case "openResona": openResona(id,msg.optString("target"),reply);break;
                 case "backup": startBackup(id, msg.optString("data"), reply); break;
                 default: error(reply,id,"未対応の操作です。");
             }
         } catch (JSONException | IllegalArgumentException e) {
             if (id != null && id.matches("[A-Za-z0-9_-]{1,80}")) error(reply,id,"要求形式が不正です。");
         }
+    }
+    // Allow only the official package or the fixed official MyGate information URL.
+    // Do not pass credentials, account identifiers, ledger contents or arbitrary URIs.
+    private void openResona(String id,String target,JavaScriptReplyProxy reply) {
+        if(busy()){error(reply,id,"他の処理が完了してからお試しください。");return;}
+        final Intent intent;
+        if("app".equals(target)){
+            intent=getPackageManager().getLaunchIntentForPackage("jp.co.resona_gr.ss.SmartApp");
+            if(intent==null){error(reply,id,"りそなグループアプリを端末にインストールしてからお試しください。");return;}
+        }else if("mygate".equals(target)){
+            intent=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.resonabank.co.jp/direct/"))
+                .addCategory(Intent.CATEGORY_BROWSABLE);
+        }else{error(reply,id,"指定された連携先には対応していません。");return;}
+        try{
+            startActivity(intent);
+            send(reply,new JSONObject().put("id",id).put("opened",true).toString());
+        }catch(RuntimeException|JSONException e){error(reply,id,"公式アプリ・ブラウザを開けませんでした。");}
     }
     private void startOCR(String id, String mode, String action, JavaScriptReplyProxy reply) {
         if (busy() || !("camera".equals(action) || "gallery".equals(action) || "choose".equals(action)) || !session.begin(id,mode)) {

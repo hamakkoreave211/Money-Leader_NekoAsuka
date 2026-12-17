@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {csv,guess,dateOf,money,parse}=require('../app/src/main/assets/statement-import.js');
+const {csv,guess,resonaHeader,dateOf,money,parse}=require('../app/src/main/assets/statement-import.js');
 let table=csv('\uFEFF日付,摘要,入金額,出金額,残高\r\n2026/12/01,"給与,本社","10,000",0,"20,000"\r\n2026/12/02,ﾀｺｳ,0,"1,200","18,800"');
 let rows=parse(table.slice(1),guess(table[0]));
 assert.deepEqual(rows.rows.map(r=>[r.date,r.kind,r.amount,r.balance]),[['2026-12-01','income',10000,20000],['2026-12-02','expense',1200,18800]]);
@@ -10,4 +10,12 @@ assert.equal(rows.rows.length,2);assert(rows.rows[0].eligible);assert(!rows.rows
 assert.equal(dateOf('2026/02/30'),'');assert.equal(money('100.2'),null);assert.throws(()=>csv('a,"b'));
 table=csv('日付,摘要,入金,出金\n2026-12-01,不正,100,100\n2026-12-02,繰越,100,0\n2026-12-02,不明,foo,10');
 assert.equal(parse(table.slice(1),guess(table[0])).rows.length,0);
+// Synthetic header variants, not a bank-supplied production file.
+table=csv('普通預金明細\n口座情報,サンプル\nお取引日,お取引摘要,お預入額（円）,お支払額（円）,差引残高（円）\n2026/12/15,ﾀｺｳ,1000,,6000\n2026/12/16,ﾀｺｳ,,150,5850');
+const h=resonaHeader(table);assert.equal(h,2);
+rows=parse(table.slice(h+1),guess(table[h]),{firstRow:h+2});
+assert.deepEqual(rows.rows.map(r=>[r.date,r.kind,r.amount,r.balance,r.sourceLine]),[['2026-12-15','income',1000,6000,4],['2026-12-16','expense',150,5850,5]]);
+assert.equal(guess(['日付','摘要','入金額（円）','入金額','出金額']).income,-1);
+assert.throws(()=>resonaHeader(csv('日付,摘要,金額\n日付,摘要,金額')),/一意/);
+assert.throws(()=>resonaHeader(csv('残高,口座情報\n123,456')),/一意/);
 console.log('PASS: official CSV quoted cells, signed/explicit flow, bank balance, date validation, no guessed direction or transfer registration');

@@ -3,6 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Bundled local recognition. No Internet permission. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+    <queries>
+        <package android:name="jp.co.resona_gr.ss.SmartApp"/>
+    </queries>
     <application android:label="ネコ飛鳥流金銭管理台帳" android:allowBackup="false"
         android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true" android:icon="@drawable/ic_ledger">

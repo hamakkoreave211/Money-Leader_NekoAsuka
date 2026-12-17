@@ -37,9 +37,9 @@ function nativeLedgerText(type,result){
  }
  return result.text;
 }
-async function runNativeLedgerOCR(action){
+async function runNativeLedgerOCR(action,explicitType){
  if(busy||shotPending||cameraPending)return;
- const type=$('captureType').value;
+ const type=explicitType||$('captureType').value;
  busy=true;drawImages();$('ocrStatus').textContent='端末内OCRで読み取り中…';
  try{
   const result=await window.nekoOCR.recognize(type,action);
@@ -56,6 +56,7 @@ async function runNativeLedgerOCR(action){
    images.push(x);rememberPhotoDate(x,result.captured===true||action==='camera',result.fileModified);
   }catch(e){URL.revokeObjectURL(url);throw e;}
   drawImages();review();$('ocrStatus').textContent='認識完了。原画像と明細候補を確認してください。';
+  return x;
  }catch(e){$('ocrStatus').textContent=String(e?.message||e);}
  finally{busy=false;drawImages();}
 }

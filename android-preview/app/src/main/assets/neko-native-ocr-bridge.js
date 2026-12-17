@@ -43,6 +43,9 @@ function createNekoOCRBridge(native,opts={}){
       if(p.kind==='backup'){
         if(v.saved!==true)throw Error('バックアップ保存を確認できませんでした。');
         finish(p,null,true);
+      }else if(p.kind==='openResona'){
+        if(v.opened!==true)throw Error('連携先を開けませんでした。');
+        finish(p,null,true);
       }else if(p.kind==='statement'){
         if(!['text','pdf'].includes(v.format)||typeof v.text!=='string'||v.text.length>240000||!Number.isSafeInteger(v.pages)||v.pages<0||v.pages>10)throw Error('明細の形式が不正です。');
         finish(p,null,{format:v.format,text:v.text,pages:v.pages});
@@ -74,6 +77,10 @@ function createNekoOCRBridge(native,opts={}){
     backup(data){if(typeof data!=='string'||!data||data.length>5*1024*1024)return Promise.reject(Error('バックアップが大きすぎます。'));return begin('backup',{data})},
     restore(){return begin('restore')},
     statement(){return begin('statement')},
+    openResona(target){
+      if(!['app','mygate'].includes(target))return Promise.reject(Error('連携先が不正です。'));
+      return begin('openResona',{target});
+    },
     cancel(){if(pending)cancel(pending,Error('操作を中止しました。'))}
   };
 }

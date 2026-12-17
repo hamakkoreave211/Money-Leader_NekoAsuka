@@ -8,8 +8,8 @@ android {
         applicationId 'jp.neko.moneyledger'
         minSdk 28
         targetSdk 34
-        versionCode 8
-        versionName 'P193'
+        versionCode 9
+        versionName 'P194'
         ndk {
             // Preserve both 32-bit and 64-bit ARM devices; omit Intel emulator binaries.
             abiFilters 'arm64-v8a', 'armeabi-v7a'

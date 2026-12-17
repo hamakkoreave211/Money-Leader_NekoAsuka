@@ -38,5 +38,28 @@ class Element {
  await vm.runInContext("$('restore').onclick()",c);assert.equal(store.size,0);
  allowRestore=true;await vm.runInContext("$('restore').onclick()",c);assert.equal(store.has('neko_money_master_v1'),true);
  resultText='';vm.runInContext("$('captureType').value='vending'",c);await vm.runInContext("$('camStart').onclick()",c);assert.deepEqual(operations.at(-1),['vending','camera']);assert.equal(vm.runInContext('images.at(-1).sourceType',c),'vending');assert.equal(vm.runInContext('images.at(-1).text',c),'');assert.equal((await vm.runInContext('images.at(-1).photoDatePromise',c)).source,'アプリ内撮影日');
+ // Dedicated Resona image path sets explicit mode and returns the original, without changing saved ledger.
+ resultText='2026-12-15 給与 +1000';
+ const before=vm.runInContext('JSON.stringify(state)',c);
+ const importedResona=await vm.runInContext("runNativeLedgerOCR('gallery','resona')",c);
+ assert.deepEqual(operations.at(-1),['resona','gallery']);assert.equal(importedResona.sourceType,'resona');
+ assert.equal(vm.runInContext('JSON.stringify(state)',c),before);
+ assert.equal(vm.runInContext("$('captureType').value",c),'vending');
+ c.window.document=doc;
+ const launchTargets=[];
+ bridge.openResona=async target=>{launchTargets.push(target);return true};
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../app/src/main/assets/statement-import.js'),'utf8'),c);
+ vm.runInContext("state.bankAccounts=[{id:'ra',name:'りそな銀行',manager:'自己管理',opening:0},{id:'ja',name:'ゆうちょ銀行',opening:0},{id:'sa',name:'埼玉りそな銀行',opening:0}];bankOCRPanel=(...args)=>{window.lastBankPanel=args};renderDataMatch($('matches'),'resonaLink')",c);
+ const matching=nodes.get('matches'),controls=matching.querySelectorAll('button');
+ const launchApp=controls.find(x=>x.textContent==='りそなグループアプリを開く'),launchWeb=controls.find(x=>x.textContent==='マイゲート公式案内を開く');
+ await launchApp.onclick();await launchWeb.onclick();assert.deepEqual(launchTargets,['app','mygate']);
+ const acct=matching.querySelectorAll('select')[1];assert.deepEqual(acct.children.map(x=>x.value),['','ra']);
+ const beforeLink=vm.runInContext('JSON.stringify(state)',c);
+ const pick=controls.find(x=>x.textContent==='取引明細画像を選んで照合');
+ acct.value='';await pick.onclick();assert.equal(c.window.lastBankPanel,undefined);
+ acct.value='ra';await pick.onclick();
+ assert.deepEqual(operations.at(-1),['resona','gallery']);
+ assert.equal(c.window.lastBankPanel[0].id,'ra');assert.equal(c.window.lastBankPanel[3].sourceType,'resona');assert.equal(c.window.lastBankPanel[4],'bankApp');
+ assert.equal(vm.runInContext('JSON.stringify(state)',c),beforeLink);
  console.log('PASS: P188 capture handlers, coordinate readback, no auto-register, retained original and release, same storage key backup/restore');
 })().catch(e=>{console.error(e);process.exitCode=1});
