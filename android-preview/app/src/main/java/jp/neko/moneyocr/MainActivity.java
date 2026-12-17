@@ -247,7 +247,7 @@ public final class MainActivity extends Activity {
                     if (disposed) { ocrSession.finish(recognitionId); image.recycle(); if (temporary != null) temporary.delete(); if(ledgerId!=null)OcrTransferImage.discard(this,ledgerId); return; }
                     status.setText("端末内OCRで読み取り中…");
                     try {
-                        recognizer.process(InputImage.fromBitmap(image,0)).addOnCompleteListener(task -> {
+                        recognizeWithRetry(image,vending).addOnCompleteListener(task -> {
                             try {
                                 if (disposed) return;
                                 long end=SystemClock.elapsedRealtime();
@@ -297,6 +297,23 @@ public final class MainActivity extends Activity {
                 if(ledgerId!=null)OcrTransferImage.discard(this,ledgerId);
                 runOnUiThread(() -> { if (!disposed) { if(ledgerId!=null)finishError("画像を読み込めませんでした。32MB以下の画像で再試行してください。");else{status.setText("画像を読み込めませんでした。別の画像または小さな画像を選択してください。");setBusy(false);} } });
             }
+        });
+    }
+    private com.google.android.gms.tasks.Task<Text> recognizeWithRetry(Bitmap image, boolean vending) {
+        return recognizer.process(InputImage.fromBitmap(image,0)).continueWithTask(first -> {
+            if (!first.isSuccessful() || vending || first.getResult()==null || !first.getResult().getText().trim().isEmpty()) return first;
+            if (disposed) return first;
+            status.setText("認識文字が空のため、画像補正して再認識中…");
+            Bitmap corrected=Bitmap.createBitmap(image.getWidth(),image.getHeight(),Bitmap.Config.ARGB_8888);
+            try {
+                android.graphics.ColorMatrix gray=new android.graphics.ColorMatrix();
+                gray.setSaturation(0);
+                gray.postConcat(new android.graphics.ColorMatrix(new float[]{1.35f,0,0,0,-44.8f,0,1.35f,0,0,-44.8f,0,0,1.35f,0,-44.8f,0,0,0,1,0}));
+                android.graphics.Paint paint=new android.graphics.Paint();
+                paint.setColorFilter(new android.graphics.ColorMatrixColorFilter(gray));
+                new android.graphics.Canvas(corrected).drawBitmap(image,0,0,paint);
+                return recognizer.process(InputImage.fromBitmap(corrected,0)).addOnCompleteListener(done -> corrected.recycle());
+            } catch (RuntimeException e) { corrected.recycle(); return first; }
         });
     }
     private void finishError(String message) {
