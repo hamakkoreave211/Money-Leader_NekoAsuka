@@ -45,5 +45,19 @@ function totals(rows){
   t.unallocated+=r.inc+r.out-r.balanceIn-r.pointsIn-r.balanceOut-r.pointsOut;return t;
  },{payments:0,charges:0,rewards:0,refunds:0,balanceChange:0,pointsChange:0,unallocated:0});
 }
-return {valid,plan,candidates,totals,same};
+// Project saved official transactions into accounting without saving duplicate rows.
+function postings(state,period){
+ const records=(state.paypayTransactions||[]).filter(r=>r.date.startsWith(period+'-'));
+ const matches=records.map(r=>({r,c:candidates(state,r)})),uses=new Map();
+ for(const {r,c} of matches)if(r.type==='チャージ')for(const e of c)uses.set(e.id,(uses.get(e.id)||0)+1);
+ const rows=[],held=new Set(),matchedBank=new Set();
+ for(const {r,c} of matches){
+  if(r.type==='支払い'&&c.length){held.add(r.id);continue}
+  if(r.type==='チャージ'&&c.length===1&&uses.get(c[0].id)===1)matchedBank.add(c[0].id);
+  const category=r.type==='チャージ'?'口座間振替':r.type==='ポイント、残高の獲得'?'ポイント・残高獲得':r.type==='返金'?'PayPay返金':'PayPay（生計費）';
+  rows.push({id:'paypay:'+r.id,date:r.date,kind:r.out?'expense':'income',amount:r.out||r.inc,account:'PayPay（生計費）',category,memo:[r.type,r.merchant,r.method].filter(Boolean).join(' ／ '),flowExcluded:r.type==='チャージ'||r.type==='ポイント、残高の獲得'});
+ }
+ return {rows,held,matchedBank,totals:totals(records)};
+}
+return {valid,plan,candidates,totals,same,postings};
 });

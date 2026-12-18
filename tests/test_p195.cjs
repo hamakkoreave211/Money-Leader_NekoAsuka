@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.12/);
+assert.match(html,/Ver\.1\.0\.13/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -59,3 +59,29 @@ assert.equal(run('cashBalance()'),9900);
 nodes.get('month').value='2026-12';run("switchTab('paidy')");
 assert.match(nodes.get('paidy').textContent,/PayPay（生計費）公式明細/);assert.match(nodes.get('paidy').textContent,/テスト店舗/);
 console.log('PASS: PayPay normalized delta import, reference display, unchanged cash balance');
+// Existing official records are now projected into all accounting views, not copied into cash.
+assert.equal(run("accounting(state,'2026-12').totals.expense.get('PayPay（生計費）')"),800);
+assert.equal(run("accounting(state,'2026').totals.expense.get('PayPay（生計費）')"),800);
+assert.equal(run("accounting(state,'2026-11').totals.expense.get('PayPay（生計費）')"),undefined);
+assert.match(nodes.get('paidy').textContent,/支払合計（注文除外）.*800/);
+run("accountingMonth='2026-12';switchTab('accounts')");
+assert.match(nodes.get('accounts').textContent,/PayPay（生計費）/);
+assert.match(nodes.get('accounts').textContent,/テスト店舗/);
+assert.equal(run('dataP(state)'),'P195');
+c.charge={...ppRow,id:'b'.repeat(64),type:'チャージ',method:'りそな銀行',out:0,inc:1000,balanceOut:0,balanceIn:1000};
+c.reward={...ppRow,id:'c'.repeat(64),type:'ポイント、残高の獲得',method:'PayPayポイント',out:0,inc:50,balanceOut:0,pointsIn:50};
+c.refund={...ppRow,id:'d'.repeat(64),type:'返金',out:0,inc:50,balanceOut:0,balanceIn:50};
+run("state={...state,paypayTransactions:[...state.paypayTransactions,charge,reward,refund]}");
+assert.equal(run("accounting(state,'2026-12').totals.income.get('口座間振替')"),undefined);
+assert.equal(run("accounting(state,'2026-12').totals.income.get('ポイント・残高獲得')"),undefined);
+assert.equal(run("accounting(state,'2026-12').totals.income.get('PayPay返金')"),50);
+assert.equal(run("accounting(state,'2026-12').rows.filter(r=>r.account==='PayPay（生計費）').length"),4);
+assert.equal(run("cashBalance()"),9900);
+c.manual={id:'manual',date:ppRow.date,kind:'expense',amount:800,payment:'PayPay',category:'日用品',memo:'テスト店舗'};
+run("state={...state,entries:[...state.entries,manual]}");
+assert.equal(run("accounting(state,'2026-12').totals.expense.get('PayPay（生計費）')"),undefined);
+assert.equal(run("accounting(state,'2026-12').pp.held.size"),1);
+run("state={...state,orders:[{id:'test',date:'2026-12-04',amount:3000,summary:'テスト',sources:['amazon'],schedule:[]}]}");
+assert.equal(run("amazonOrderTotal(state,'2026')"),3000);
+assert.equal(run("accounting(state,'2026-12').totals.expense.get('Amazon（未確認）')"),undefined);
+console.log('PASS: actual PayPay postings, charges and rewards excluded, refund, duplicate hold, period filters, separate Amazon amount and preserved P');
