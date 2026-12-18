@@ -83,3 +83,6 @@ Household Ledger（深紅背景・白革表紙・金色装飾・黒イタリッ�
 
 ### Ver.1.0.34
 Notebook layout with centrally aligned English italic headings, contents, previous/next controls and title-only swipe navigation. Existing accounting, storage, icon and data revision remain unchanged.
+
+### Ver.1.0.35
+Handwritten italic UI throughout the notebook. Embedded SIL OFL font subsets (Caveat and Noto Serif CJK JP), with fallback for characters outside the subset. Brand wordmarks, data, ledger semantics, native application and P version are unchanged. Font notices are embedded in the HTML.

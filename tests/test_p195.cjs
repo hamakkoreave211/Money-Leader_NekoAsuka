@@ -31,7 +31,7 @@ const snapshot2=run('JSON.stringify(state)');c.snapshot2=snapshot2;
 run("commit(JSON.parse(snapshot2),true)");assert.equal(run('dataP(state)'),'P196');
 c.old=old;run("commit(old,true)");assert.equal(run('dataP(state)'),'P194');
 run("commit(JSON.parse(snapshot2),true)");assert.equal(run('dataP(state)'),'P196');
-assert(!/OCR|ML Kit|画像取り込み/.test(html));assert.match(html,/id="reconcileService"/);assert.match(html,/銀行からの問い合わせ回答待ち/);
+assert(!/OCR|ML Kit|画像取り込み/.test(html.replace(/data:font\/woff2;base64,[A-Za-z0-9+/=]+/g,"")));assert.match(html,/id="reconcileService"/);assert.match(html,/銀行からの問い合わせ回答待ち/);
 // Fresh Android application ID: separate empty storage, then restore an old backup.
 store.clear();c.oldBackup=JSON.stringify(old);
 run('state={version:1,opening:0,entries:[]}; recoveryRequired=false; render()');
@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.34/);
+assert.match(html,/Ver\.1\.0\.35/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -366,3 +366,9 @@ for(const [id,title] of Object.entries({home:'Home',ledger:'Cash Book',summary:'
 assert.equal(nodes.get('nextPage').disabled,true);
 assert.equal(JSON.stringify(run('state')),notebookBefore);
 console.log('PASS: notebook page navigation, central headings, and unchanged state');
+
+assert.match(html,/font-src data:/);
+assert.match(html,/main>h1\{font-family:var\(--pen-font\);font-style:italic;font-weight:700/);
+assert.match(html,/main>#dataVersion\{font-family:var\(--pen-font\);font-style:italic;font-weight:700/);
+assert.equal((html.match(/data:font\/woff2;base64,/g)||[]).length,3);
+console.log('PASS: local italic fonts and typography applied without state changes');
