@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.25/);
+assert.match(html,/Ver\.1\.0\.26/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -188,7 +188,7 @@ const aTable=nodes.get('paidy').querySelectorAll('table').find(t=>t.className===
 assert.equal(aTable.children[0].textContent,'日付決済サービス内訳出金入金照合');
 assert.equal(aTable.children.filter(t=>t.children[1]?.className==='service-cell').length,2);
 assert(aTable.textContent.includes('工具')&&!aTable.textContent.includes('【Amazon】'));
-assert(aTable.textContent.includes('注文合計（支払と別集計）¥5,000'));
+assert(aTable.textContent.includes('注文合計（支払と別集計）▲¥5,000'));
 assert(!aTable.textContent.includes('PayPay'));
 assert.equal(run("electronicRows(state,'2026-12','Amazon').payments"),0);
 selectService('Paidy');
@@ -196,7 +196,7 @@ assert(nodes.get('paidy').textContent.includes('後払いの支払予定・実�
 assert(!nodes.get('paidy').textContent.includes('工具'));
 selectService('ICOCA');assert(nodes.get('paidy').textContent.includes('対象期間の取引明細はありません'));
 selectService('Amazon');run("paymentRange='year';paymentYear='2026';renderPaidy()");
-assert(nodes.get('paidy').textContent.includes('注文合計（支払と別集計）¥5,000'));
+assert(nodes.get('paidy').textContent.includes('注文合計（支払と別集計）▲¥5,000'));
 run("accountingMonth='2026-12';switchTab('accounts')");
 assert(!nodes.get('accounts').textContent.includes('Amazon注文帳（支払と別集計）'));
 assert.equal(JSON.stringify(run('state')),savedUI);assert.equal(run('dataP(state)'),pBefore);
@@ -231,3 +231,29 @@ assert(totalLedger.children.some(r=>r.children[0]?.textContent==='Paidy（後払
 assert(totalLedger.textContent.includes('現金テスト')&&totalLedger.textContent.includes('預金テスト'));
 assert.equal(JSON.stringify(run('state')),uiSnapshot);
 console.log('PASS: all known service brands, suffixes retain cell color, cash/bank/category/general ledger, unchanged memos and state');
+// Expense marks are a presentation rule, never a change to source amount or sum.
+assert.match(html,/#accounts \.general-ledger th:nth-child\(2\),#accounts \.general-ledger td:nth-child\(2\)\{text-align:center\}/);
+assert.equal(run('expenseYen(0)'),'▲¥0');assert.equal(run('expenseYen(110)'),'▲¥110');assert.equal(run("expenseYen('▲¥110')"),'▲¥110');
+run("state={...state,bankEntries:[...state.bankEntries,{id:'triangle-bank',accountId:'logo-bank',kind:'expense',date:'2026-12-14',category:'日用品',memo:'振替なしテスト',amount:222}]}");
+const noMutation=JSON.stringify(run('state'));
+nodes.get('month').value='2026-12';run("switchTab('ledger')");
+const ct=nodes.get('entries').querySelectorAll('table')[0];
+assert(ct.querySelectorAll('td').some(n=>n.textContent==='▲¥110'));
+const cashTotal=ct.querySelectorAll('tr').find(r=>r.className==='ledger-total');assert.match(cashTotal.children[5].textContent,/^▲¥/);assert.equal(cashTotal.children[5].className,'num account-red');
+run("bankMonth='2026-12';switchTab('bank')");
+const br=nodes.get('bank').querySelectorAll('tr').find(r=>r.textContent.includes('振替なしテスト'));assert.equal(br.children[4].textContent,'▲¥222');assert.match(br.className,/entry-expense/);
+const bi=nodes.get('bank').querySelectorAll('tr').find(r=>r.textContent.includes('預金テスト'));assert.equal(bi.children[3].textContent,'¥345');
+run("switchTab('summary')");
+const summaryRows=nodes.get('summary').querySelectorAll('tr').filter(r=>r.children[2]?.tagName==='TD'&&r.children[2].textContent);
+assert(summaryRows.every(r=>r.children[2].textContent.startsWith('▲¥')&&r.children[2].className==='num account-red'));
+run("accountingMode='month';accountingMonth='2026-12';switchTab('accounts')");
+const gt=nodes.get('accounts').querySelectorAll('table').find(t=>t.className==='ledger-table general-ledger');
+for(const row of gt.children.filter(r=>r.className==='entry-expense')){assert.match(row.children[5].textContent,/^▲¥/);assert.match(row.children[5].className,/account-red/);assert.equal(row.children[4].textContent,'')}
+assert(gt.children.filter(r=>r.className==='entry-expense').length>0);
+const pl=nodes.get('accounts').querySelectorAll('table').find(t=>t.children.some(r=>r.children[0]?.textContent==='支出合計'));
+for(const r of pl.children.filter(r=>r.className==='entry-expense'||r.children[0]?.textContent==='支出合計'))assert.match(r.children[1].textContent,/^▲¥/);
+run("paymentRange='month';paymentSelection='Amazon';switchTab('paidy')");
+const et=nodes.get('paidy').querySelectorAll('table').find(t=>t.className==='ledger-table pay-table');
+for(const r of et.children.filter(r=>['entry-expense','ledger-total'].includes(r.className))){const td=r.children[r.className==='ledger-total'?1:3];assert.match(td.textContent,/^▲¥/);assert.match(td.className,/account-red/)}
+assert.equal(JSON.stringify(run('state')),noMutation);
+console.log('PASS: centered general ledger date, expense marker in cash, bank, category, general ledger, P&L and electronic payments; income and source data unchanged');
