@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.17/);
+assert.match(html,/Ver\.1\.0\.18/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -124,3 +124,23 @@ assert.equal(run("bankLedgerMemo({kind:'expense',memo:'出金(PayPayチャージ
 assert.equal(run("bankLedgerMemo({kind:'income',memo:'入金'},'りそな銀行')"),'入金');
 assert.equal(run("bankDisplayMemo({kind:'expense',memo:'出金(PayPayチャージ)'})"),'出金(PayPayチャージ)');
 console.log('PASS: shared bold transaction CSS, known and unknown charge sources, bank display labels, untouched original matching and reward label');
+assert.match(html,/\.ledger-table \.entry-expense td,\.transaction-bold \.entry-expense td,\.account-red\{color:#b91c1c\}/);
+assert.match(html,/\.ledger-table \.entry-income td,\.transaction-bold \.entry-income td,\.account-blue\{color:#1759b5\}/);
+assert.match(html,/\.ledger-table \.entry-reward td,\.transaction-bold \.entry-reward td,\.account-green\{color:#18734b\}/);
+assert.equal(run("LedgerPayPay.storeName('セブン-イレブン - 南海天下茶屋駅')"),'セブンイレブン　南海天下茶屋駅');
+assert.equal(run("LedgerPayPay.productLabel('工具 AB-123','店舗A - 支店B')"),'工具 AB-123【店舗A　支店B】');
+assert.equal(run("LedgerPayPay.productLabel('工具【型番AB-123】','店舗A-支店B')"),'工具【型番AB-123】【店舗A　支店B】');
+assert.equal(run("LedgerPayPay.productLabel('工具【店舗A-支店B】','店舗A-支店B')"),'工具【店舗A　支店B】');
+assert.equal(run("LedgerPayPay.displayStoreSuffix('工具【型番AB-123】')"),'工具【型番AB-123】');
+assert.equal(run("LedgerPayPay.displayStoreSuffix('工具【店舗A-支店B】')"),'工具【店舗A　支店B】');
+assert.equal(run("LedgerPayPay.displayStoreSuffix('チャージ【りそな銀行➡PayPay】')"),'チャージ【りそな銀行➡PayPay】');
+run("state={version:1,opening:0,entries:[],dataRevision:195,paypayTransactions:[namedShop,charge,reward,refund]};commit(state,true);accountingMonth='2026-12';switchTab('accounts')");
+const ar=nodes.get('accounts').querySelectorAll('tr').find(x=>x.parentNode?.className==='general-ledger')||nodes.get('accounts').querySelectorAll('tr').find(x=>x.textContent.includes('PayPay（生計費）')&&x.textContent.includes('商品名未確認'));
+assert.equal(ar.className,'entry-expense');
+assert(ar.children.every(x=>x.className.includes('account-red')));
+nodes.get('month').value='2026-12';run("switchTab('paidy')");
+const pp=nodes.get('paidy').querySelectorAll('tr');assert(pp.some(x=>x.className==='entry-income'&&x.textContent.includes('チャージ【')));
+assert(pp.some(x=>x.className==='entry-reward'&&x.textContent.includes('ポイント還元')));
+assert(pp.some(x=>x.className==='entry-expense'&&x.textContent.includes('商品名未確認')));
+assert.equal(run('dataP(state)'),'P195');
+console.log('PASS: unified directional colors, red PayPay expense cells, blue charge, green reward, store separators and product code preservation');
