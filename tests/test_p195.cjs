@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.19/);
+assert.match(html,/Ver\.1\.0\.20/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -155,3 +155,12 @@ run("accountingMonth='2026-12';switchTab('accounts')");
 const cf=nodes.get('accounts').querySelectorAll('tr').find(x=>x.children.length===3&&x.children[0]?.textContent==='PayPay（生計費）');
 assert.equal(cf.children[0].className,undefined);assert.equal(cf.children[1].className,'num account-blue');assert.equal(cf.children[2].className,'num account-red');
 console.log('PASS: neutral summary categories, independent brand marks and order verification status');
+assert.match(html,/\.brand-amazon \.brand-name\{[^}]*text-transform:lowercase/);
+assert.match(html,/\.pay-tag\.brand-paidy\{color:#cf0878/);
+assert.match(html,/\.brand-paidy \.brand-mark\{[^}]*background:#e6007e/);
+for(const name of ['PayPay','Paidy','楽天ペイ','メルペイ','楽天Edy']){
+ c.brandName=name;const t=run('payTag(brandName)');
+ assert.equal(t.textContent,name);assert.equal(t.children[0].className,'brand-mark');assert.equal(t.children[0]['aria-hidden'],'true');
+}
+assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon（未確認）');
+console.log('PASS: brand-specific wordmark details, readable original service names, no data changes');
