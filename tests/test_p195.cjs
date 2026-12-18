@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.15/);
+assert.match(html,/Ver\.1\.0\.16/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -88,3 +88,30 @@ run("state={...state,orders:[{id:'test',date:'2026-12-04',amount:3000,summary:'�
 assert.equal(run("amazonOrderTotal(state,'2026')"),3000);
 assert.equal(run("accounting(state,'2026-12').totals.expense.get('Amazon（未確認）')"),undefined);
 console.log('PASS: actual PayPay postings, charges and rewards excluded, refund, duplicate hold, period filters, separate Amazon amount and preserved P');
+// Shop labels and supplemental product names: no new payment or change of facts.
+c.namedShop={...ppRow,id:'f'.repeat(64),merchant:'Yahoo!ショッピング'};
+run("state={version:1,opening:0,entries:[],dataRevision:195,paypayTransactions:[namedShop]}; commit(state,true)");
+assert.equal(run("generalLedgerRows(accounting(state,'2026-12').rows).find(r=>r.values[2]==='PayPay（生計費）').values[3]"),'商品名未確認【Yahooショッピング】');
+c.supplement={schema:'neko-money-delta-v1',batchId:'shop-details',rows:[{id:c.namedShop.id,type:'paypay',record:{...c.namedShop,productName:'テスト商品'}}]};
+run("switchTab('data');showDelta(JSON.stringify(supplement))");
+assert.match(nodes.get('deltaPreview').textContent,/不足情報を追加/);
+assert.match(nodes.get('deltaPreview').textContent,/テスト商品/);
+const previousVersion=run('dataRevision(state)');
+nodes.get('deltaPreview').querySelectorAll('button').find(x=>x.textContent==='確認した明細を登録').onclick();
+assert.equal(run('dataRevision(state)'),previousVersion+1);
+assert.equal(run('state.paypayTransactions.length'),1);
+assert.equal(run("accounting(state,'2026-12').totals.expense.get('PayPay（生計費）')"),800);
+assert.equal(run("generalLedgerRows(accounting(state,'2026-12').rows).find(r=>r.values[2]==='PayPay（生計費）').values[3]"),'テスト商品【Yahooショッピング】');
+run("showDelta(JSON.stringify(supplement))");assert.match(nodes.get('deltaPreview').textContent,/反映済み/);
+assert.equal(run('dataRevision(state)'),previousVersion+1);
+c.conflict={...c.supplement,batchId:'conflict',rows:[{...c.supplement.rows[0],record:{...c.supplement.rows[0].record,productName:'矛盾'}}]};
+run("showDelta(JSON.stringify(conflict))");assert.match(nodes.get('deltaPreview').textContent,/異なります/);
+c.oldAgain={...c.supplement,batchId:'old-again',rows:[{id:c.namedShop.id,type:'paypay',record:c.namedShop}]};
+run("showDelta(JSON.stringify(oldAgain))");assert.match(nodes.get('deltaPreview').textContent,/0件追加/);
+assert.equal(run("state.paypayTransactions[0].productName"),'テスト商品');
+assert.equal(run("accountingMemo({kind:'expense',store:'モノタロウ',memo:'工具'})"),'工具【モノタロウ】');
+assert.equal(run("accountingMemo({kind:'expense',store:'店舗A',memo:'商品【店舗A】'})"),'商品【店舗A】');
+assert.equal(run("accountingMemo({kind:'expense',memo:'切符代'})"),'切符代');
+assert.equal(run("generalLedgerRows([{date:'2026-12-01',kind:'expense',account:'現金',category:'日用品',amount:150,store:'店舗B',items:[{name:'品物A',amount:100},{name:'品物B',amount:50}]}])[0].values[3]"),'品物A【店舗B】 ／ 品物B【店舗B】');
+assert.equal(run("LedgerPayPay.memo({...namedShop,merchant:'Yahoo!フリマ',productName:'商品'})"),'商品【Yahoo!フリマ】');
+console.log('PASS: all known shops, no invented product, delta enrichment, conflict/overlap protection, unchanged totals and revision until confirmed import');

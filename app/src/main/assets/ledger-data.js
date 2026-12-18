@@ -17,7 +17,7 @@ const typed=(r,batch)=>{
   const x=r.record;
   if(!PayPay.valid([x]))fail('PayPay明細の形式が不正です。');
   const {id,date,time,type,out,inc,merchant,method,balanceIn,pointsIn,balanceOut,pointsOut}=x;
-  return {table:'paypayTransactions',id,value:{id,date,time,type,out,inc,merchant,method,balanceIn,pointsIn,balanceOut,pointsOut}};
+  return {table:'paypayTransactions',id,value:{id,date,time,type,out,inc,merchant,method,balanceIn,pointsIn,balanceOut,pointsOut,...(x.productName===undefined?{}:{productName:x.productName})}};
  }
  if(r.type==='support'){
   if(!date(r.date)||!amount(r.life)||!Number.isSafeInteger(r.hair)||r.hair<0||r.hair>999999999||r.total!==r.life+r.hair)fail('支援予定の内訳が不正です。');
@@ -62,8 +62,8 @@ function prepare(state,packet){
   let result='追加',candidate=false;
   if(old){
    if(t.table==='paypayTransactions'){
-    if(!PayPay.same(old,v))fail('既存PayPay取引の内容が異なります。原本を確認してください。');
-    result='登録済み';
+    const combined=PayPay.merge(old,v);
+    if(combined===old)result='登録済み';else{a[a.indexOf(old)]=combined;result='不足情報を追加'}
    }else if(t.table==='orders'){
     const combined={...old};
     for(const k of ['date','amount','summary','installments']){if((old[k]==null||old[k]===''||(k==='summary'&&old[k]==='商品未確認'))&&v[k]!=null&&v[k]!=='')combined[k]=v[k];else if(v[k]!=null&&v[k]!==''&&old[k]!==v[k])fail('既存注文と差分の内容が一致しません。注文を個別確認してください。')}
