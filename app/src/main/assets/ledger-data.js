@@ -1,5 +1,5 @@
 /* Independent, local-only transaction delta format. No network or image access. */
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.LedgerData=api})(globalThis,()=>{
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./ledger-paypay.js'):root.LedgerPayPay);if(typeof module==='object'&&module.exports)module.exports=api;else root.LedgerData=api})(globalThis,PayPay=>{
 'use strict';
 const schema='neko-money-delta-v1',limit=2000;
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
@@ -11,8 +11,14 @@ const str=(v,n=500)=>typeof v==='string'&&v.length<=n;
 const fail=m=>{throw Error(m)};
 const stable=o=>JSON.stringify(o, function(k,v){return obj(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v});
 const typed=(r,batch)=>{
- if(!obj(r)||!key(r.id)||!['cash','bank','order','support'].includes(r.type))fail('明細IDまたは種類が不正です。');
+ if(!obj(r)||!key(r.id)||!['cash','bank','order','support','paypay'].includes(r.type))fail('明細IDまたは種類が不正です。');
  const id='delta:'+batch+':'+r.id;
+ if(r.type==='paypay'){
+  const x=r.record;
+  if(!PayPay.valid([x]))fail('PayPay明細の形式が不正です。');
+  const {id,date,time,type,out,inc,merchant,method,balanceIn,pointsIn,balanceOut,pointsOut}=x;
+  return {table:'paypayTransactions',id,value:{id,date,time,type,out,inc,merchant,method,balanceIn,pointsIn,balanceOut,pointsOut}};
+ }
  if(r.type==='support'){
   if(!date(r.date)||!amount(r.life)||!Number.isSafeInteger(r.hair)||r.hair<0||r.hair>999999999||r.total!==r.life+r.hair)fail('支援予定の内訳が不正です。');
   return {table:'supportPlans',id:r.date,value:{date:r.date,life:r.life,hair:r.hair,total:r.total}};
@@ -42,6 +48,8 @@ function prepare(state,packet){
  if(!obj(packet)||packet.schema!==schema||!key(packet.batchId)||!Array.isArray(packet.rows)||!packet.rows.length||packet.rows.length>limit)fail('明細差分ファイルの形式が不正です。');
  const ids=new Set,stage={...state},lines=[];
  for(const k of ['entries','bankEntries','orders','supportPlans'])stage[k]=[...(state[k]||[])];
+ if(!PayPay.valid(state.paypayTransactions))fail('既存PayPay明細が不正です。');
+ if(state.paypayTransactions||packet.rows.some(r=>r?.type==='paypay'))stage.paypayTransactions=[...(state.paypayTransactions||[])];
  const batches=state.ledgerDataImports||{};
  if(!obj(batches))fail('差分登録履歴が不正です。');
  if(own(batches,packet.batchId)){
@@ -53,7 +61,10 @@ function prepare(state,packet){
   if(t.table==='bankEntries'&&!(state.bankAccounts||[]).some(x=>x.id===v.accountId))fail('登録先口座が存在しません。');
   let result='追加',candidate=false;
   if(old){
-   if(t.table==='orders'){
+   if(t.table==='paypayTransactions'){
+    if(!PayPay.same(old,v))fail('既存PayPay取引の内容が異なります。原本を確認してください。');
+    result='登録済み';
+   }else if(t.table==='orders'){
     const combined={...old};
     for(const k of ['date','amount','summary','installments']){if((old[k]==null||old[k]===''||(k==='summary'&&old[k]==='商品未確認'))&&v[k]!=null&&v[k]!=='')combined[k]=v[k];else if(v[k]!=null&&v[k]!==''&&old[k]!==v[k])fail('既存注文と差分の内容が一致しません。注文を個別確認してください。')}
     combined.sources=[...new Set([...old.sources,...v.sources])];
@@ -62,6 +73,8 @@ function prepare(state,packet){
     if(stable(combined)===stable(old))result='登録済み';else{a[a.indexOf(old)]=combined;result='不足情報を追加'}
    }else if(Object.keys(v).every(k=>stable(v[k])===stable(old[k])))result='登録済み';
    else fail('既存明細と同じIDで内容が異なります。既存データは変更しません。');
+  }else if(t.table==='paypayTransactions'){
+   candidate=PayPay.candidates(state,v).length>0;a.push(v);
   }else if(t.table==='entries'||t.table==='bankEntries'){
    const match=x=>x.date===v.date&&x.kind===v.kind&&x.amount===v.amount;
    const same=a.filter(x=>match(x)&&(t.table!=='bankEntries'||x.accountId===v.accountId));
@@ -74,6 +87,7 @@ function prepare(state,packet){
   }else a.push(v);
   lines.push({table:t.table,value:v,result,candidate});
  }
+ if(!PayPay.valid(stage.paypayTransactions))fail('PayPayの保存件数が上限を超えています。');
  const changes=lines.filter(x=>x.result==='追加'||x.result==='不足情報を追加').length;
  if(changes){stage.ledgerDataImports={...batches,[packet.batchId]:true};}
  return {next:changes?stage:state,lines,changes,repeat:false};

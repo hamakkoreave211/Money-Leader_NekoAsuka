@@ -7,7 +7,7 @@ class Element{
 const html=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/index.html'),'utf8'),script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const old={version:1,opening:10000,entries:[{id:'x',kind:'expense',date:'2026-12-03',category:'日用品',memo:'用品',amount:100}],bankAccounts:[{id:'a',name:'テスト口座',opening:15000}],bankEntries:[{id:'b',accountId:'a',date:'2026-12-03',kind:'expense',category:'その他',memo:'テスト',amount:1000,documentEvidence:[{source:'passbook',date:'2026-12-03',kind:'expense',amount:1000,memo:'テスト'}]}],categoryMemory:[{kind:'expense',key:'用品',category:'日用品'}],orders:[],supportPlans:[]};
 const nodes=new Map(),store=new Map([['neko_money_master_v1',JSON.stringify(old)]]),doc={body:new Element('body'),createElement:t=>new Element(t),createTextNode:s=>String(s),getElementById(id){if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id)},addEventListener(){}};
-const c=vm.createContext({console,Blob,document:doc,window:{},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},alert:console.log,confirm:()=>true,prompt:()=>null,crypto:require('node:crypto').webcrypto,LedgerData:require('../app/src/main/assets/ledger-data.js')});
+const c=vm.createContext({console,Blob,document:doc,window:{},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},alert:console.log,confirm:()=>true,prompt:()=>null,crypto:require('node:crypto').webcrypto,LedgerPayPay:require('../app/src/main/assets/ledger-paypay.js'),LedgerData:require('../app/src/main/assets/ledger-data.js')});
 const run=s=>vm.runInContext(s,c);run(script);assert.equal(run('recoveryRequired'),false);assert.equal(run('valid(state)'),true);
 for(const tab of ['home','ledger','summary','bank','accounts','paidy','capture','data','settings'])run('switchTab('+JSON.stringify(tab)+')');
 assert.equal(run('Object.keys(tabs).length'),9);assert.equal(run('KEY'),'neko_money_master_v1');assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
@@ -43,5 +43,19 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.11/);
+assert.match(html,/Ver\.1\.0\.12/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
+
+for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
+assert.equal(run('dataP(state)'),'P194');
+console.log('PASS: five service options, selection status, unchanged data version');
+const ppRow={id:'a'.repeat(64),date:'2026-12-04',time:'10:15:00',type:'支払い',out:800,inc:0,merchant:'テスト店舗',method:'PayPay残高',balanceIn:0,pointsIn:0,balanceOut:800,pointsOut:0};
+c.ppPacket={schema:'neko-money-delta-v1',batchId:'ui-paypay',rows:[{id:ppRow.id,type:'paypay',record:ppRow}]};
+run("switchTab('data');showDelta(JSON.stringify(ppPacket))");
+assert.match(nodes.get('deltaPreview').textContent,/PayPay/);
+nodes.get('deltaPreview').querySelectorAll('button').find(x=>x.textContent==='確認した明細を登録').onclick();
+assert.equal(run('state.paypayTransactions.length'),1);assert.equal(run('dataP(state)'),'P195');
+assert.equal(run('cashBalance()'),9900);
+nodes.get('month').value='2026-12';run("switchTab('paidy')");
+assert.match(nodes.get('paidy').textContent,/PayPay（生計費）公式明細/);assert.match(nodes.get('paidy').textContent,/テスト店舗/);
+console.log('PASS: PayPay normalized delta import, reference display, unchanged cash balance');

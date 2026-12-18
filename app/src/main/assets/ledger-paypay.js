@@ -1,0 +1,49 @@
+/* Normalized PayPay evidence: no parser or raw CSV retained in APK. */
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.LedgerPayPay=api})(globalThis,()=>{
+'use strict';
+const MAX_ROWS=20000,fail=m=>{throw Error(m)};
+const money=n=>Number.isSafeInteger(n)&&n>=0&&n<=999999999;
+const date=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
+const time=s=>typeof s==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(s);
+const str=(s,n)=>typeof s==='string'&&s.length<=n;
+const types=new Set(['支払い','チャージ','ポイント、残高の獲得','返金']);
+const idPattern=/^[0-9a-f]{64}$/;
+const same=(a,b)=>['id','date','time','type','out','inc','merchant','method','balanceIn','pointsIn','balanceOut','pointsOut'].every(k=>a[k]===b[k]);
+function validRow(v){
+ return !!v&&typeof v.id==='string'&&idPattern.test(v.id)&&date(v.date)&&time(v.time)&&types.has(v.type)&&[v.out,v.inc,v.balanceIn,v.pointsIn,v.balanceOut,v.pointsOut].every(money)&&
+ (v.type==='支払い'?v.out>0&&v.inc===0:v.inc>0&&v.out===0)&&v.balanceIn+v.pointsIn<=v.inc&&v.balanceOut+v.pointsOut<=v.out&&str(v.merchant,160)&&str(v.method,100);
+}
+function valid(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=MAX_ROWS&&rows.every(validRow)&&new Set(rows.map(r=>r.id)).size===rows.length}
+function candidates(state,row){
+ if(row.type==='支払い')return (state.entries||[]).filter(e=>e.date===row.date&&e.kind==='expense'&&e.payment==='PayPay'&&e.amount===row.out);
+ if(row.type==='チャージ'&&row.method==='りそな銀行'){
+  const accountIds=new Set((state.bankAccounts||[]).filter(a=>/りそな/.test(a.name)).map(a=>a.id));
+  return (state.bankEntries||[]).filter(e=>accountIds.has(e.accountId)&&e.date===row.date&&e.kind==='expense'&&e.amount===row.inc&&/PayPay|ペイペイ/i.test(e.memo)&&/チャージ/.test(e.memo));
+ }
+ return [];
+}
+function plan(state,rows){
+ if(!valid(rows)||!rows?.length||!valid(state.paypayTransactions))fail('取引明細が不正です。');
+ const next=[...(state.paypayTransactions||[])],old=new Map(next.map(x=>[x.id,x])),lines=[];
+ for(const row of rows){
+  const prev=old.get(row.id);
+  if(prev&&!same(prev,row))fail('登録済み取引と内容が異なります。取引番号を確認してください。');
+  if(!prev){old.set(row.id,row);next.push(row)}
+  lines.push({row,added:!prev,candidates:candidates(state,row).length});
+ }
+ if(!valid(next))fail('保存件数が上限を超えています。');
+ const changes=lines.filter(x=>x.added).length;
+ return {next:changes?{...state,paypayTransactions:next.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))}:state,lines,changes};
+}
+function totals(rows){
+ return rows.reduce((t,r)=>{
+  if(r.type==='支払い')t.payments+=r.out;
+  if(r.type==='チャージ')t.charges+=r.inc;
+  if(r.type==='ポイント、残高の獲得')t.rewards+=r.inc;
+  if(r.type==='返金')t.refunds+=r.inc;
+  t.balanceChange+=r.balanceIn-r.balanceOut;t.pointsChange+=r.pointsIn-r.pointsOut;
+  t.unallocated+=r.inc+r.out-r.balanceIn-r.pointsIn-r.balanceOut-r.pointsOut;return t;
+ },{payments:0,charges:0,rewards:0,refunds:0,balanceChange:0,pointsChange:0,unallocated:0});
+}
+return {valid,plan,candidates,totals,same};
+});

@@ -1,4 +1,4 @@
-name: Build Ver.1.0.11 migration ledger APK
+name: Build Ver.1.0.12 reconciliation ledger APK
 on:
   workflow_dispatch:
   push:
@@ -22,11 +22,11 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: 'false'
       - name: JS regression
-        run: node tests/test_p195.cjs
+        run: node tests/test_p195.cjs && node tests/test_paypay.cjs
       - name: Assemble unsigned APK
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.11-migration-unsigned
+          name: ledger-v1.0.12-reconciliation-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
