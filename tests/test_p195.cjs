@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.33/);
+assert.match(html,/Ver\.1\.0\.34/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -344,3 +344,25 @@ for(const service of run('electronicServiceOptions(state)')){
 }
 assert.equal(JSON.stringify(run('state')),beforeNetRender);
 console.log('PASS: explicit colored incoming/outgoing totals in cash, bank, category summary, accounts, general ledger, P&L and every electronic service');
+
+const notebookBefore=JSON.stringify(run('state'));
+run("switchTab('home')");
+assert.equal(nodes.get('pageTitle').textContent,'Home');
+assert.equal(nodes.get('pageNumber').textContent,'1 / 9');
+assert.equal(nodes.get('prevPage').disabled,true);
+nodes.get('nextPage').onclick();
+assert.equal(nodes.get('pageTitle').textContent,'Cash Book');
+assert.equal(nodes.get('ledger').hidden,false);
+assert.equal(nodes.get('home').hidden,true);
+assert.equal(nodes.get('ledger').dataset.turn,'next');
+nodes.get('prevPage').onclick();
+assert.equal(nodes.get('home').dataset.turn,'prev');
+for(const [id,title] of Object.entries({home:'Home',ledger:'Cash Book',summary:'Summary',bank:'Bank Book',accounts:'Accounts',paidy:'Payments',capture:'Reconcile',data:'Import',settings:'Settings'})){
+ nodes.get('nav').children.find(x=>x.dataset.tab===id).onclick();
+ assert.equal(nodes.get('pageTitle').textContent,title);
+ assert.equal(nodes.get(id).hidden,false);
+ assert.equal(nodes.get('nav').children.find(x=>x.dataset.tab===id)['aria-current'],'page');
+}
+assert.equal(nodes.get('nextPage').disabled,true);
+assert.equal(JSON.stringify(run('state')),notebookBefore);
+console.log('PASS: notebook page navigation, central headings, and unchanged state');

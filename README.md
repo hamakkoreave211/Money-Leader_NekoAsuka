@@ -80,3 +80,6 @@ Amazon注文帳の最終行は注文収支（参考）として注文合計の�
 
 ## Ver.1.0.33 正式アイコン
 Household Ledger（深紅背景・白革表紙・金色装飾・黒イタリック体・黒罫線2本）の正式採用アイコンを384×384 WebPに軽量化し、drawable-nodpi/ic_ledger.webp に独立配置。元の原寸画像はAPK・ソースに含めない。パッケージ名・保存キー・取引データ・P番号・帳簿機能を維持。
+
+### Ver.1.0.34
+Notebook layout with centrally aligned English italic headings, contents, previous/next controls and title-only swipe navigation. Existing accounting, storage, icon and data revision remain unchanged.
