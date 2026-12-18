@@ -11,7 +11,8 @@ const idPattern=/^[0-9a-f]{64}$/;
 const same=(a,b)=>['id','date','time','type','out','inc','merchant','method','balanceIn','pointsIn','balanceOut','pointsOut'].every(k=>a[k]===b[k]);
 function storeName(s){const n=String(s||'').trim();return /^(?:Yahoo[!！]?\s*ショッピング|ヤフーショッピング)$/i.test(n)?'Yahooショッピング':n}
 function productLabel(name,store){const n=String(name||'').trim(),m=storeName(store);if(!m)return n;if(n.endsWith('【'+m+'】'))return n;const suffix=n.match(/^(.*)【([^】]+)】$/);if(suffix&&storeName(suffix[2])===m)return suffix[1]+'【'+m+'】';return ((n&&storeName(n)!==m)?n:'商品名未確認')+'【'+m+'】'}
-function memo(row,category=row.type){if(row.type==='支払い')return productLabel(row.productName||'商品名未確認',row.merchant);if(row.type==='ポイント、残高の獲得'||row.type==='返金')return productLabel(category,row.merchant);return [category,row.merchant,row.method].filter(Boolean).join(' ／ ')}
+function chargeLabel(source,service){const from=String(source||'').trim(),to=String(service||'').trim();return 'チャージ【'+(!from||from==='未確認'?'チャージ元未確認':from)+'➡'+(to||'決済サービス未確認')+'】'}
+function memo(row,category=row.type){if(row.type==='チャージ')return chargeLabel(row.method,'PayPay');if(row.type==='支払い')return productLabel(row.productName||'商品名未確認',row.merchant);if(row.type==='ポイント、残高の獲得'||row.type==='返金')return productLabel(category,row.merchant);return [category,row.merchant,row.method].filter(Boolean).join(' ／ ')}
 function merge(prev,row){
  if(!same(prev,row))fail('登録済み取引と内容が異なります。取引番号を確認してください。');
  if(prev.productName&&row.productName&&prev.productName!==row.productName)fail('既存の商品名と異なります。原本を確認してください。');
@@ -72,5 +73,5 @@ function postings(state,period){
  }
  return {rows,held,matchedBank,totals:totals(records)};
 }
-return {valid,plan,candidates,totals,same,merge,postings,productLabel,storeName,memo};
+return {valid,plan,candidates,totals,same,merge,postings,productLabel,storeName,chargeLabel,memo};
 });
