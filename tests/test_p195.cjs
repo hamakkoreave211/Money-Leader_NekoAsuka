@@ -9,8 +9,8 @@ const old={version:1,opening:10000,entries:[{id:'x',kind:'expense',date:'2026-12
 const nodes=new Map(),store=new Map([['neko_money_master_v1',JSON.stringify(old)]]),doc={body:new Element('body'),createElement:t=>new Element(t),createTextNode:s=>String(s),getElementById(id){if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id)},addEventListener(){}};
 const c=vm.createContext({console,Blob,document:doc,window:{},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},alert:console.log,confirm:()=>true,prompt:()=>null,crypto:require('node:crypto').webcrypto,LedgerPayPay:require('../app/src/main/assets/ledger-paypay.js'),LedgerData:require('../app/src/main/assets/ledger-data.js')});
 const run=s=>vm.runInContext(s,c);run(script);assert.equal(run('recoveryRequired'),false);assert.equal(run('valid(state)'),true);
-for(const tab of ['home','ledger','summary','bank','accounts','paidy','capture','data','settings'])run('switchTab('+JSON.stringify(tab)+')');
-assert.equal(run('Object.keys(tabs).length'),9);assert.equal(run('KEY'),'neko_money_master_v1');assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
+for(const tab of ['home','ledger','summary','bank','accounts','paidy','capture','data','settings','report'])run('switchTab('+JSON.stringify(tab)+')');
+assert.equal(run('Object.keys(tabs).length'),10);assert.equal(run('KEY'),'neko_money_master_v1');assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
 assert.equal(run('commit({...state,opening:11000})'),true);assert.equal(run('dataP(state)'),'P194');assert.equal(run('commit({...state,opening:10000})'),true);assert.equal(run('dataP(state)'),'P194');
 run("switchTab('ledger');openEdit();");assert.equal(nodes.get('editor').open,true);
 const packet={schema:'neko-money-delta-v1',batchId:'test1',rows:[{id:'c',type:'cash',date:'2026-12-05',kind:'expense',category:'日用品',memo:'用品テスト',amount:320},{id:'d',type:'bank',date:'2026-12-06',kind:'income',accountId:'a',category:'その他',memo:'入金テスト',amount:500},{id:'e',type:'support',date:'2026-12-07',life:5000,hair:0,total:5000},{id:'f',type:'order',orderId:'123-1234567-1234567',date:'2026-12-01',amount:1000,summary:'テスト用品',sources:['amazon'],schedule:[]}]};
@@ -43,8 +43,8 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.35/);
-console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
+assert.match(html,/Ver\.1\.0\.36/);
+console.log('PASS: startup, old data, 10 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
 assert.equal(run('dataP(state)'),'P194');
@@ -348,7 +348,7 @@ console.log('PASS: explicit colored incoming/outgoing totals in cash, bank, cate
 const notebookBefore=JSON.stringify(run('state'));
 run("switchTab('home')");
 assert.equal(nodes.get('pageTitle').textContent,'Home');
-assert.equal(nodes.get('pageNumber').textContent,'1 / 9');
+assert.equal(nodes.get('pageNumber').textContent,'1 / 10');
 assert.equal(nodes.get('prevPage').disabled,true);
 nodes.get('nextPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Cash Book');
@@ -357,7 +357,7 @@ assert.equal(nodes.get('home').hidden,true);
 assert.equal(nodes.get('ledger').dataset.turn,'next');
 nodes.get('prevPage').onclick();
 assert.equal(nodes.get('home').dataset.turn,'prev');
-for(const [id,title] of Object.entries({home:'Home',ledger:'Cash Book',summary:'Summary',bank:'Bank Book',accounts:'Accounts',paidy:'Payments',capture:'Reconcile',data:'Import',settings:'Settings'})){
+for(const [id,title] of Object.entries({home:'Home',ledger:'Cash Book',summary:'Summary',bank:'Bank Book',accounts:'Accounts',paidy:'Payments',capture:'Reconcile',data:'Import',settings:'Settings',report:'Monthly Statement'})){
  nodes.get('nav').children.find(x=>x.dataset.tab===id).onclick();
  assert.equal(nodes.get('pageTitle').textContent,title);
  assert.equal(nodes.get(id).hidden,false);
@@ -372,3 +372,26 @@ assert.match(html,/main>h1\{font-family:var\(--pen-font\);font-style:italic;font
 assert.match(html,/main>#dataVersion\{font-family:var\(--pen-font\);font-style:italic;font-weight:700/);
 assert.equal((html.match(/data:font\/woff2;base64,/g)||[]).length,3);
 console.log('PASS: local italic fonts and typography applied without state changes');
+
+const reportStateBefore=JSON.stringify(run('state'));
+for(const month of ['2026-10','2026-11','2026-12','1900-01']){
+ c.reportTestMonth=month;const data=run('statementData(state,reportTestMonth)'), accounting=run('accounting(state,reportTestMonth)');
+ assert.equal(data.income,[...accounting.totals.income.values()].reduce((a,b)=>a+b,0));
+ assert.equal(data.expense,[...accounting.totals.expense.values()].reduce((a,b)=>a+b,0));
+ assert.equal(data.net,data.income-data.expense);
+ assert.equal(data.spending.reduce((a,b)=>a+b.amount,0),data.expense);
+ assert.equal(data.incomeRows.reduce((a,b)=>a+b.amount,0),data.income);
+ assert.equal(data.expenseRows.reduce((a,b)=>a+b.amount,0),data.expense);
+}
+run("reportMonth='2026-12';switchTab('report')");
+assert.equal(nodes.get('pageTitle').textContent,'Monthly Statement');
+assert.match(nodes.get('report').textContent,/Income & Expenses/);
+assert.match(nodes.get('report').textContent,/Expense Breakdown/);
+assert.match(nodes.get('report').textContent,/Save PDF/);
+assert.equal(nodes.get('nextPage').disabled,true);
+assert.equal(JSON.stringify(run('state')),reportStateBefore);
+const native=fs.readFileSync(path.join(__dirname,'../app/src/main/java/jp/neko/moneyocr/LedgerActivity.java'),'utf8');
+assert.match(native,/application\/pdf/);
+assert.match(native,/case "pdf": startPdf/);
+assert.match(html,/<h1 lang="en">Aurelia Ledger<\/h1>/);
+console.log('PASS: monthly statement totals equal accounting, all category shares sum, navigation and PDF save binding');

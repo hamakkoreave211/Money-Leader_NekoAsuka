@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Local-only ledger. No Internet permission. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
-    <application android:label="ネコ飛鳥流金銭管理台帳" android:allowBackup="false"
+    <application android:label="Aurelia Ledger" android:allowBackup="false"
         android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true" android:icon="@drawable/ic_ledger">
         <activity android:name=".LedgerActivity" android:exported="true"

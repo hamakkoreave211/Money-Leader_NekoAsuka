@@ -86,3 +86,6 @@ Notebook layout with centrally aligned English italic headings, contents, previo
 
 ### Ver.1.0.35
 Handwritten italic UI throughout the notebook. Embedded SIL OFL font subsets (Caveat and Noto Serif CJK JP), with fallback for characters outside the subset. Brand wordmarks, data, ledger semantics, native application and P version are unchanged. Font notices are embedded in the HTML.
+
+### Ver.1.0.36 — Aurelia Ledger
+Illustrated payment identifiers, Monthly Statement with account-consistent monthly totals, income/expense pie and expense breakdown, and local native A4 PDF export via Android document picker. Package ID, signing identity, saved data and data revision are unchanged.

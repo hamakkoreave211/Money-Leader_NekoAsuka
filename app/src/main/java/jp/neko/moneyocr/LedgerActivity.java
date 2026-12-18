@@ -31,7 +31,7 @@ import java.util.Collections;
 public final class LedgerActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String PAGE = ORIGIN + "/assets/index.html";
-    private static final int LOAD_JSON = 202, SAVE_JSON = 203;
+    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204;
     private static final int MAX_BACKUP = 5 * 1024 * 1024;
     private WebView web;
     private boolean closed;
@@ -40,6 +40,9 @@ public final class LedgerActivity extends Activity {
     private JavaScriptReplyProxy restoreReply;
     private String restoreId;
     private boolean writing;
+    private String pdfId;
+    private ReportPdf pdfReport;
+    private JavaScriptReplyProxy pdfReply;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -91,7 +94,7 @@ public final class LedgerActivity extends Activity {
             });
         web.loadUrl(PAGE);
     }
-    private boolean busy() { return backupId!=null||restoreId!=null||writing; }
+    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||writing; }
     private void handle(String raw, JavaScriptReplyProxy reply) {
         String id = null;
         try {
@@ -102,6 +105,7 @@ public final class LedgerActivity extends Activity {
             switch (type) {
                 case "restore": startRestore(id,reply);break;
                 case "backup": startBackup(id, msg.optString("data"), reply); break;
+                case "pdf": startPdf(id,msg.optString("data"),reply);break;
                 default: error(reply,id,"未対応の操作です。");
             }
         } catch (JSONException | IllegalArgumentException e) {
@@ -114,10 +118,21 @@ public final class LedgerActivity extends Activity {
         }
         backupId=id;backupJson=json;backupReply=reply;
         Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/json").putExtra(Intent.EXTRA_TITLE,"ネコ飛鳥流金銭管理台帳_バックアップ.json");
+            .setType("application/json").putExtra(Intent.EXTRA_TITLE,"Aurelia_Ledger_バックアップ.json");
         try { startActivityForResult(save,SAVE_JSON); }
         catch (RuntimeException e) { clearBackup();error(reply,id,"保存先を選択できませんでした。"); }
     }
+    private void startPdf(String id,String data,JavaScriptReplyProxy reply) {
+        if(busy()){error(reply,id,"Another file operation is in progress.");return;}
+        try { pdfReport=ReportPdf.parse(data); }
+        catch (JSONException|ArithmeticException e){error(reply,id,"The report data is invalid.");return;}
+        pdfId=id;pdfReply=reply;
+        Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"Aurelia_Ledger_"+pdfReport.month+".pdf");
+        try{startActivityForResult(save,SAVE_PDF);}
+        catch(RuntimeException e){clearPdf();error(reply,id,"The PDF save location could not be opened.");}
+    }
+    private void clearPdf(){pdfId=null;pdfReport=null;pdfReply=null;}
     private void startRestore(String id,JavaScriptReplyProxy reply){
         if(busy()){error(reply,id,"他の処理中です。");return;}
         restoreId=id;restoreReply=reply;
@@ -158,6 +173,24 @@ public final class LedgerActivity extends Activity {
                     catch(JSONException ignored){}
                 });
             },"ledger-restore").start();
+        } else if (request == SAVE_PDF) {
+            String id=pdfId;ReportPdf report=pdfReport;JavaScriptReplyProxy reply=pdfReply;clearPdf();
+            if(id==null||report==null)return;
+            if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"PDF saving canceled.");return;}
+            Uri target=data.getData();writing=true;
+            new Thread(()->{
+                boolean ok=false;
+                try(OutputStream out=getContentResolver().openOutputStream(target,"wt")){
+                    if(out==null)throw new java.io.IOException("output");
+                    report.write(out);out.flush();ok=true;
+                }catch(Exception ignored){}
+                final boolean saved=ok;
+                runOnUiThread(()->{
+                    writing=false;
+                    if(!saved){error(reply,id,"Could not save the PDF.");return;}
+                    try{send(reply,new JSONObject().put("id",id).put("saved",true).toString());}catch(JSONException ignored){}
+                });
+            },"ledger-pdf").start();
         } else if (request == SAVE_JSON) {
             String id=backupId, json=backupJson;JavaScriptReplyProxy reply=backupReply;clearBackup();
             if (id==null || json==null) return;
@@ -189,7 +222,7 @@ public final class LedgerActivity extends Activity {
     @Override protected void onDestroy() {
         closed=true;
         restoreId=null;restoreReply=null;
-        clearBackup();
+        clearBackup();clearPdf();
         if (web!=null) {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
                 WebViewCompat.removeWebMessageListener(web,"NekoLedgerFiles");
