@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.29/);
+assert.match(html,/Ver\.1\.0\.30/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -286,3 +286,14 @@ for(const amount of [-100,0,100]){
 assert.equal(ct.querySelectorAll('tr').filter(r=>r.className==='account-net').length,1);
 assert.equal(ct.querySelectorAll('tr').filter(r=>r.className==='ledger-total'&&r.textContent.includes('▲')).length,0);
 console.log('PASS: distinct final net row with negative, zero, positive presentation; cash outflow total never marked');
+
+const amazonNet=et.children.find(r=>r.className==='account-net');
+assert.equal(amazonNet.children[0].textContent,'注文収支（参考）');
+const expectedOrder=run("amazonOrderTotal(state,'2026-12')");
+assert.equal(amazonNet.children[1].textContent,run("netYen(-amazonOrderTotal(state,'2026-12'))"));
+run("paymentSelection='Amazon';renderPaidy()");
+assert.equal(JSON.stringify(run('state')),beforeNetRender);
+nodes.get('month').value='2030-01';run("paymentRange='month';renderPaidy()");
+const emptyAmazon=nodes.get('paidy').querySelectorAll('table').find(t=>t.className==='ledger-table pay-table');
+assert.equal(emptyAmazon.children.find(r=>r.className==='account-net').children[1].textContent,'¥0');
+console.log('PASS: Amazon order net separate from actual payments, zero no mark');
