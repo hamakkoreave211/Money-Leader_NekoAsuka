@@ -32,4 +32,16 @@ run("commit(JSON.parse(snapshot2),true)");assert.equal(run('dataP(state)'),'P196
 c.old=old;run("commit(old,true)");assert.equal(run('dataP(state)'),'P194');
 run("commit(JSON.parse(snapshot2),true)");assert.equal(run('dataP(state)'),'P196');
 assert(!/OCR|ML Kit|画像取り込み/.test(html));assert.match(html,/id="reconcileService"/);assert.match(html,/銀行からの問い合わせ回答待ち/);
-console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore');
+// Fresh Android application ID: separate empty storage, then restore an old backup.
+store.clear();c.oldBackup=JSON.stringify(old);
+run('state={version:1,opening:0,entries:[]}; recoveryRequired=false; render()');
+assert.equal(run('cashBalance()'),0);assert.equal(run('dataP(state)'),'P194');
+doc.getElementById('pasteData').value=c.oldBackup;
+nodes.get('pasteApply').onclick();
+const restored=JSON.parse(store.get('neko_money_master_v1'));
+assert.equal(restored.dataRevision,194);
+const restoredContent={...restored};delete restoredContent.dataRevision;
+assert.deepEqual(restoredContent,old);
+assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
+assert.match(html,/Ver\.1\.0\.11/);
+console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');

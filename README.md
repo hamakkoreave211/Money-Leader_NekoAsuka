@@ -1,5 +1,5 @@
-# ネコ飛鳥流金銭管理台帳 Ver.1.0.10
-P194からの更新。APK版番号と帳簿データ版番号を分離する。データ版はP194を起点とし、非公開明細差分の確認・登録成功時のみ1増やす。複数行でも差分1件につき1増やし、手入力・設定・表示・本体改修・重複・失敗では増やさない。バックアップ復元は保存されたデータ版を復元し、旧バックアップはP194を基準とする。アプリID、WebView起点、保存キー、既存の帳簿・照合記録を維持する。銀行連携は問い合わせの回答待ちで未接続。
+# ネコ飛鳥流金銭管理台帳 Ver.1.0.11
+P194からの更新。APK版番号と帳簿データ版番号を分離する。データ版はP194を起点とし、非公開明細差分の確認・登録成功時のみ1増やす。複数行でも差分1件につき1増やし、手入力・設定・表示・本体改修・重複・失敗では増やさない。バックアップ復元は保存されたデータ版を復元し、旧バックアップはP194を基準とする。旧版と共存する新しいアプリID（jp.neko.moneyledger.v2）を採用する。WebView起点、保存キー、JSONスキーマを維持し、旧アプリからJSONバックアップでデータを移行する。旧版の削除は移行確認後に本人が判断する。銀行連携は問い合わせの回答待ちで未接続。
 - `app/src/main/assets/index.html`: 帳簿UIと会計処理
 - `app/src/main/assets/ledger-data.js`: 独立した明細差分の検証・統合
 - `app/src/main/assets/ledger-files.js`: AndroidのローカルJSONファイル管理
@@ -15,4 +15,4 @@ UTF-8 JSON、最大5MiB、1ファイル2000行以下。型は `cash`、`bank`、
 rowsは空でない配列。各行に一意のid、typeを指定する。cash / bank: date (YYYY-MM-DD)、kind (expense/income)、category、memo、amount (正の整数)。bankは既存accountId、任意passbookBalance（整数）。cashは任意store、payment、items（name、amount、任意category）。order: orderId（Amazon注文番号型）、date、amount、summary、sources（amazon/paidyの配列）、schedule（date、amountの配列）、任意installments。support: date、life、hair、total（内訳合計）。口座IDはアプリの明細反映画面で確認する。
 同一注文の既存情報は上書きせず、不足情報のみ補完する。矛盾は明細の再確認が必要。
 ## ビルド
-Java 17、Gradle 8.9、Android SDK 35。 `node tests/test_p195.cjs`、`gradle :app:assembleRelease`。既存の署名鍵で署名し、証明書がP194と一致することを確認してから正式採用する。秘密鍵・パスワードはソースに入れない。
+Java 17、Gradle 8.9、Android SDK 35。 `node tests/test_p195.cjs`、`gradle :app:assembleRelease`。旧版のパスワード喪失により本人承認の新しい署名鍵を使用する。新しい署名証明書と署名を検証し、旧版と共存して復元できることを確認してから正式採用する。秘密鍵・パスワードはソースに入れない。
