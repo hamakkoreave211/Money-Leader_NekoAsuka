@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.18/);
+assert.match(html,/Ver\.1\.0\.19/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -144,3 +144,14 @@ assert(pp.some(x=>x.className==='entry-reward'&&x.textContent.includes('ポイ�
 assert(pp.some(x=>x.className==='entry-expense'&&x.textContent.includes('商品名未確認')));
 assert.equal(run('dataP(state)'),'P195');
 console.log('PASS: unified directional colors, red PayPay expense cells, blue charge, green reward, store separators and product code preservation');
+assert.match(html,/\.category-flow \.ledger-table td:first-child\{color:#202832\}/);
+assert(!/\.entry-(?:income|expense|reward) \.pay-tag\{color:inherit/.test(html));
+const brand=run("payTag('PayPay')");assert.equal(brand.className,'pay-tag brand-paypay');assert.equal(brand.textContent,'PayPay');
+const amz=run("payTag('Amazon（未確認）')");assert.equal(amz.className,'pay-tag brand-amazon');assert.equal(amz.textContent,'Amazon（未確認）');assert.equal(amz.children[1].className,'brand-status');
+assert.equal(run("payTag('Paidy').className"),'pay-tag brand-paidy');
+assert.equal(run("payTag('ICOCA').className"),'pay-tag brand-icoca');
+assert.equal(run("payTag('その他電子決済').className"),'pay-tag brand-other');
+run("accountingMonth='2026-12';switchTab('accounts')");
+const cf=nodes.get('accounts').querySelectorAll('tr').find(x=>x.children.length===3&&x.children[0]?.textContent==='PayPay（生計費）');
+assert.equal(cf.children[0].className,undefined);assert.equal(cf.children[1].className,'num account-blue');assert.equal(cf.children[2].className,'num account-red');
+console.log('PASS: neutral summary categories, independent brand marks and order verification status');
