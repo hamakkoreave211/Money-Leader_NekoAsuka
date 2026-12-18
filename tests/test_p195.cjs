@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.27/);
+assert.match(html,/Ver\.1\.0\.28/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -239,24 +239,24 @@ const noMutation=JSON.stringify(run('state'));
 nodes.get('month').value='2026-12';run("switchTab('ledger')");
 const ct=nodes.get('entries').querySelectorAll('table')[0];
 assert(ct.querySelectorAll('td').some(n=>n.textContent==='¥110'));
-const cashTotal=ct.querySelectorAll('tr').find(r=>r.className==='ledger-total');assert.match(cashTotal.children[5].textContent,/^¥/);assert.equal(cashTotal.children[5].className,'num account-red');
+const cashTotal=ct.querySelectorAll('tr').find(r=>r.className==='ledger-total');assert.equal(cashTotal.children[5].textContent,'▲¥110');assert.equal(cashTotal.children[5].className,'num account-red');
 run("bankMonth='2026-12';switchTab('bank')");
 const br=nodes.get('bank').querySelectorAll('tr').find(r=>r.textContent.includes('振替なしテスト'));assert.equal(br.children[4].textContent,'¥222');assert.match(br.className,/entry-expense/);
 const bi=nodes.get('bank').querySelectorAll('tr').find(r=>r.textContent.includes('預金テスト'));assert.equal(bi.children[3].textContent,'¥345');
 run("switchTab('summary')");
 const summaryRows=nodes.get('summary').querySelectorAll('tr').filter(r=>r.children[2]?.tagName==='TD'&&r.children[2].textContent);
-assert(summaryRows.every(r=>r.children[2].textContent.startsWith('¥')&&r.children[2].className==='num account-red'));
+assert(summaryRows.filter(r=>r.className!=='account-total').every(r=>r.children[2].textContent.startsWith('¥')&&r.children[2].className==='num account-red'));
 run("accountingMode='month';accountingMonth='2026-12';switchTab('accounts')");
 const gt=nodes.get('accounts').querySelectorAll('table').find(t=>t.className==='ledger-table general-ledger');
 for(const row of gt.children.filter(r=>r.className==='entry-expense')){assert.match(row.children[5].textContent,/^¥/);assert.match(row.children[5].className,/account-red/);assert.equal(row.children[4].textContent,'')}
 assert(gt.children.filter(r=>r.className==='entry-expense').length>0);
 const pl=nodes.get('accounts').querySelectorAll('table').find(t=>t.children.some(r=>r.children[0]?.textContent==='支出合計'));
-for(const r of pl.children.filter(r=>r.className==='entry-expense'||r.children[0]?.textContent==='支出合計'))assert.match(r.children[1].textContent,/^¥/);
+for(const r of pl.children.filter(r=>r.className==='entry-expense'))assert.match(r.children[1].textContent,/^¥/);
 run("paymentRange='month';paymentSelection='Amazon';switchTab('paidy')");
 const et=nodes.get('paidy').querySelectorAll('table').find(t=>t.className==='ledger-table pay-table');
 for(const r of et.children.filter(r=>['entry-expense','ledger-total'].includes(r.className))){const td=r.children[r.className==='ledger-total'?1:3];assert.match(td.textContent,/^¥/);assert.match(td.className,/account-red/)}
 assert.equal(JSON.stringify(run('state')),noMutation);
-console.log('PASS: centered dates, expense amounts and totals without markers across cash, bank, category, general ledger, P&L and electronic payments');
+console.log('PASS: centered dates, individual expenses without markers across cash, bank, category, general ledger, P&L and electronic payments');
 // Only net flows may display the triangle. Negative balances and assets keep a normal minus.
 const savedNetState=JSON.stringify(run('state'));
 run("switchTab('bank')");
@@ -268,10 +268,16 @@ run("state={...state,bankEntries:[...state.bankEntries,{id:'net-negative',accoun
 run("renderBank()");
 const negBankNet=nodes.get('bank').querySelectorAll('tr').find(r=>r.className==='account-net');assert.equal(negBankNet.children[1].textContent,'▲¥1,377');assert.match(negBankNet.children[1].className,/account-red/);
 const negBalance=nodes.get('bank').querySelectorAll('tr').find(r=>r.className==='account-total');assert.equal(negBalance.children[3].textContent,'−¥377');
-assert(!negBalance.textContent.includes('▲'));
+assert.equal(negBalance.children[2].textContent,'▲¥1,722');
 const beforeNetRender=JSON.stringify(run('state'));run("switchTab('accounts')");
 for(const row of nodes.get('accounts').querySelectorAll('tr')){
- if(row.textContent.includes('▲'))assert(row.children[0].textContent==='収支差額'||row.children[0].textContent==='元帳差額（振替等含む）');
+ if(row.textContent.includes('▲'))assert(['account-net','account-total'].includes(row.className));
 }
 assert.equal(JSON.stringify(run('state')),beforeNetRender);
-console.log('PASS: negative final net only, positive net no marker, negative balance uses minus, no data mutation');
+console.log('PASS: negative final net and expense total, positive net no marker, negative balance uses minus, no data mutation');
+
+assert.equal(run('expenseTotalYen(6030,-500)'),'▲¥6,030');
+assert.equal(run('expenseTotalYen(6030,500)'),'¥6,030');
+assert.equal(run('expenseTotalYen(6030,0)'),'¥6,030');
+assert.equal(run('expenseTotalYen(0,0)'),'¥0');
+console.log('PASS: expense total marker follows negative net, no mark on zero or black ink');
