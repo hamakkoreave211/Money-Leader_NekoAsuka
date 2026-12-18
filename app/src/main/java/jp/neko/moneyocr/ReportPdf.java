@@ -144,7 +144,8 @@ final class ReportPdf {
     }
     void write(OutputStream out) throws IOException {
         List<Row> rows=new ArrayList<>(incomeRows);rows.addAll(expenseRows);
-        try(PdfDocument pdf=new PdfDocument()){
+        PdfDocument pdf=new PdfDocument();
+        try{
             int number=1;
             PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,number).create());
             Canvas c=page.getCanvas();heading(c,number,"Monthly Statement");kpi(c,40,"Income",income,BLUE);kpi(c,215,"Expenses",expense,RED);kpi(c,390,"Net result",income-expense,income<expense?RED:BLUE);charts(c);
@@ -158,6 +159,6 @@ final class ReportPdf {
             line(c,M,y,W-M,y,GOLD,1.2f);text(c,"Total",M+5,y+17,13,INK,true,Paint.Align.LEFT);text(c,currency(income),412,y+17,13,BLUE,true,Paint.Align.RIGHT);text(c,currency(expense),W-M-5,y+17,13,RED,true,Paint.Align.RIGHT);
             text(c,"Net result",M+5,y+36,13,INK,true,Paint.Align.LEFT);text(c,currency(income-expense),W-M-5,y+36,13,income<expense?RED:BLUE,true,Paint.Align.RIGHT);
             pdf.finishPage(page);pdf.writeTo(out);
-        }
+        }finally{pdf.close();}
     }
 }
