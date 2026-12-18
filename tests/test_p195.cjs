@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.30/);
+assert.match(html,/Ver\.1\.0\.31/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -63,7 +63,7 @@ console.log('PASS: PayPay normalized delta import, reference display, unchanged 
 assert.equal(run("accounting(state,'2026-12').totals.expense.get('PayPay（生計費）')"),800);
 assert.equal(run("accounting(state,'2026').totals.expense.get('PayPay（生計費）')"),800);
 assert.equal(run("accounting(state,'2026-11').totals.expense.get('PayPay（生計費）')"),undefined);
-assert.match(nodes.get('paidy').textContent,/支払合計（注文除外）.*800/);
+assert.match(nodes.get('paidy').textContent,/入出金合計（注文除外）.*800/);
 run("accountingMonth='2026-12';switchTab('accounts')");
 assert.match(nodes.get('accounts').textContent,/PayPay（生計費）/);
 assert.match(nodes.get('accounts').textContent,/テスト店舗/);
@@ -297,3 +297,12 @@ nodes.get('month').value='2030-01';run("paymentRange='month';renderPaidy()");
 const emptyAmazon=nodes.get('paidy').querySelectorAll('table').find(t=>t.className==='ledger-table pay-table');
 assert.equal(emptyAmazon.children.find(r=>r.className==='account-net').children[1].textContent,'¥0');
 console.log('PASS: Amazon order net separate from actual payments, zero no mark');
+
+const sampleTotals=run("electronicLedgerTable([], [['入出金合計（注文除外）', 140,200],['注文額（参考）', 123]],60)");
+const sampleRows=sampleTotals.querySelectorAll('tr').filter(r=>r.className==='ledger-total');
+assert.equal(sampleRows[0].children[1].textContent,'¥140');
+assert.equal(sampleRows[0].children[2].textContent,'¥200');
+assert.equal(sampleRows[0].children[2].className,'num account-blue');
+assert.equal(sampleRows[1].children[2].textContent,'');
+assert.equal(sampleTotals.querySelectorAll('tr').find(r=>r.className==='account-net').children[1].textContent,'¥60');
+console.log('PASS: separate income total, order row income blank, positive net correct');
