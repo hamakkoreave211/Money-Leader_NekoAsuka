@@ -54,8 +54,13 @@ function postings(state,period){
  for(const {r,c} of matches){
   if(r.type==='支払い'&&c.length){held.add(r.id);continue}
   if(r.type==='チャージ'&&c.length===1&&uses.get(c[0].id)===1)matchedBank.add(c[0].id);
-  const category=r.type==='チャージ'?'口座間振替':r.type==='ポイント、残高の獲得'?'ポイント・残高獲得':r.type==='返金'?'PayPay返金':'PayPay（生計費）';
-  rows.push({id:'paypay:'+r.id,date:r.date,kind:r.out?'expense':'income',amount:r.out||r.inc,account:'PayPay（生計費）',category,memo:[r.type,r.merchant,r.method].filter(Boolean).join(' ／ '),flowExcluded:r.type==='チャージ'||r.type==='ポイント、残高の獲得'});
+  if(r.type==='ポイント、残高の獲得'){
+   const parts=[['ポイント還元',r.pointsIn],['残高還元',r.balanceIn],['還元（内訳未確認）',r.inc-r.pointsIn-r.balanceIn]];
+   for(const [category,amount] of parts)if(amount>0)rows.push({id:'paypay:'+r.id+':'+category,date:r.date,kind:'income',amount,account:'PayPay（生計費）',category,memo:[category,r.merchant].filter(Boolean).join(' ／ '),flowExcluded:true,reward:true});
+   continue;
+  }
+  const category=r.type==='チャージ'?'口座間振替':r.type==='返金'?'PayPay返金':'PayPay（生計費）';
+  rows.push({id:'paypay:'+r.id,date:r.date,kind:r.out?'expense':'income',amount:r.out||r.inc,account:'PayPay（生計費）',category,memo:[r.type,r.merchant,r.method].filter(Boolean).join(' ／ '),flowExcluded:r.type==='チャージ'});
  }
  return {rows,held,matchedBank,totals:totals(records)};
 }

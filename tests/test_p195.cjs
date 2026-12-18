@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.14/);
+assert.match(html,/Ver\.1\.0\.15/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -73,8 +73,11 @@ c.reward={...ppRow,id:'c'.repeat(64),type:'ポイント、残高の獲得',metho
 c.refund={...ppRow,id:'d'.repeat(64),type:'返金',out:0,inc:50,balanceOut:0,balanceIn:50};
 run("state={...state,paypayTransactions:[...state.paypayTransactions,charge,reward,refund]}");
 assert.equal(run("accounting(state,'2026-12').totals.income.get('口座間振替')"),undefined);
-assert.equal(run("accounting(state,'2026-12').totals.income.get('ポイント・残高獲得')"),undefined);
+assert.equal(run("accounting(state,'2026-12').totals.income.get('ポイント還元')"),undefined);
 assert.equal(run("accounting(state,'2026-12').totals.income.get('PayPay返金')"),50);
+assert.equal(run("accounting(state,'2026-12').rows.find(r=>r.category==='ポイント還元').amount"),50);
+assert.equal(run("generalLedgerRows(accounting(state,'2026-12').rows).find(r=>r.values[0]==='ポイント還元').kind"),'reward');
+assert.equal(run("categoryFlowRows(state,'2026-12').find(r=>r.category==='ポイント還元').income"),50);
 assert.equal(run("accounting(state,'2026-12').rows.filter(r=>r.account==='PayPay（生計費）').length"),4);
 assert.equal(run("cashBalance()"),9900);
 c.manual={id:'manual',date:ppRow.date,kind:'expense',amount:800,payment:'PayPay',category:'日用品',memo:'テスト店舗'};
