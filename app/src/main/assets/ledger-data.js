@@ -1,0 +1,82 @@
+/* Independent, local-only transaction delta format. No network or image access. */
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.LedgerData=api})(globalThis,()=>{
+'use strict';
+const schema='neko-money-delta-v1',limit=2000;
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const obj=o=>o&&typeof o==='object'&&!Array.isArray(o);
+const key=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(v);
+const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+const amount=v=>Number.isSafeInteger(v)&&v>0&&v<=999999999;
+const str=(v,n=500)=>typeof v==='string'&&v.length<=n;
+const fail=m=>{throw Error(m)};
+const stable=o=>JSON.stringify(o, function(k,v){return obj(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v});
+const typed=(r,batch)=>{
+ if(!obj(r)||!key(r.id)||!['cash','bank','order','support'].includes(r.type))fail('明細IDまたは種類が不正です。');
+ const id='delta:'+batch+':'+r.id;
+ if(r.type==='support'){
+  if(!date(r.date)||!amount(r.life)||!Number.isSafeInteger(r.hair)||r.hair<0||r.hair>999999999||r.total!==r.life+r.hair)fail('支援予定の内訳が不正です。');
+  return {table:'supportPlans',id:r.date,value:{date:r.date,life:r.life,hair:r.hair,total:r.total}};
+ }
+ if(r.type==='order'){
+  if(typeof r.orderId!=='string'||!/^\d{3}-\d{7}-\d{7}$/.test(r.orderId)||r.date!=null&&!date(r.date)||r.amount!=null&&!amount(r.amount)||!str(r.summary??'')||!Array.isArray(r.sources)||!r.sources.length||r.sources.some(x=>!['amazon','paidy'].includes(x))||!Array.isArray(r.schedule)||r.schedule.length>120||r.schedule.some(x=>!obj(x)||!date(x.date)||!amount(x.amount))||r.installments!=null&&(!Number.isSafeInteger(r.installments)||r.installments<1))fail('注文の明細形式が不正です。');
+  return {table:'orders',id:r.orderId,value:{id:r.orderId,date:r.date??null,amount:r.amount??null,summary:r.summary??'',sources:[...new Set(r.sources)],schedule:r.schedule.map(x=>({date:x.date,amount:x.amount})),installments:r.installments??null}};
+ }
+ if(!date(r.date)||!amount(r.amount)||!['expense','income'].includes(r.kind)||!str(r.category,100)||!r.category.trim()||!str(r.memo))fail('取引日・科目・金額を確認してください。');
+ const value={id,date:r.date,kind:r.kind,category:r.category,memo:r.memo,amount:r.amount};
+ if(r.type==='bank'){
+  if(!str(r.accountId,200)||!r.accountId)fail('口座IDを指定してください。');
+  value.accountId=r.accountId;
+  if(own(r,'passbookBalance')){if(!Number.isSafeInteger(r.passbookBalance))fail('取引後残高が不正です。');value.passbookBalance=r.passbookBalance}
+ }else{
+  if(own(r,'store')){if(!str(r.store))fail('店名の形式が不正です。');value.store=r.store}
+  if(own(r,'payment')){if(!str(r.payment,100))fail('決済サービスの形式が不正です。');value.payment=r.payment}
+  if(own(r,'items')){
+   if(!Array.isArray(r.items)||r.items.length>100||r.items.some(x=>!obj(x)||!str(x.name)||!x.name.trim()||x.amount!==null&&(!Number.isSafeInteger(x.amount)||x.amount<0||x.amount>999999999)||x.category!=null&&!str(x.category,100)))fail('商品内訳の形式が不正です。');
+   value.items=r.items.map(x=>({name:x.name,amount:x.amount,...(x.category!=null?{category:x.category}:{})}));
+   if(value.items.every(x=>x.amount!==null)&&value.items.reduce((n,x)=>n+x.amount,0)!==value.amount)fail('商品内訳合計が一致しません。');
+  }
+ }
+ return {table:r.type==='bank'?'bankEntries':'entries',id,value};
+};
+function prepare(state,packet){
+ if(!obj(packet)||packet.schema!==schema||!key(packet.batchId)||!Array.isArray(packet.rows)||!packet.rows.length||packet.rows.length>limit)fail('明細差分ファイルの形式が不正です。');
+ const ids=new Set,stage={...state},lines=[];
+ for(const k of ['entries','bankEntries','orders','supportPlans'])stage[k]=[...(state[k]||[])];
+ const batches=state.ledgerDataImports||{};
+ if(!obj(batches))fail('差分登録履歴が不正です。');
+ if(own(batches,packet.batchId)){
+  return {next:state,lines:[],repeat:true,changes:0};
+ }
+ for(const r of packet.rows){
+  const t=typed(r,packet.batchId);if(ids.has(r.id))fail('差分内の明細IDが重複しています。');ids.add(r.id);
+  const a=stage[t.table],v=t.value,old=a.find(x=>(t.table==='supportPlans'?x.date:x.id)===t.id);
+  if(t.table==='bankEntries'&&!(state.bankAccounts||[]).some(x=>x.id===v.accountId))fail('登録先口座が存在しません。');
+  let result='追加',candidate=false;
+  if(old){
+   if(t.table==='orders'){
+    const combined={...old};
+    for(const k of ['date','amount','summary','installments']){if((old[k]==null||old[k]===''||(k==='summary'&&old[k]==='商品未確認'))&&v[k]!=null&&v[k]!=='')combined[k]=v[k];else if(v[k]!=null&&v[k]!==''&&old[k]!==v[k])fail('既存注文と差分の内容が一致しません。注文を個別確認してください。')}
+    combined.sources=[...new Set([...old.sources,...v.sources])];
+    if(old.schedule.length&&v.schedule.length&&stable(old.schedule)!==stable(v.schedule))fail('既存注文の支払予定が一致しません。');
+    if(!old.schedule.length)combined.schedule=v.schedule;
+    if(stable(combined)===stable(old))result='登録済み';else{a[a.indexOf(old)]=combined;result='不足情報を追加'}
+   }else if(Object.keys(v).every(k=>stable(v[k])===stable(old[k])))result='登録済み';
+   else fail('既存明細と同じIDで内容が異なります。既存データは変更しません。');
+  }else if(t.table==='entries'||t.table==='bankEntries'){
+   const match=x=>x.date===v.date&&x.kind===v.kind&&x.amount===v.amount;
+   const same=a.filter(x=>match(x)&&(t.table!=='bankEntries'||x.accountId===v.accountId));
+   if(same.some(x=>x.memo===v.memo&&x.category===v.category&&(x.payment||'')===(v.payment||'')&&(x.store||'')===(v.store||'')))result='登録済み候補（追加しない）';
+   else{
+    const other=t.table==='bankEntries'?stage.entries:stage.bankEntries;
+    candidate=same.length>0||other.some(x=>x.date===v.date&&x.amount===v.amount);
+    a.push(v);
+   }
+  }else a.push(v);
+  lines.push({table:t.table,value:v,result,candidate});
+ }
+ const changes=lines.filter(x=>x.result==='追加'||x.result==='不足情報を追加').length;
+ if(changes){stage.ledgerDataImports={...batches,[packet.batchId]:true};}
+ return {next:changes?stage:state,lines,changes,repeat:false};
+}
+return {schema,prepare};
+});

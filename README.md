@@ -1,1 +1,18 @@
-# -
+# ネコ飛鳥流金銭管理台帳 P195
+P194からの更新。アプリID、WebView起点、保存キー、既存の帳簿・照合記録を維持する。銀行連携は問い合わせの回答待ちで未接続。
+- `app/src/main/assets/index.html`: 帳簿UIと会計処理
+- `app/src/main/assets/ledger-data.js`: 独立した明細差分の検証・統合
+- `app/src/main/assets/ledger-files.js`: AndroidのローカルJSONファイル管理
+- `app/src/main/res/drawable/ic_ledger.xml`: 独立したアイコン資産
+- `tests/test_p195.cjs`: 非実機のJavaScript回帰試験
+データは端末内保存。画像や個人明細をリポジトリ、APK、共有リンクへ入れない。画像から読み取った明細はアプリ外で原本と確認し、非公開の差分JSONを作る。
+## 差分ファイル仕様
+UTF-8 JSON、最大5MiB、1ファイル2000行以下。型は `cash`、`bank`、`order`、`support`。全件確認後のみ登録。既存明細と完全同条件の取引は登録済み候補として追加しない。同日同額の別取引候補は要確認。差分IDは使い回さない。
+基本構造:
+```json
+{"schema":"neko-money-delta-v1","batchId":"unique_batch_id","rows":[]}
+```
+rowsは空でない配列。各行に一意のid、typeを指定する。cash / bank: date (YYYY-MM-DD)、kind (expense/income)、category、memo、amount (正の整数)。bankは既存accountId、任意passbookBalance（整数）。cashは任意store、payment、items（name、amount、任意category）。order: orderId（Amazon注文番号型）、date、amount、summary、sources（amazon/paidyの配列）、schedule（date、amountの配列）、任意installments。support: date、life、hair、total（内訳合計）。口座IDはアプリの明細反映画面で確認する。
+同一注文の既存情報は上書きせず、不足情報のみ補完する。矛盾は明細の再確認が必要。
+## ビルド
+Java 17、Gradle 8.9、Android SDK 35。 `node tests/test_p195.cjs`、`gradle :app:assembleRelease`。既存の署名鍵で署名し、証明書がP194と一致することを確認してから正式採用する。秘密鍵・パスワードはソースに入れない。

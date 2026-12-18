@@ -1,0 +1,24 @@
+(function(root){
+'use strict';
+const native=root.NekoLedgerFiles;let pending;
+const available=()=>typeof native?.postMessage==='function';
+function request(type,data){
+ return new Promise((resolve,reject)=>{
+  if(!available())return reject(Error('端末のファイル機能を利用できません。'));
+  if(pending)return reject(Error('別の処理が実行中です。'));
+  const id=crypto.randomUUID(),timer=setTimeout(()=>{if(pending?.id===id){pending=null;reject(Error('操作がタイムアウトしました。'))}},300000);
+  pending={id,timer,resolve,reject,type};
+  try{native.postMessage(JSON.stringify({id,type,...(data===undefined?{}:{data})}))}catch(e){clearTimeout(timer);pending=null;reject(e)}
+ });
+}
+if(available())native.onmessage=e=>{
+ let v;try{v=JSON.parse(e.data)}catch{return}
+ if(!pending||v.id!==pending.id)return;
+ const p=pending;pending=null;clearTimeout(p.timer);
+ if(v.error)p.reject(Error(v.error));
+ else if(p.type==='backup'&&v.saved===true)p.resolve(true);
+ else if(p.type==='restore'&&typeof v.data==='string'&&v.data.length<=5*1024*1024)p.resolve(v.data);
+ else p.reject(Error('ファイル処理結果が不正です。'));
+};
+root.ledgerFiles={available,backup:data=>request('backup',data),restore:()=>request('restore')};
+})(window);
