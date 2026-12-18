@@ -8,8 +8,8 @@ android {
         applicationId 'jp.neko.moneyledger.v2'
         minSdk 28
         targetSdk 34
-        versionCode 22
-        versionName '1.0.22'
+        versionCode 23
+        versionName '1.0.23'
     }
     buildTypes {
         release {

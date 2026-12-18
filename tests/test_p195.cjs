@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.22/);
+assert.match(html,/Ver\.1\.0\.23/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -166,6 +166,10 @@ for(const name of ['PayPay','Paidy','楽天ペイ','メルペイ','楽天Edy']){
 assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon（未確認）');
 console.log('PASS: brand-specific wordmark details, readable original service names, no data changes');
 
-assert.match(html,/width:132px;min-width:132px;max-width:132px;height:28px/);
+assert.match(html,/width:112px;min-width:112px;max-width:112px;height:28px/);
 assert.match(html,/\.brand-paypay \.brand-mark\{[^}]*border:1.5px solid #fff/);
 assert.match(html,/\.pay-tag\.brand-amazon\{[^}]*background:#fff0d7/);
+
+for(const name of run("Object.keys(paymentBrands)").filter(n=>n!=="Amazon")){c.brandName=name;const t=run("payTag(brandName)");assert.equal(t.textContent,name);assert.equal(t.children[0].className,"brand-mark");assert.equal(t.children[0]["aria-hidden"],"true");const cls=t.className.split(" ")[1];assert.match(html,new RegExp("\\.pay-tag\\."+cls+"\\{[^}]*background:#[0-9a-f]{6}"));}
+assert.equal(run("payTag('Amazon').children[0].className"),"brand-name");
+console.log("PASS: all service marks and backgrounds, compact fixed width, Amazon preserved");
