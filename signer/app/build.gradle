@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'jp.neko.ledger.privatesigner'
+ compileSdk 35
+ defaultConfig {
+  applicationId 'jp.neko.ledger.privatesigner'
+  minSdk 28
+  targetSdk 34
+  versionCode 1
+  versionName '1.0'
+ }
+ buildTypes { release { debuggable false; minifyEnabled false } }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+ packaging { resources { excludes += ['META-INF/versions/**','META-INF/*.SF','META-INF/*.RSA','META-INF/*.DSA','META-INF/INDEX.LIST','META-INF/DEPENDENCIES','META-INF/LICENSE*','META-INF/NOTICE*'] } }
+}
+dependencies {
+ implementation 'com.android.tools.build:apksig:8.7.3'
+ implementation 'org.bouncycastle:bcprov-jdk15on:1.70'
+}
+dependencies { testImplementation 'junit:junit:4.13.2' }
+android.testOptions.unitTests.all {
+ systemProperty 'test.key', System.getenv('SIGNER_TEST_KEY') ?: ''
+ systemProperty 'test.apk', file('src/main/assets/ledger-unsigned.apk').absolutePath
+}

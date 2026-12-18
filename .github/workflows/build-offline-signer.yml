@@ -1,0 +1,57 @@
+name: Build offline ledger signer
+on:
+  workflow_dispatch:
+  push:
+    branches: [ledger-offline-signer]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ledger-v1.0.10-unsigned
+          run-id: 50238561966
+          github-token: ${{ github.token }}
+          path: ledger-input
+      - name: Verify unsigned ledger and embed in signer
+        run: |
+          echo '6e0f8fb4883010bd83d5e9d6a370ac6c334bb951607f32d9520c5464eafccf7e  ledger-input/app-release-unsigned.apk' | sha256sum -c -
+          mkdir -p signer/app/src/main/assets
+          cp ledger-input/app-release-unsigned.apk signer/app/src/main/assets/ledger-unsigned.apk
+      - name: Test signing with a disposable test key, then build
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test-signer.p12" -storetype PKCS12 -storepass test-only -keypass test-only -alias test -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable regression key'
+          export SIGNER_TEST_KEY="$RUNNER_TEMP/test-signer.p12"
+          gradle -p signer --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+          rm -f "$SIGNER_TEST_KEY"
+      - name: Sign only the helper with a temporary independent key
+        run: |
+          umask 077
+          export HELPER_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/helper.p12" -storetype PKCS12 -storepass:env HELPER_PASS -keypass:env HELPER_PASS -alias helper -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=Neko Offline Signing Helper'
+          mkdir -p out
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$RUNNER_TEMP/helper.p12" --ks-pass env:HELPER_PASS --key-pass env:HELPER_PASS --out out/NekoLedger_OfflineSigner.apk signer/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs out/NekoLedger_OfflineSigner.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions out/NekoLedger_OfflineSigner.apk > out/permissions.txt
+          ! grep -q android.permission.INTERNET out/permissions.txt
+          rm -f "$RUNNER_TEMP/helper.p12"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neko-ledger-offline-signer
+          path: out/NekoLedger_OfflineSigner.apk
+          if-no-files-found: error
