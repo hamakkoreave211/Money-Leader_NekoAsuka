@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.23/);
+assert.match(html,/Ver\.1\.0\.24/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -173,3 +173,32 @@ assert.match(html,/\.pay-tag\.brand-amazon\{[^}]*background:#fff0d7/);
 for(const name of run("Object.keys(paymentBrands)").filter(n=>n!=="Amazon")){c.brandName=name;const t=run("payTag(brandName)");assert.equal(t.textContent,name);assert.equal(t.children[0].className,"brand-mark");assert.equal(t.children[0]["aria-hidden"],"true");const cls=t.className.split(" ")[1];assert.match(html,new RegExp("\\.pay-tag\\."+cls+"\\{[^}]*background:#[0-9a-f]{6}"));}
 assert.equal(run("payTag('Amazon').children[0].className"),"brand-name");
 console.log("PASS: all service marks and backgrounds, compact fixed width, Amazon preserved");
+
+const stable=JSON.stringify(run('state'));
+run("state={...state,orders:[{id:'testAmazon',date:'2026-12-02',amount:3000,summary:'工具【Amazon】',sources:['amazon'],schedule:[]},{id:'testBoth',date:'2026-12-04',amount:2000,summary:'書籍',sources:['amazon','paidy'],installments:1,schedule:[]}]}");
+const savedUI=JSON.stringify(run('state'));const pBefore=run('dataP(state)');
+nodes.get('month').value='2026-12';run("paymentRange='month';paymentSelection='PayPay';switchTab('paidy')");
+const serviceMenu=()=>nodes.get('paidy').querySelectorAll('select').find(x=>x.id==='paymentLedgerService');
+assert.equal(serviceMenu().value,'PayPay');
+assert.equal(nodes.get('paidy').querySelectorAll('table').filter(t=>t.className==='ledger-table pay-table').length,1);
+assert(!nodes.get('paidy').textContent.includes('Amazon注文帳'));
+const selectService=n=>{const menu=serviceMenu();menu.value=n;menu.onchange()};
+selectService('Amazon');
+const aTable=nodes.get('paidy').querySelectorAll('table').find(t=>t.className==='ledger-table pay-table');
+assert.equal(aTable.children[0].textContent,'日付決済サービス内訳出金入金照合');
+assert.equal(aTable.children.filter(t=>t.children[1]?.className==='service-cell').length,2);
+assert(aTable.textContent.includes('工具')&&!aTable.textContent.includes('【Amazon】'));
+assert(aTable.textContent.includes('注文合計（支払と別集計）¥5,000'));
+assert(!aTable.textContent.includes('PayPay'));
+assert.equal(run("electronicRows(state,'2026-12','Amazon').payments"),0);
+selectService('Paidy');
+assert(nodes.get('paidy').textContent.includes('後払いの支払予定・実績'));
+assert(!nodes.get('paidy').textContent.includes('工具'));
+selectService('ICOCA');assert(nodes.get('paidy').textContent.includes('対象期間の取引明細はありません'));
+selectService('Amazon');run("paymentRange='year';paymentYear='2026';renderPaidy()");
+assert(nodes.get('paidy').textContent.includes('注文合計（支払と別集計）¥5,000'));
+run("accountingMonth='2026-12';switchTab('accounts')");
+assert(!nodes.get('accounts').textContent.includes('Amazon注文帳（支払と別集計）'));
+assert.equal(JSON.stringify(run('state')),savedUI);assert.equal(run('dataP(state)'),pBefore);
+assert.match(html,/\.pay-table td\.service-cell,\.transaction-bold td\.service-cell\{text-align:center/);
+console.log('PASS: per-service selection, one shared ledger, centered badges, Amazon moved with separate totals, annual selection, Paidy plans, unchanged state and P');
