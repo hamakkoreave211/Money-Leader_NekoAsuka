@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.31/);
+assert.match(html,/Ver\.1\.0\.32/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -306,3 +306,41 @@ assert.equal(sampleRows[0].children[2].className,'num account-blue');
 assert.equal(sampleRows[1].children[2].textContent,'');
 assert.equal(sampleTotals.querySelectorAll('tr').find(r=>r.className==='account-net').children[1].textContent,'¥60');
 console.log('PASS: separate income total, order row income blank, positive net correct');
+
+// Verify actual displayed total values and colors on every transactional ledger.
+const matchesTotal=(r,i,j,inc,exp)=>{assert(r);assert.equal(r.children[i].textContent,inc);assert.equal(r.children[j].textContent,exp);assert.match(r.children[i].className,/account-blue/);assert.match(r.children[j].className,/account-red/);assert(!r.textContent.includes('▲'));};
+nodes.get('month').value='2026-12';
+run("switchTab('ledger')");
+const allCash=nodes.get('entries').querySelectorAll('tr').find(r=>r.className==='ledger-total');
+assert.equal(allCash.children[3].textContent,'入出金合計');
+const cashExpected=run("(()=>{const ids=new Set(actualCash(state).map(x=>x.id));const rows=monthly('2026-12').filter(e=>ids.has(e.id)).concat(cashTransfers().filter(e=>e.date.startsWith('2026-12-')));return [yen(sum(rows,'income')),yen(sum(rows,'expense'))]})()");
+matchesTotal(allCash,4,5,...cashExpected);
+run("bankMonth='2026-12';bankRange='month';switchTab('bank')");
+const allBank=nodes.get('bank').querySelectorAll('tr').find(r=>r.className==='account-total');
+assert.equal(allBank.children[0].textContent,'入出金合計');
+matchesTotal(allBank,1,2,'¥345','¥1,722');
+run("switchTab('summary')");
+const allSummary=nodes.get('summary').querySelectorAll('tr').find(r=>r.className==='account-total');
+const expectedFlow=run("(()=>{const a=accounting(state,'2026-12');return ['income','expense'].map(k=>yen([...a.totals[k].values()].reduce((a,b)=>a+b,0)))})()");
+assert.equal(allSummary.children[0].textContent,'入出金合計');
+matchesTotal(allSummary,1,2,...expectedFlow);
+run("accountingMode='month';accountingMonth='2026-12';switchTab('accounts')");
+const allAccounts=nodes.get('accounts').querySelectorAll('table').find(t=>t.children.some(r=>r.children[0]?.textContent==='入出金合計'));
+matchesTotal(allAccounts.children.find(r=>r.className==='account-total'),1,2,...expectedFlow);
+const allGeneral=nodes.get('accounts').querySelectorAll('table').find(t=>t.className==='ledger-table general-ledger').children.find(r=>r.className==='account-total');
+const expectedGeneral=run("(()=>{const g=ledgerPeriodTotals(accounting(state,'2026-12').rows);return [yen(g.income),yen(g.expense)]})()");
+assert.equal(allGeneral.children[0].textContent,'入出金合計');
+matchesTotal(allGeneral,4,5,...expectedGeneral);
+const allPL=nodes.get('accounts').querySelectorAll('table').find(t=>t.children.some(r=>r.children[0]?.textContent==='支出合計'));
+const incomePL=allPL.children.find(r=>r.children[0]?.textContent==='収入合計'),expensePL=allPL.children.find(r=>r.children[0]?.textContent==='支出合計');
+assert.equal(incomePL.children[1].textContent,expectedFlow[0]);assert.match(incomePL.children[1].className,/account-blue/);
+assert.equal(expensePL.children[1].textContent,expectedFlow[1]);assert.match(expensePL.children[1].className,/account-red/);
+for(const service of run('electronicServiceOptions(state)')){
+ c.service=service;
+ run("paymentSelection=service;paymentRange='month';renderPaidy()");
+ const total=nodes.get('paidy').querySelectorAll('table').find(t=>t.className==='ledger-table pay-table').children.find(r=>r.className==='ledger-total');
+ const expected=run("(()=>{const {rows,payments}=electronicRows(state,'2026-12',service);return [yen(rows.filter(r=>!r.order).reduce((n,r)=>n+(r.inc||0),0)),yen(payments)]})()");
+ matchesTotal(total,2,1,...expected);
+}
+assert.equal(JSON.stringify(run('state')),beforeNetRender);
+console.log('PASS: explicit colored incoming/outgoing totals in cash, bank, category summary, accounts, general ledger, P&L and every electronic service');
