@@ -43,7 +43,7 @@ assert.equal(restored.dataRevision,194);
 const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
-assert.match(html,/Ver\.1\.0\.24/);
+assert.match(html,/Ver\.1\.0\.25/);
 console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
@@ -202,3 +202,32 @@ assert(!nodes.get('accounts').textContent.includes('Amazon注文帳（支払と�
 assert.equal(JSON.stringify(run('state')),savedUI);assert.equal(run('dataP(state)'),pBefore);
 assert.match(html,/\.pay-table td\.service-cell,\.transaction-bold td\.service-cell\{text-align:center/);
 console.log('PASS: per-service selection, one shared ledger, centered badges, Amazon moved with separate totals, annual selection, Paidy plans, unchanged state and P');
+// The wordmark and the purpose suffix are separate display nodes; no change to the source values.
+for(const name of run('Object.keys(paymentBrands)')){
+ c.brandLabel=name+'（生計費）'; const cell=run("ledgerServiceCell(brandLabel,'account-red')");
+ assert.equal(cell.textContent,c.brandLabel);
+ assert.equal(cell.className,'account-red');
+ assert.equal(cell.children[0].className,'ledger-service-label');
+ assert.equal(cell.children[0].children[0].className,run("payTag(brandLabel.split('（')[0]).className"));
+ assert.equal(cell.children[0].children[1],'（生計費）');
+}
+assert.equal(run("ledgerServiceCell('現金').children.length"),0);
+assert.equal(run("ledgerServiceCell('PayPayポイント').children.length"),0);
+assert.match(html,/\.ledger-service-label\{[^}]*color:inherit/);
+run("state={...state,entries:[...state.entries,{id:'logo-cash',kind:'expense',date:'2026-12-12',category:'PayPay（生計費）',memo:'現金テスト',amount:110}],bankAccounts:[{id:'logo-bank',name:'テスト銀行',opening:1000}],bankEntries:[{id:'logo-deposit',accountId:'logo-bank',kind:'income',date:'2026-12-13',category:'Paidy（後払い）',memo:'預金テスト',amount:345}]}");
+nodes.get('month').value='2026-12';
+const uiSnapshot=JSON.stringify(run('state'));
+run("switchTab('ledger')");
+const cashCells=nodes.get('entries').querySelectorAll('td').filter(n=>n.textContent==='PayPay（生計費）');
+assert(cashCells.some(n=>n.children[0]?.className==='ledger-service-label'));
+run("bankMonth='2026-12';bankRange='month';switchTab('bank')");
+assert(nodes.get('bank').querySelectorAll('td').some(n=>n.textContent==='Paidy（後払い）'&&n.children[0]?.className==='ledger-service-label'));
+run("switchTab('summary')");
+assert(nodes.get('summary').querySelectorAll('td').some(n=>n.textContent==='PayPay（生計費）'&&n.children[0]?.className==='ledger-service-label'));
+run("accountingMode='month';accountingMonth='2026-12';switchTab('accounts')");
+const totalLedger=nodes.get('accounts').querySelectorAll('table').find(n=>n.className==='ledger-table general-ledger');
+assert(totalLedger.children.some(r=>r.children[0]?.textContent==='PayPay（生計費）'&&r.children[0].children[0]?.className==='ledger-service-label'&&r.className==='entry-expense'));
+assert(totalLedger.children.some(r=>r.children[0]?.textContent==='Paidy（後払い）'&&r.children[0].children[0]?.className==='ledger-service-label'&&r.className==='entry-income'));
+assert(totalLedger.textContent.includes('現金テスト')&&totalLedger.textContent.includes('預金テスト'));
+assert.equal(JSON.stringify(run('state')),uiSnapshot);
+console.log('PASS: all known service brands, suffixes retain cell color, cash/bank/category/general ledger, unchanged memos and state');
