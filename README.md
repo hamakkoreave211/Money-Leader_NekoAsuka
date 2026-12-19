@@ -95,3 +95,6 @@ Japanese monthly report, read-only cash/bank/general/electronic ledgers included
 
 ### Ver.1.0.38
 メルペイを楽天ペイの直前に配置。電子決済ページの明細反映ショートカットと専用関数を削除。DataのJSONバックアップ・差分取り込み・確認登録は従来どおり。保存データ・会計集計・P番号・アプリID・署名同一。
+
+### Ver.1.0.39
+Reconcileページおよび専用連携先メニュー・イベント・CSSを削除。目次・戻る／進む・タイトルスワイプ・ページ数は9ページに統一。公式明細の取引間照合と帳簿反映データ作成はChatGPTで行い、Importで確認済み差分を取り込む。Settingsのバックアップ復元、既存手入力・照合記録、重複防止、会計計算、P番号、アプリID、署名を維持。

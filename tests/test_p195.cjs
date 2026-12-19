@@ -9,8 +9,8 @@ const old={version:1,opening:10000,entries:[{id:'x',kind:'expense',date:'2026-12
 const nodes=new Map(),store=new Map([['neko_money_master_v1',JSON.stringify(old)]]),doc={body:new Element('body'),createElement:t=>new Element(t),createTextNode:s=>String(s),getElementById(id){if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id)},addEventListener(){}};
 const c=vm.createContext({console,Blob,document:doc,window:{},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},alert:console.log,confirm:()=>true,prompt:()=>null,crypto:require('node:crypto').webcrypto,LedgerPayPay:require('../app/src/main/assets/ledger-paypay.js'),LedgerData:require('../app/src/main/assets/ledger-data.js')});
 const run=s=>vm.runInContext(s,c);run(script);assert.equal(run('recoveryRequired'),false);assert.equal(run('valid(state)'),true);
-for(const tab of ['home','ledger','summary','bank','accounts','paidy','capture','data','settings','report'])run('switchTab('+JSON.stringify(tab)+')');
-assert.equal(run('Object.keys(tabs).length'),10);assert.equal(run('KEY'),'neko_money_master_v1');assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
+for(const tab of ['home','ledger','summary','bank','accounts','paidy','data','settings','report'])run('switchTab('+JSON.stringify(tab)+')');
+assert.equal(run('Object.keys(tabs).length'),9);assert.equal(run('KEY'),'neko_money_master_v1');assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
 assert.equal(run('commit({...state,opening:11000})'),true);assert.equal(run('dataP(state)'),'P194');assert.equal(run('commit({...state,opening:10000})'),true);assert.equal(run('dataP(state)'),'P194');
 run("switchTab('ledger');openEdit();");assert.equal(nodes.get('editor').open,true);
 const packet={schema:'neko-money-delta-v1',batchId:'test1',rows:[{id:'c',type:'cash',date:'2026-12-05',kind:'expense',category:'日用品',memo:'用品テスト',amount:320},{id:'d',type:'bank',date:'2026-12-06',kind:'income',accountId:'a',category:'その他',memo:'入金テスト',amount:500},{id:'e',type:'support',date:'2026-12-07',life:5000,hair:0,total:5000},{id:'f',type:'order',orderId:'123-1234567-1234567',date:'2026-12-01',amount:1000,summary:'テスト用品',sources:['amazon'],schedule:[]}]};
@@ -31,7 +31,7 @@ const snapshot2=run('JSON.stringify(state)');c.snapshot2=snapshot2;
 run("commit(JSON.parse(snapshot2),true)");assert.equal(run('dataP(state)'),'P196');
 c.old=old;run("commit(old,true)");assert.equal(run('dataP(state)'),'P194');
 run("commit(JSON.parse(snapshot2),true)");assert.equal(run('dataP(state)'),'P196');
-assert(!/OCR|ML Kit|画像取り込み/.test(html.replace(/data:font\/woff2;base64,[A-Za-z0-9+/=]+/g,"")));assert.match(html,/id="reconcileService"/);assert.match(html,/銀行からの問い合わせ回答待ち/);
+assert(!/OCR|ML Kit|画像取り込み/.test(html.replace(/data:font\/woff2;base64,[A-Za-z0-9+/=]+/g,"")));assert(!/id="(?:capture|reconcileService|reconcileStatus|toData)"/.test(html));
 // Fresh Android application ID: separate empty storage, then restore an old backup.
 store.clear();c.oldBackup=JSON.stringify(old);
 run('state={version:1,opening:0,entries:[]}; recoveryRequired=false; render()');
@@ -44,11 +44,11 @@ const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
 assert.match(html,/Ver\.1\.0\.36/);
-console.log('PASS: startup, old data, 10 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
+console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
-for(const [key,label] of [['official','公式明細（CSV・履歴）'],['resona','りそな銀行（自己管理）'],['japanpost','ゆうちょ銀行（社協管理）'],['paidy','Paidy（後払い）'],['paypay','PayPay（生計費）']]){assert(html.includes('<option value="'+key+'">'+label+'</option>'));nodes.get('reconcileService').value=key;nodes.get('reconcileService').onchange();assert.match(nodes.get('reconcileStatus').textContent,key==='official'?/差分/:/未接続/)}
 assert.equal(run('dataP(state)'),'P194');
-console.log('PASS: five service options, selection status, unchanged data version');
+assert(!run('pageIds.includes("capture")'));
+console.log('PASS: obsolete reconciliation page removed, unchanged data version');
 const ppRow={id:'a'.repeat(64),date:'2026-12-04',time:'10:15:00',type:'支払い',out:800,inc:0,merchant:'テスト店舗',method:'PayPay残高',balanceIn:0,pointsIn:0,balanceOut:800,pointsOut:0};
 c.ppPacket={schema:'neko-money-delta-v1',batchId:'ui-paypay',rows:[{id:ppRow.id,type:'paypay',record:ppRow}]};
 run("switchTab('data');showDelta(JSON.stringify(ppPacket))");
@@ -348,7 +348,7 @@ console.log('PASS: explicit colored incoming/outgoing totals in cash, bank, cate
 const notebookBefore=JSON.stringify(run('state'));
 run("switchTab('home')");
 assert.equal(nodes.get('pageTitle').textContent,'Home');
-assert.equal(nodes.get('pageNumber').textContent,'1 / 10');
+assert.equal(nodes.get('pageNumber').textContent,'1 / 9');
 assert.equal(nodes.get('prevPage').disabled,true);
 nodes.get('nextPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Cash Book');
@@ -357,7 +357,7 @@ assert.equal(nodes.get('home').hidden,true);
 assert.equal(nodes.get('ledger').dataset.turn,'next');
 nodes.get('prevPage').onclick();
 assert.equal(nodes.get('home').dataset.turn,'prev');
-for(const [id,title] of Object.entries({home:'Home',ledger:'Cash Book',summary:'Summary',bank:'Bank Book',accounts:'Accounts',paidy:'Payments',capture:'Reconcile',data:'Import',settings:'Settings',report:'Monthly Statement'})){
+for(const [id,title] of Object.entries({home:'Home',ledger:'Cash Book',summary:'Summary',bank:'Bank Book',accounts:'Accounts',paidy:'Payments',data:'Import',settings:'Settings',report:'Monthly Statement'})){
  nodes.get('nav').children.find(x=>x.dataset.tab===id).onclick();
  assert.equal(nodes.get('pageTitle').textContent,title);
  assert.equal(nodes.get(id).hidden,false);
@@ -409,8 +409,31 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.38/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.39/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
 console.log('PASS: Merpay before Rakuten Pay, payment shortcut removed, Data page and state preserved');
+
+const priorToNav=JSON.stringify(run('state'));
+run("switchTab('paidy')");
+assert.equal(nodes.get('pageNumber').textContent,'6 / 9');
+nodes.get('nextPage').onclick();
+assert.equal(nodes.get('pageTitle').textContent,'Import');
+assert.equal(nodes.get('pageNumber').textContent,'7 / 9');
+assert.equal(nodes.get('data').hidden,false);
+assert.equal(typeof nodes.get('chooseDelta').onclick,'function');
+nodes.get('nextPage').onclick();
+assert.equal(nodes.get('pageTitle').textContent,'Settings');
+assert.equal(nodes.get('pageNumber').textContent,'8 / 9');
+nodes.get('nextPage').onclick();
+assert.equal(nodes.get('pageTitle').textContent,'Monthly Statement');
+assert.equal(nodes.get('pageNumber').textContent,'9 / 9');
+assert.equal(nodes.get('nextPage').disabled,true);
+nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();
+assert.equal(nodes.get('pageTitle').textContent,'Payments');
+assert.equal(nodes.get('nav').children.length,9);
+assert(!nodes.get('nav').children.some(b=>b.textContent==='Reconcile'));
+assert(!/#capture|#toData|const reconcileStatus/.test(html));
+assert.equal(JSON.stringify(run('state')),priorToNav);
+console.log('PASS: 9-page navigation, direct Payments -> Import, backup and data preserved');
