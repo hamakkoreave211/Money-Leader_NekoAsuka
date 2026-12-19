@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.50/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.51/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -644,3 +644,27 @@ assert.equal(api.prepare(wp.next,walletPacket).changes,0);
 assert.throws(()=>api.prepare(wp.next,{...walletPacket,batchId:'bad-date',rows:[{...walletPacket.rows[0],amount:5000}]}),/同じID/);
 assert.equal(run("valid({...walletExample,walletStarts:undefined})"),false);
 console.log('PASS: dated Google Play opening, cash transfer sides, paid wallet balance, P&L/PDF and purchase-history isolation, idempotence');
+
+// 1.0.51: earlier verified wallet purchases, without imaginary funding.
+const historyPacket={schema:'neko-money-delta-v1',batchId:'wallet-history-example',rows:[
+ {type:'cash',id:'history1',date:'2026-10-21',amount:2400,kind:'expense',category:'Google Play',memo:'テストアプリA',payment:'Google Play',walletMode:'balance-payment'},
+ {type:'cash',id:'history2',date:'2026-11-20',amount:3100,kind:'expense',category:'Google Play',memo:'テストアプリB',payment:'Google Play',walletMode:'balance-payment'}
+]};
+const history=api.prepare(wp.next,historyPacket);c.historyWallet=history.next;
+assert.equal(history.changes,2);
+assert.equal(run('valid(historyWallet)'),true);
+assert.equal(run("valid({...historyWallet,walletStarts:undefined})"),false);
+assert.equal(run("valid({...historyWallet,entries:historyWallet.entries.map(e=>e.date==='2026-10-21'?{...e,category:'口座間振替',walletMode:'cash-charge'}:e)})"),false);
+assert.equal(run("historicalWalletBalanceUnknown(historyWallet,'2026-10-31')"),true);
+assert.equal(run("walletData(historyWallet,'2026-11-30').balances.has('Google Play')"),false);
+assert.equal(run("walletData(historyWallet,'2026-12-31').balances.get('Google Play')"),2000);
+assert.equal(run("walletData(historyWallet,'2026-12-31').pending.size"),0);
+assert.equal(run("accounting(historyWallet,'2026-10').totals.expense.get('Google Play')"),2400);
+assert.equal(run("accounting(historyWallet,'2026-11').totals.expense.get('Google Play')"),3100);
+assert.equal(run("accounting(historyWallet,'2026-12').assets.find(x=>x[0]==='現金')[1]"),57000);
+assert.equal(run("accounting(historyWallet,'2026-12').asset"),59000);
+assert.equal(run("JSON.stringify(statementData(historyWallet,'2026-12'))"),run("JSON.stringify(statementData(walletExample,'2026-12'))"));
+assert.match(run("statementData(historyWallet,'2026-10').books.find(b=>b.title==='電子決済帳 — Google Play').note"),/期間末残高：未確認/);
+assert.match(run("electronicRows(historyWallet,'2026-11','Google Play').rows[0].status"),/当時残高未照合/);
+assert.equal(api.prepare(history.next,historyPacket).changes,0);
+console.log('PASS: historical confirmed wallet payments, unknown historical balance, unchanged reconciled future wallet and statement, no double cash debit, repeat safe');
