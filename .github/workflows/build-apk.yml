@@ -1,4 +1,4 @@
-name: Build Ver.1.0.53 reconciliation ledger APK
+name: Build Ver.1.0.54 reconciliation ledger APK
 on:
   workflow_dispatch:
   push:
@@ -34,12 +34,12 @@ jobs:
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.53-crayon-logos-unsigned
+          name: ledger-v1.0.54-crayon-logos-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.53-offline-apksigner
+          name: ledger-v1.0.54-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
