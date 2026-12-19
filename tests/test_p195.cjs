@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.47/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.48/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -618,3 +618,29 @@ assert.equal(run("walletData({...gpRaw,entries:[gpReceipt]}).balances.has('Googl
 assert.equal(run("managedPanel({...gpRaw,opening:-10000},'2026-12-31',true).querySelectorAll('div').find(x=>x.className==='money balance-negative'&&x.textContent==='▲¥5,500')?.textContent"),'▲¥5,500');
 assert.equal(JSON.stringify(run('state')),stable47);
 console.log('PASS: Ver.1.0.47 compact manufacturer/seller layout, Home red triangle, Google Play entry/payment/reference/PDF, no duplicate service totals, no inferred wallet, preserved state');
+
+// 1.0.48: unrelated hypothetical cash charges, dated opening and wallet purchases.
+const walletBase={version:1,opening:60000,entries:[],bankEntries:[],orders:[],supportPlans:[],paypayTransactions:[],purchaseRecords:[],dataRevision:197};
+const walletPacket={schema:'neko-money-delta-v1',batchId:'wallet-example',rows:[
+ {type:'wallet-start',id:'start',service:'Google Play',date:'2026-12-01',amount:1000,basis:'reconciled'},
+ {type:'cash',id:'charge',date:'2026-12-06',amount:3000,kind:'expense',category:'口座間振替',memo:'チャージ',payment:'Google Play',walletMode:'cash-charge'},
+ {type:'cash',id:'purchase',date:'2026-12-06',amount:2000,kind:'expense',category:'その他',memo:'テストアプリ',payment:'Google Play',walletMode:'balance-payment'}
+]};
+const wp=api.prepare(walletBase,walletPacket);
+c.walletExample=wp.next;c.walletBase=walletBase;
+assert.equal(run('valid(walletExample)'),true);
+assert.equal(wp.changes,3);
+assert.equal(run("walletData(walletExample,'2026-11-30').balances.has('Google Play')"),false);
+assert.equal(run("walletData(walletExample,'2026-12-31').balances.get('Google Play')"),2000);
+assert.equal(run("accounting(walletExample,'2026-12').totals.expense.get('その他')"),2000);
+assert.equal(run("accounting(walletExample,'2026-12').assets.find(x=>x[0]==='現金')[1]"),57000);
+assert.equal(run("accounting(walletExample,'2026-12').asset"),59000);
+assert.equal(run("electronicRows(walletExample,'2026-12','Google Play').payments"),2000);
+assert.equal(run("electronicRows(walletExample,'2026-12','Google Play').rows[0].inc"),3000);
+assert.equal(run("purchaseRowsForPeriod(walletExample,'2026-12').length"),1);
+assert.equal(run("statementData(walletExample,'2026-12').expense"),2000);
+assert.equal(run("accounting(walletExample,'2026-12').rows.filter(x=>x.category==='口座間振替').length"),2);
+assert.equal(api.prepare(wp.next,walletPacket).changes,0);
+assert.throws(()=>api.prepare(wp.next,{...walletPacket,batchId:'bad-date',rows:[{...walletPacket.rows[0],amount:5000}]}),/同じID/);
+assert.equal(run("valid({...walletExample,walletStarts:undefined})"),false);
+console.log('PASS: dated Google Play opening, cash transfer sides, paid wallet balance, P&L/PDF and purchase-history isolation, idempotence');

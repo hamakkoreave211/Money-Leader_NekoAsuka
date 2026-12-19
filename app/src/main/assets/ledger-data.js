@@ -13,8 +13,12 @@ const stable=o=>JSON.stringify(o, function(k,v){return obj(v)?Object.fromEntries
 const purchaseValid=v=>obj(v)&&key(v.id)&&date(v.date)&&['注文日','購入日','支払日','返金日','振込予定日'].includes(v.dateBasis)&&str(v.site,160)&&!!v.site.trim()&&str(v.memo,2000)&&!!v.memo.trim()&&['income','expense'].includes(v.kind)&&(v.amount===null||amount(v.amount))&&str(v.status,200)&&Array.isArray(v.sources)&&v.sources.length>0&&v.sources.length<=12&&v.sources.every(x=>str(x,100)&&x.trim())&&Array.isArray(v.links)&&v.links.length<=20&&v.links.every(x=>str(x,300)&&x.trim())&&new Set(v.links).size===v.links.length;
 const validPurchases=rows=>rows===undefined||Array.isArray(rows)&&rows.length<=20000&&rows.every(purchaseValid)&&new Set(rows.map(r=>r.id)).size===rows.length&&new Set(rows.flatMap(r=>r.links)).size===rows.reduce((n,r)=>n+r.links.length,0);
 const typed=(r,batch)=>{
- if(!obj(r)||!key(r.id)||!['cash','bank','order','support','paypay','purchase'].includes(r.type))fail('明細IDまたは種類が不正です。');
+ if(!obj(r)||!key(r.id)||!['cash','bank','order','support','paypay','purchase','wallet-start'].includes(r.type))fail('明細IDまたは種類が不正です。');
  const id='delta:'+batch+':'+r.id;
+ if(r.type==='wallet-start'){
+  if(r.service!=='Google Play'||!date(r.date)||!Number.isSafeInteger(r.amount)||r.amount<0||r.amount>999999999||r.basis!=='reconciled')fail('電子マネー開始残高の形式が不正です。');
+  return {table:'walletStarts',id:r.service,value:{id:r.service,date:r.date,amount:r.amount,basis:r.basis}};
+ }
  if(r.type==='purchase'){
   const value={id:r.id,date:r.date,dateBasis:r.dateBasis,site:r.site,memo:r.memo,kind:r.kind,amount:r.amount,status:r.status,sources:r.sources,links:r.links};
   if(!purchaseValid(value))fail('購入履歴の形式が不正です。');
@@ -43,6 +47,7 @@ const typed=(r,batch)=>{
  }else{
   if(own(r,'store')){if(!str(r.store))fail('店名の形式が不正です。');value.store=r.store}
   if(own(r,'payment')){if(!str(r.payment,100))fail('決済サービスの形式が不正です。');value.payment=r.payment}
+  if(own(r,'walletMode')){if(value.payment!=='Google Play'||r.kind!=='expense'||!['cash-charge','balance-payment'].includes(r.walletMode)||r.cashSettlement||((r.category==='口座間振替')!==(r.walletMode==='cash-charge')))fail('Google Play残高取引の形式が不正です。');value.walletMode=r.walletMode;}
   if(own(r,'cashSettlement')){if(r.cashSettlement!==true||r.kind!=='expense'||!value.payment)fail('現金決済の形式が不正です。');value.cashSettlement=true}
   if(own(r,'items')){
    if(!Array.isArray(r.items)||r.items.length>100||r.items.some(x=>!obj(x)||!str(x.name)||!x.name.trim()||x.amount!==null&&(!Number.isSafeInteger(x.amount)||x.amount<0||x.amount>999999999)||x.category!=null&&!str(x.category,100)))fail('商品内訳の形式が不正です。');
@@ -58,6 +63,7 @@ function prepare(state,packet){
  for(const k of ['entries','bankEntries','orders','supportPlans'])stage[k]=[...(state[k]||[])];
  if(!PayPay.valid(state.paypayTransactions))fail('既存PayPay明細が不正です。');
  if(!validPurchases(state.purchaseRecords))fail('既存購入履歴が不正です。');
+ if(state.walletStarts||packet.rows.some(r=>r?.type==='wallet-start'))stage.walletStarts=[...(state.walletStarts||[])];
  if(state.purchaseRecords||packet.rows.some(r=>r?.type==='purchase'))stage.purchaseRecords=[...(state.purchaseRecords||[])];
  if(state.paypayTransactions||packet.rows.some(r=>r?.type==='paypay'))stage.paypayTransactions=[...(state.paypayTransactions||[])];
  const batches=state.ledgerDataImports||{};
@@ -88,7 +94,9 @@ function prepare(state,packet){
   }else if(t.table==='entries'||t.table==='bankEntries'){
    const match=x=>x.date===v.date&&x.kind===v.kind&&x.amount===v.amount;
    const same=a.filter(x=>match(x)&&(t.table!=='bankEntries'||x.accountId===v.accountId));
-   if(same.some(x=>x.memo===v.memo&&x.category===v.category&&(x.payment||'')===(v.payment||'')&&(x.store||'')===(v.store||'')))result='登録済み候補（追加しない）';
+   const identical=same.find(x=>x.memo===v.memo&&x.category===v.category&&(x.payment||'')===(v.payment||'')&&(x.store||'')===(v.store||''));
+   if(identical&&identical.walletMode!==v.walletMode)fail('既存の同一取引の資金手段が異なります。原本照合が必要です。');
+   if(identical)result='登録済み候補（追加しない）';
    else{
     const other=t.table==='bankEntries'?stage.entries:stage.bankEntries;
     candidate=same.length>0||other.some(x=>x.date===v.date&&x.amount===v.amount);
