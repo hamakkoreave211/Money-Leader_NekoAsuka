@@ -91,7 +91,7 @@ console.log('PASS: actual PayPay postings, charges and rewards excluded, refund,
 // Shop labels and supplemental product names: no new payment or change of facts.
 c.namedShop={...ppRow,id:'f'.repeat(64),merchant:'Yahoo!ショッピング'};
 run("state={version:1,opening:0,entries:[],dataRevision:195,paypayTransactions:[namedShop]}; commit(state,true)");
-assert.equal(run("generalLedgerRows(accounting(state,'2026-12').rows).find(r=>r.values[2]==='PayPay（生計費）').values[3]"),'商品名未確認【Yahooショッピング】');
+assert.equal(run("generalLedgerRows(accounting(state,'2026-12').rows).find(r=>r.values[2]==='PayPay（生計費）').values[3]"),'商品名未確認\n【Yahooショッピング】');
 c.supplement={schema:'neko-money-delta-v1',batchId:'shop-details',rows:[{id:c.namedShop.id,type:'paypay',record:{...c.namedShop,productName:'テスト商品'}}]};
 run("switchTab('data');showDelta(JSON.stringify(supplement))");
 assert.match(nodes.get('deltaPreview').textContent,/不足情報を追加/);
@@ -404,12 +404,12 @@ console.log('PASS: monthly statement totals equal accounting, all category share
 const paymentMenuSnapshot=JSON.stringify(run('state'));
 run("paymentSelection='PayPay';switchTab('paidy')");
 const paymentMenuOptions=nodes.get('paidy').querySelectorAll('select').find(e=>e.id==='paymentLedgerService').options.map(e=>e.value);
-assert.deepEqual(paymentMenuOptions.slice(0,5),['PayPay','Amazon','Paidy','メルペイ','楽天ペイ']);
+assert.deepEqual(paymentMenuOptions.slice(0,6),['PayPay','Amazon','Paidy','Uber Eats','メルペイ','楽天ペイ']);
 assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.39/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.40/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -437,3 +437,23 @@ assert(!nodes.get('nav').children.some(b=>b.textContent==='Reconcile'));
 assert(!/#capture|#toData|const reconcileStatus/.test(html));
 assert.equal(JSON.stringify(run('state')),priorToNav);
 console.log('PASS: 9-page navigation, direct Payments -> Import, backup and data preserved');
+
+// Ver.1.0.40: payment source and presentation-only general ledger line break.
+const beforeUber=JSON.stringify(run('state'));
+assert.equal(run("payTag('Uber Eats').className"),'pay-tag brand-ubereats');
+assert.equal(run("purchasePlatforms.has('Uber Eats')"),true);
+assert.equal(run("electronicNames.has('Uber Eats')"),false);
+assert.equal(run("normalizeBankPayment('ウーバーイーツ')"),'Uber Eats');
+assert.equal(run("generalLedgerMemo('商品名未確認【セブンイレブン　南海天下茶屋駅】')"),'商品名未確認\n【セブンイレブン　南海天下茶屋駅】');
+assert.equal(run("generalLedgerMemo('工具【型番AB-123】')"),'工具【型番AB-123】');
+const uber={id:'uber-synthetic',kind:'expense',date:'2026-12-19',category:'食料品',memo:'テスト注文',payment:'Uber Eats',amount:1200};
+c.uber=uber;
+assert.equal(run("valid({...JSON.parse(localStorage.getItem(KEY)),entries:[...JSON.parse(localStorage.getItem(KEY)).entries,uber]})"),true);
+assert.equal(run("electronicRows({...state,entries:[...state.entries,uber]},'2026-12','Uber Eats').payments"),1200);
+assert.equal(run("walletData({...state,entries:[...state.entries,uber]}).balances.has('Uber Eats')"),false);
+assert.equal(JSON.stringify(run('state')),beforeUber);
+run("paymentSelection='Uber Eats';switchTab('paidy')");
+assert.ok(nodes.get('paidy').textContent.includes('Uber Eats帳簿'));
+const brandsNative=fs.readFileSync(path.join(__dirname,'../app/src/main/java/jp/neko/moneyocr/ReportPdf.java'),'utf8');
+for (const n of run('Object.keys(paymentBrands)')) assert.ok(brandsNative.includes('"'+n+'"'),'PDF badge missing: '+n);
+console.log('PASS: Uber Eats source, no inferred wallet, general ledger line breaks, all PDF brand names');
