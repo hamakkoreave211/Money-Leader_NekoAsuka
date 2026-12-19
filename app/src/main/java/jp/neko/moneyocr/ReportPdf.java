@@ -31,7 +31,7 @@ final class ReportPdf {
     private static final int BLUE=0xff1759b5, RED=0xffb91c1c, GRAY=0xffe7dfcf, RULE=0xffbcab8b;
     private static final float BOOK_SIZE=10.5f, BOOK_LINE=12.6f, CELL_PAD=4f;
     private static final int FOOT_FILL=0xfff2ede3;
-    private static final float FOOT_RULE=.65f;
+    private static final float FOOT_RULE=.65f, FOOT_DOUBLE_GAP=1.8f, FOOT_GOLD_RULE=.8f;
     // Lightweight vector identifiers, matching the app's locally drawn brand-inspired badges.
     private static final class Brand {
         final String name,glyph; final int bg,ink,mark;
@@ -152,29 +152,51 @@ final class ReportPdf {
     private static long sum(List<Row> rows){long n=0;for(Row r:rows)n=Math.addExact(n,r.amount);return n;}
     private String currency(long value){return (value<0?"▲":"")+"¥"+NumberFormat.getIntegerInstance(Locale.US).format(Math.abs(value));}
     private void text(Canvas c,String value,float x,float y,float size,int color,boolean bold,Paint.Align align){
-        paint.setStyle(Paint.Style.FILL);paint.setColor(color);paint.setTypeface(bold?BOLD:ITALIC);paint.setTextSkewX(0);paint.setTextSize(size);paint.setTextAlign(align);c.drawText(value,x,y,paint);
+        paint.setStyle(Paint.Style.FILL);paint.setColor(color);paint.setTypeface(bold?BOLD:ITALIC);
+        paint.setTextSkewX(0);paint.setTextScaleX(1f);paint.setSubpixelText(true);
+        paint.setTextSize(size);paint.setTextAlign(align);c.drawText(value,x,y,paint);
+    }
+    // Fractional outline bounds, rather than integer-rounded text bounds.
+    private RectF inkBounds(String value,float size,Typeface font){
+        paint.setTypeface(font);paint.setTextSize(size);paint.setTextAlign(Paint.Align.LEFT);
+        paint.setTextSkewX(0);paint.setTextScaleX(1f);paint.setSubpixelText(true);
+        Path glyphs=new Path();paint.getTextPath(value,0,value.length(),0,0,glyphs);
+        RectF bounds=new RectF();glyphs.computeBounds(bounds,true);
+        if(bounds.height()>0)return bounds;
+        Rect fallback=new Rect();paint.getTextBounds(value,0,value.length(),fallback);
+        return new RectF(fallback);
     }
     private float inkBaseline(String value,float center,float size,Typeface font){
-        paint.setTypeface(font);paint.setTextSize(size);paint.setTextSkewX(0);
-        Rect bounds=new Rect();paint.getTextBounds(value,0,value.length(),bounds);
-        if(bounds.height()>0)return center-(bounds.top+bounds.bottom)/2f;
+        // Commas extend below the digit body. Center the monetary figures without
+        // allowing that small punctuation mark to pull the digits visually upward.
+        String body=value.matches("▲?¥[0-9,]+")?value.replace(",",""):value;
+        RectF bounds=inkBounds(body,size,font);
+        if(bounds.height()>0)return center-bounds.centerY();
         Paint.FontMetrics fm=paint.getFontMetrics();return center-(fm.ascent+fm.descent)/2;
     }
     private void fittedAt(Canvas c,String value,float x,float cy,float size,float width,int color,boolean bold,Paint.Align align){
         if(value.isEmpty())return;
         float actual=fitSize(value,size,width);
-        float baseline=inkBaseline(value,cy,actual,bold?BOLD:ITALIC);
+        Typeface font=bold?BOLD:ITALIC;
+        float baseline=inkBaseline(value,cy,actual,font);
         if(align==Paint.Align.CENTER){
-            Rect bounds=new Rect();paint.getTextBounds(value,0,value.length(),bounds);
-            x+=(paint.measureText(value)-bounds.left-bounds.right)/2f;
+            RectF bounds=inkBounds(value,actual,font);
+            x+=paint.measureText(value)/2f-bounds.centerX();
         }
         text(c,value,x,baseline,actual,color,bold,align);
     }
-    private void uprightAt(Canvas c,String value,float x,float cy,float size,int color){
-        Typeface font=Typeface.create("sans-serif",Typeface.NORMAL);
-        float baseline=inkBaseline(value,cy,size,font);
-        paint.setStyle(Paint.Style.FILL);paint.setColor(color);paint.setTextAlign(Paint.Align.LEFT);
-        c.drawText(value,x,baseline,paint);
+    // The first footer row starts inside the lower stroke of the double rule.
+    // All later rows are bounded by equal single strokes. Use visible inner
+    // edges for both labels and amounts so their midpoints match exactly.
+    private static float footerContentTop(float top,boolean first){
+        return top+(first?FOOT_DOUBLE_GAP+FOOT_GOLD_RULE/2f:FOOT_RULE/2f);
+    }
+    private static float footerContentBottom(float bottom){return bottom-FOOT_RULE/2f;}
+    private static float footerCenter(float top,float bottom,boolean first){
+        return (footerContentTop(top,first)+footerContentBottom(bottom))/2f;
+    }
+    private void footerLabel(Canvas c,String value,float x,float cy,float width){
+        fittedAt(c,value,x,cy,BOOK_SIZE,width,INK,true,Paint.Align.LEFT);
     }
     private void footerFill(Canvas c,float left,float top,float right,float bottom){
         paint.setColor(FOOT_FILL);paint.setStyle(Paint.Style.FILL);c.drawRect(left,top,right,bottom,paint);
@@ -183,7 +205,8 @@ final class ReportPdf {
         line(c,M,y,right,y,RULE,FOOT_RULE);
     }
     private void footerStart(Canvas c,float right,float y){
-        line(c,M,y,right,y,GOLD,.8f);line(c,M,y+1.8f,right,y+1.8f,GOLD,.8f);
+        line(c,M,y,right,y,GOLD,FOOT_GOLD_RULE);
+        line(c,M,y+FOOT_DOUBLE_GAP,right,y+FOOT_DOUBLE_GAP,GOLD,FOOT_GOLD_RULE);
     }
     private void title(Canvas c,String value,float x,float y,float size){
         paint.setStyle(Paint.Style.FILL);paint.setColor(WINE);paint.setTypeface(Typeface.create("serif",Typeface.BOLD_ITALIC));
@@ -559,9 +582,11 @@ final class ReportPdf {
                 if(foot){
                     int span=footerSpan(headers);float w=0;StringBuilder label=new StringBuilder();
                     for(int i=0;i<span;i++){w+=widths[i];String v=vals.getString(i);if(!v.isEmpty()){if(label.length()>0)label.append(" ");label.append(v);}}
-                    drawCell(c,"内訳",label.toString(),java.util.Collections.singletonList(label.toString()),x,top,w,bt-top,INK);
+                    boolean firstFooter=r==start||!meta.get(r-1).getString("kind").matches("total|net");
+                    float contentTop=footerContentTop(top,firstFooter), contentBottom=footerContentBottom(bt);
+                    footerLabel(c,label.toString(),x+CELL_PAD,footerCenter(top,bt,firstFooter),w-2*CELL_PAD);
                     line(c,x,top,x,bt,RULE,.4f);x+=w;
-                    for(int i=span;i<n;i++){drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],bt-top,bookColor(kind,headers[i],vals.getString(i),row.optBoolean("excluded",false)));line(c,x,top,x,bt,RULE,.4f);x+=widths[i];}
+                    for(int i=span;i<n;i++){drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,contentTop,widths[i],contentBottom-contentTop,bookColor(kind,headers[i],vals.getString(i),row.optBoolean("excluded",false)));line(c,x,top,x,bt,RULE,.4f);x+=widths[i];}
                     line(c,H-M,top,H-M,bt,RULE,.4f);
                     continue;
                 }
@@ -604,11 +629,12 @@ final class ReportPdf {
             // Same section fill and border weight as the detailed ledgers.
             float middle=y+22,bottom=middle+22;
             footerFill(c,M,y,W-M,bottom);
-            uprightAt(c,"合計",M+5,(y+middle)/2,13,INK);
-            fittedAt(c,currency(income),SUMMARY_COL2-5,(y+middle)/2,13,100,BLUE,true,Paint.Align.RIGHT);
-            fittedAt(c,currency(expense),W-M-5,(y+middle)/2,13,100,RED,true,Paint.Align.RIGHT);
-            uprightAt(c,"最終収支",M+5,(middle+bottom)/2,13,INK);
-            fittedAt(c,currency(income-expense),W-M-5,(middle+bottom)/2,13,100,income<expense?RED:BLUE,true,Paint.Align.RIGHT);
+            float totalCy=footerCenter(y,middle,true),netCy=footerCenter(middle,bottom,false);
+            footerLabel(c,"合計",M+5,totalCy,SUMMARY_COL1-M-10);
+            fittedAt(c,currency(income),SUMMARY_COL2-5,totalCy,13,100,BLUE,true,Paint.Align.RIGHT);
+            fittedAt(c,currency(expense),W-M-5,totalCy,13,100,RED,true,Paint.Align.RIGHT);
+            footerLabel(c,"最終収支",M+5,netCy,SUMMARY_COL2-M-10);
+            fittedAt(c,currency(income-expense),W-M-5,netCy,13,100,income<expense?RED:BLUE,true,Paint.Align.RIGHT);
             summaryGrid(c,y,middle,false);summaryGrid(c,middle,bottom,true);
             footerStart(c,W-M,y);footerRule(c,W-M,middle);footerRule(c,W-M,bottom);
             pdf.finishPage(page);
