@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.52/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.53/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -693,3 +693,31 @@ assert.throws(()=>api.prepare({...correctionBase,entries:[{...originalCash,memo:
 assert.throws(()=>api.prepare(correctionBase,{...correctionPacket,rows:[{...correctionPacket.rows[0],corrected:{memo:'変更',items:[itemList[0],{...itemList[1],amount:300}]}}]}),/金額や勘定科目/);
 assert.equal(correctionBase.entries[0].items[1].name,'差額未確認');
 console.log('PASS: atomic description correction only, preserved values and links, old-snapshot validation and idempotence');
+
+// Ver.1.0.53: adopted local artwork; all visual changes preserve persisted accounting.
+const manifest53=require('../app/src/main/assets/logos/manifest.json');
+assert.equal(Object.keys(manifest53).length,22);
+assert.equal(manifest53['メルカリ'],'mercari');
+assert.equal(manifest53['メルペイ'],'merpay');
+assert.deepEqual(Object.keys(manifest53).sort(),Array.from(run('Object.keys(builtinLogoFiles)')).sort());
+for(const [name,slug] of Object.entries(manifest53)){
+ const asset=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/logos',slug+'.webp'));
+ assert.equal(asset.subarray(0,4).toString(),'RIFF');assert.equal(asset.subarray(8,12).toString(),'WEBP');
+ c.name53=name;
+ const tag=name==='メルカリ'?run('merchantPlate(name53)'):run('payTag(name53)');
+ const img=tag.querySelector('img');assert(img,'missing image '+name);assert.equal(img.src,'logos/'+slug+'.webp');
+ if(name!=='メルカリ'){assert.equal(tag.textContent,name);assert.equal(tag['data-logo'],'true')}
+}
+assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img')"),null);
+assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'ホビーセンターカトーオンライン');
+assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon（未確認）');
+assert.equal(run("ledgerServiceCell('ゆうちょ銀行（社協管理）').querySelector('img').src"),'logos/yucho.webp');
+store.set('aurelia_authorized_logos_v1',JSON.stringify({'PayPay':'data:image/png;base64,AAAA'}));
+assert.equal(run("payTag('PayPay').querySelector('img').src"),'data:image/png;base64,AAAA');
+store.delete('aurelia_authorized_logos_v1');
+run("state={...state,dataRevision:199}");const before53=run('JSON.stringify(state)');const saved53=store.get('neko_money_master_v1');
+for(const tab of ['home','ledger','summary','bank','accounts','paidy','purchases','report','settings'])run('switchTab('+JSON.stringify(tab)+')');
+assert.equal(run('dataP(state)'),'P199');assert.equal(run('JSON.stringify(state)'),before53);assert.equal(store.get('neko_money_master_v1'),saved53);
+assert.match(brandsNative,/loadBuiltInLogos\(assets\);loadLogos\(/);
+assert.match(brandsNative,/logos\/manifest\.json/);
+console.log('PASS: Ver.1.0.53 all 22 shared WebP marks, user overrides, other merchants unchanged, bank suffix, native manifest, unchanged P199 and data');

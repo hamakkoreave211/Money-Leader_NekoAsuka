@@ -56,14 +56,33 @@ final class ReportPdf {
         new Brand("FamiPay","F",0xffe5f6e9,0xff13703c,0xff168245),
         new Brand("QUICPay","Q",0xffe8efff,0xff1856a1,0xff295aaa),
         new Brand("iD","iD",0xfffff4c9,0xff685816,0xff7a641b),
-        new Brand("その他電子決済","¥",0xffedf0f2,0xff35414b,0xff566579)
+        new Brand("その他電子決済","¥",0xffedf0f2,0xff35414b,0xff566579),
+        new Brand("りそな銀行","",0xfff2f8dc,0xff246f23,0xff73a534),
+        new Brand("ゆうちょ銀行","",0xff188332,0xffffffff,0xff15764a)
     };
     private static final int[] PALETTE={0xffa93341,0xffbb9351,0xff526f6b,0xff7c6e99,0xffb77952,0xff667b96,0xffa3a093};
     private final Typeface ITALIC, BOLD;
     private static final int GREEN=0xff167257;
     private final JSONArray books;
     private final Map<String,Bitmap> logos=new HashMap<>();
+    private final java.util.Set<String> customLogos=new java.util.HashSet<>();
     private static final String[] RETAILERS={"ホビーセンターカトー","ABC-MART","Yahoo!フリマ","Yahooショッピング","モノタロウ","セブンイレブン","マクドナルド","ケンタッキーフライドチキン","メルカリ","EVANGELION STORE","ブックオフ","駿河屋","タグアーツ","東豊精工","Joshin web"};
+    // The same bundled WebP artwork used in WebView; existing user overrides remain intact.
+    private void loadBuiltInLogos(AssetManager assets){
+        try(java.io.InputStream in=assets.open("logos/manifest.json")){
+            java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+            byte[] buf=new byte[4096];for(int n;(n=in.read(buf))!=-1;)out.write(buf,0,n);
+            JSONObject manifest=new JSONObject(out.toString("UTF-8"));
+            for(java.util.Iterator<String> it=manifest.keys();it.hasNext();){
+                String key=it.next(),slug=manifest.getString(key);
+                if(!slug.matches("[a-z]+"))continue;
+                try(java.io.InputStream image=assets.open("logos/"+slug+".webp")){
+                    Bitmap bitmap=BitmapFactory.decodeStream(image);
+                    if(bitmap!=null&&bitmap.getWidth()<=512&&bitmap.getHeight()<=160)logos.put(key,bitmap);
+                }catch(IOException ignored){}
+            }
+        }catch(IOException|JSONException ignored){}
+    }
     private void loadLogos(JSONObject values){
         if(values==null)return;
         for(java.util.Iterator<String> it=values.keys();it.hasNext();){
@@ -75,7 +94,7 @@ final class ReportPdf {
                 BitmapFactory.decodeByteArray(raw,0,raw.length,opt);
                 if(opt.outWidth<1||opt.outHeight<1||opt.outWidth>512||opt.outHeight>160)continue;
                 Bitmap image=BitmapFactory.decodeByteArray(raw,0,raw.length);
-                if(image!=null)logos.put(key,image);
+                if(image!=null){logos.put(key,image);customLogos.add(key);}
             }catch(IllegalArgumentException ignored){}
         }
     }
@@ -120,7 +139,7 @@ final class ReportPdf {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private ReportPdf(JSONObject data,AssetManager assets) throws JSONException {
         ITALIC=Typeface.createFromAsset(assets,"ledger-pen-ja.ttf"); BOLD=ITALIC;
-        loadLogos(data.optJSONObject("logos"));books=data.getJSONArray("books");if(books.length()>128)throw new JSONException("books");
+        loadBuiltInLogos(assets);loadLogos(data.optJSONObject("logos"));books=data.getJSONArray("books");if(books.length()>128)throw new JSONException("books");
         month=data.getString("month");
         if(!month.matches("[0-9]{4}-(0[1-9]|1[0-2])"))throw new JSONException("month");
         period=month.substring(0,4)+"年"+Integer.parseInt(month.substring(5))+"月";
@@ -253,7 +272,7 @@ final class ReportPdf {
     private static String displayLabel(String value){return value.replaceAll("PayPay[ 　]*[（(]生計費[）)]","PayPay");}
     private Brand brandOf(String value){
         value=displayLabel(value);
-        for(Brand b:BRANDS)if(value.equals(b.name)||value.startsWith(b.name)&&value.substring(b.name.length()).matches("(?:[ 　]*[（(].*[）)]|残高|未照合予定（参考）)"))return b;
+        for(Brand b:BRANDS)if(value.equals(b.name)||value.startsWith(b.name)&&value.substring(b.name.length()).matches("(?:[ 　]*[（(].*[）)]|残高(?:（.*）)?|未照合予定（参考）|[ 　]*／.*)"))return b;
         return null;
     }
     private String brandWord(Brand b){return b.name.equals("Amazon")?"amazon":b.name;}
@@ -267,7 +286,7 @@ final class ReportPdf {
         Brand b=brandOf(value);
         if(b==null)return measure(value,size);
         String suffix=value.substring(b.name.length());
-        return badgeWidth(b,size)+(suffix.isEmpty()?0:measure(suffix,size)+2);
+        Bitmap im=logos.get(b.name);return (im==null?measure(b.name,size)+8:imageWidth(im,size)+4)+(suffix.isEmpty()?0:measure(suffix,size)+3);
     }
     private float brandFitSize(String value,float size,float available){
         float full=labelWidth(value,size);
@@ -483,7 +502,7 @@ final class ReportPdf {
             else if(header.equals("内訳")&&v.endsWith("】")&&v.lastIndexOf("【")>=0){
                 int q=v.lastIndexOf("【");String shop=v.substring(q+1,v.length()-1),name=retailerName(shop);
                 int sep=shop.lastIndexOf(" ／ ");if(sep>=0){q+=sep+3;shop=shop.substring(sep+3);name=retailerName(shop);}
-                Bitmap im=logos.get(name);
+                Bitmap im=customLogos.contains(name)?logos.get(name):null;
                 if(im!=null){
                     String prefix=v.substring(0,q+1),suffix=retailerBranch(shop,name)+"】";float available=width-2*CELL_PAD;
                     float size=BOOK_SIZE,imgW=imageWidth(im,size),full=measure(prefix,size)+imgW+measure(suffix,size)+4;
