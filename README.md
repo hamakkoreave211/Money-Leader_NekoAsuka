@@ -89,3 +89,6 @@ Handwritten italic UI throughout the notebook. Embedded SIL OFL font subsets (Ca
 
 ### Ver.1.0.36 — Aurelia Ledger
 Illustrated payment identifiers, Monthly Statement with account-consistent monthly totals, income/expense pie and expense breakdown, and local native A4 PDF export via Android document picker. Package ID, signing identity, saved data and data revision are unchanged.
+
+### Ver.1.0.37
+Japanese monthly report, read-only cash/bank/general/electronic ledgers included in PDF. Klee One SemiBold (OFL), packaged locally from pinned Google Fonts source. Coloured service badges have brush-stroke texture and upright marks. Existing package, data, keys and calculations unchanged.

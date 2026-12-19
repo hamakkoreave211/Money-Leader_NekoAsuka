@@ -1,4 +1,4 @@
-name: Build Ver.1.0.36 reconciliation ledger APK
+name: Build Ver.1.0.37 reconciliation ledger APK
 on:
   workflow_dispatch:
   push:
@@ -21,12 +21,19 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: 'false'
+      - name: Prepare bundled Japanese handwriting font
+        run: |
+          if [ ! -s app/src/main/assets/ledger-pen-ja.ttf ]; then
+            curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/kleeone/KleeOne-SemiBold.ttf' -o "$RUNNER_TEMP/KleeOne-SemiBold.ttf"
+            python3 -m pip install fonttools==4.57.0
+            python3 tools/prepare_handwriting.py "$RUNNER_TEMP/KleeOne-SemiBold.ttf" app/src/main/assets/ledger-pen-ja.ttf
+          fi
       - name: JS regression
         run: node tests/test_p195.cjs && node tests/test_paypay.cjs
       - name: Assemble unsigned APK
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.36-monthly-statement-unsigned
+          name: ledger-v1.0.37-japanese-ledger-report-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error

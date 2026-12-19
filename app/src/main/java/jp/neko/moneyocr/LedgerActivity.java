@@ -66,7 +66,7 @@ public final class LedgerActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url)) {
+                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-pen-ja.ttf").equals(url)) {
                     WebResourceResponse response = loader.shouldInterceptRequest(request.getUrl());
                     if (response != null) return response;
                 }
@@ -123,14 +123,14 @@ public final class LedgerActivity extends Activity {
         catch (RuntimeException e) { clearBackup();error(reply,id,"保存先を選択できませんでした。"); }
     }
     private void startPdf(String id,String data,JavaScriptReplyProxy reply) {
-        if(busy()){error(reply,id,"Another file operation is in progress.");return;}
-        try { pdfReport=ReportPdf.parse(data); }
-        catch (JSONException|ArithmeticException e){error(reply,id,"The report data is invalid.");return;}
+        if(busy()){error(reply,id,"別のファイル処理が実行中です。");return;}
+        try { pdfReport=ReportPdf.parse(data,getAssets()); }
+        catch (JSONException|ArithmeticException e){error(reply,id,"収支レポートのデータが不正です。");return;}
         pdfId=id;pdfReply=reply;
         Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"Aurelia_Ledger_"+pdfReport.month+".pdf");
         try{startActivityForResult(save,SAVE_PDF);}
-        catch(RuntimeException e){clearPdf();error(reply,id,"The PDF save location could not be opened.");}
+        catch(RuntimeException e){clearPdf();error(reply,id,"PDF保存先を開けませんでした。");}
     }
     private void clearPdf(){pdfId=null;pdfReport=null;pdfReply=null;}
     private void startRestore(String id,JavaScriptReplyProxy reply){
@@ -176,7 +176,7 @@ public final class LedgerActivity extends Activity {
         } else if (request == SAVE_PDF) {
             String id=pdfId;ReportPdf report=pdfReport;JavaScriptReplyProxy reply=pdfReply;clearPdf();
             if(id==null||report==null)return;
-            if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"PDF saving canceled.");return;}
+            if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"PDF保存を中止しました。");return;}
             Uri target=data.getData();writing=true;
             new Thread(()->{
                 boolean ok=false;
@@ -187,7 +187,7 @@ public final class LedgerActivity extends Activity {
                 final boolean saved=ok;
                 runOnUiThread(()->{
                     writing=false;
-                    if(!saved){error(reply,id,"Could not save the PDF.");return;}
+                    if(!saved){error(reply,id,"PDFを保存できませんでした。");return;}
                     try{send(reply,new JSONObject().put("id",id).put("saved",true).toString());}catch(JSONException ignored){}
                 });
             },"ledger-pdf").start();

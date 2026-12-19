@@ -367,10 +367,10 @@ assert.equal(nodes.get('nextPage').disabled,true);
 assert.equal(JSON.stringify(run('state')),notebookBefore);
 console.log('PASS: notebook page navigation, central headings, and unchanged state');
 
-assert.match(html,/font-src data:/);
+assert.match(html,/font-src 'self' data:/);
 assert.match(html,/main>h1\{font-family:var\(--pen-font\);font-style:italic;font-weight:700/);
 assert.match(html,/main>#dataVersion\{font-family:var\(--pen-font\);font-style:italic;font-weight:700/);
-assert.equal((html.match(/data:font\/woff2;base64,/g)||[]).length,3);
+assert.equal((html.match(/data:font\/woff2;base64,/g)||[]).length,2);
 console.log('PASS: local italic fonts and typography applied without state changes');
 
 const reportStateBefore=JSON.stringify(run('state'));
@@ -379,15 +379,19 @@ for(const month of ['2026-10','2026-11','2026-12','1900-01']){
  assert.equal(data.income,[...accounting.totals.income.values()].reduce((a,b)=>a+b,0));
  assert.equal(data.expense,[...accounting.totals.expense.values()].reduce((a,b)=>a+b,0));
  assert.equal(data.net,data.income-data.expense);
+ assert.ok(data.books.some(b=>b.title==='現金出納帳'));
+ assert.ok(data.books.some(b=>b.title==='総勘定元帳'));
+ assert.ok(data.books.some(b=>b.title.startsWith('電子決済帳')));
+ assert.ok(data.books.every(b=>b.rows.every(r=>r.values.length===b.headers.length)));
  assert.equal(data.spending.reduce((a,b)=>a+b.amount,0),data.expense);
  assert.equal(data.incomeRows.reduce((a,b)=>a+b.amount,0),data.income);
  assert.equal(data.expenseRows.reduce((a,b)=>a+b.amount,0),data.expense);
 }
 run("reportMonth='2026-12';switchTab('report')");
 assert.equal(nodes.get('pageTitle').textContent,'Monthly Statement');
-assert.match(nodes.get('report').textContent,/Income & Expenses/);
-assert.match(nodes.get('report').textContent,/Expense Breakdown/);
-assert.match(nodes.get('report').textContent,/Save PDF/);
+assert.match(nodes.get('report').textContent,/収入・支出/);
+assert.match(nodes.get('report').textContent,/支出の内訳/);
+assert.match(nodes.get('report').textContent,/PDF保存/);
 assert.equal(nodes.get('nextPage').disabled,true);
 assert.equal(JSON.stringify(run('state')),reportStateBefore);
 const native=fs.readFileSync(path.join(__dirname,'../app/src/main/java/jp/neko/moneyocr/LedgerActivity.java'),'utf8');
