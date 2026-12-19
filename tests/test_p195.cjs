@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.54/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.55/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -694,9 +694,9 @@ assert.throws(()=>api.prepare(correctionBase,{...correctionPacket,rows:[{...corr
 assert.equal(correctionBase.entries[0].items[1].name,'差額未確認');
 console.log('PASS: atomic description correction only, preserved values and links, old-snapshot validation and idempotence');
 
-// Ver.1.0.53: adopted local artwork; all visual changes preserve persisted accounting.
+// Ver.1.0.55: adopted local artwork; all visual changes preserve persisted accounting.
 const manifest53=require('../app/src/main/assets/logos/manifest.json');
-assert.equal(Object.keys(manifest53).length,22);
+assert.equal(Object.keys(manifest53).length,30);
 assert.equal(manifest53['メルカリ'],'mercari');
 assert.equal(manifest53['メルペイ'],'merpay');
 assert.deepEqual(Object.keys(manifest53).sort(),Array.from(run('Object.keys(builtinLogoFiles)')).sort());
@@ -704,12 +704,13 @@ for(const [name,slug] of Object.entries(manifest53)){
  const asset=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/logos',slug+'.webp'));
  assert.equal(asset.subarray(0,4).toString(),'RIFF');assert.equal(asset.subarray(8,12).toString(),'WEBP');
  c.name53=name;
- const tag=name==='メルカリ'?run('merchantPlate(name53)'):run('payTag(name53)');
+ const retail=run('Object.hasOwn(retailerLogoFiles,name53)');
+ const tag=retail?run('merchantPlate(name53)'):run('payTag(name53)');
  const img=tag.querySelector('img');assert(img,'missing image '+name);assert.equal(img.src,'logos/'+slug+'.webp');
- if(name!=='メルカリ'){assert.equal(tag.textContent,name);assert.equal(tag['data-logo'],'true')}
+ if(!retail){assert.equal(tag.textContent,name);assert.equal(tag['data-logo'],'true')}
 }
-assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img')"),null);
-assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'ホビーセンターカトーオンライン');
+assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img').src"),'logos/kato.webp');
+assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'オンライン');
 assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon（未確認）');
 assert.equal(run("ledgerServiceCell('ゆうちょ銀行（社協管理）').querySelector('img').src"),'logos/yucho.webp');
 store.set('aurelia_authorized_logos_v1',JSON.stringify({'PayPay':'data:image/png;base64,AAAA'}));
@@ -720,4 +721,14 @@ for(const tab of ['home','ledger','summary','bank','accounts','paidy','purchases
 assert.equal(run('dataP(state)'),'P199');assert.equal(run('JSON.stringify(state)'),before53);assert.equal(store.get('neko_money_master_v1'),saved53);
 assert.match(brandsNative,/loadBuiltInLogos\(assets\);loadLogos\(/);
 assert.match(brandsNative,/logos\/manifest\.json/);
-console.log('PASS: Ver.1.0.53 all 22 shared WebP marks, user overrides, other merchants unchanged, bank suffix, native manifest, unchanged P199 and data');
+assert.equal(run("merchantPlate('Yahoo!ショッピング').querySelector('img').src"),'logos/yahoo.webp');
+assert.equal(run("purchaseBadge('Yahoo！フリマ').querySelector('img').src"),'logos/yahooflea.webp');
+assert.equal(run("merchantPlate('セブン-イレブン 南海天下茶屋駅').textContent"),'南海天下茶屋駅店');
+assert.equal(run("merchantPlate('セブン-イレブン 南海天下茶屋駅').querySelector('img').src"),'logos/seveneleven.webp');
+assert.equal(run("merchantPlate('駿河屋').querySelector('img')"),null);
+assert.equal(run("merchantPlate('駿河屋').textContent"),'駿河屋');
+assert.equal(run("merchantCell('ABC MARTオンラインストア').querySelector('img').src"),'logos/abcmart.webp');
+assert.equal(run("merchantCell('マクドナルド 北野田駅東口店').textContent"),'北野田駅東口店');
+assert.match(brandsNative,/plainBadgeAt\(c,retailerName\(original\)/);
+assert.match(brandsNative,/Bitmap im=logos.get\(value\)/);
+console.log('PASS: Ver.1.0.55 all 30 shared WebP marks, storefront aliases and branches, user overrides, unadopted shops unchanged, native manifest and drawing path, unchanged P199 and data');
