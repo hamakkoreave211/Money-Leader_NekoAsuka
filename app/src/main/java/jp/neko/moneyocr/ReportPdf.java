@@ -39,6 +39,7 @@ final class ReportPdf {
         new Brand("Amazon","",0xfffff0d7,0xff232f3e,0xffff9900),
         new Brand("Paidy","p",0xfffde7f3,0xffcf0878,0xffe6007e),
         new Brand("Uber Eats","U",0xffe1f4e8,0xff14552c,0xff237c42),
+        new Brand("Google Play","G",0xffe8f2ec,0xff34413e,0xff347d59),
         new Brand("メルペイ","m",0xffe4f4f7,0xff17667b,0xfff34b57),
         new Brand("楽天ペイ","R",0xfffce6e9,0xffa90020,0xffb90024),
         new Brand("d払い","d",0xfffce7ed,0xffac1533,0xffb80f32),
