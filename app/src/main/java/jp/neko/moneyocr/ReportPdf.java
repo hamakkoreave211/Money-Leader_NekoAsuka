@@ -130,7 +130,7 @@ final class ReportPdf {
         if(a.length()>2048)throw new JSONException("too many categories");
         List<Row> rows=new ArrayList<>();
         for(int i=0;i<a.length();i++){
-            JSONObject item=a.getJSONObject(i);String label=item.getString("name");
+            JSONObject item=a.getJSONObject(i);String label=displayLabel(item.getString("name"));
             if(label.length()>512)throw new JSONException("label");
             rows.add(new Row(label.replace('\n',' ').replace('\r',' '),amount(item,"amount"),inc));
         }
@@ -183,7 +183,9 @@ final class ReportPdf {
     private void fitted(Canvas c,String value,float x,float y,float size,float width,int color,boolean bold,Paint.Align align){
         text(c,value,x,y,fitSize(value,size,width),color,bold,align);
     }
+    private static String displayLabel(String value){return value.replaceAll("PayPay[ 　]*[（(]生計費[）)]","PayPay");}
     private Brand brandOf(String value){
+        value=displayLabel(value);
         for(Brand b:BRANDS)if(value.equals(b.name)||value.startsWith(b.name)&&value.substring(b.name.length()).matches("(?:[ 　]*[（(].*[）)]|残高|未照合予定（参考）)"))return b;
         return null;
     }
@@ -194,6 +196,7 @@ final class ReportPdf {
         return measure(brandWord(b),size)+size+9;
     }
     private float labelWidth(String value,float size){
+        value=displayLabel(value);
         Brand b=brandOf(value);
         if(b==null)return measure(value,size);
         String suffix=value.substring(b.name.length());
@@ -227,6 +230,7 @@ final class ReportPdf {
         brandLabel(c,value,x,baseline,size,available,color,false);
     }
     private void brandLabel(Canvas c,String value,float x,float baseline,float size,float available,int color,boolean centered){
+        value=displayLabel(value);
         Brand b=brandOf(value);
         if(b==null){fitted(c,value,centered?x+available/2:x,baseline,size,available,color,true,centered?Paint.Align.CENTER:Paint.Align.LEFT);return;}
         String suffix=value.substring(b.name.length());
@@ -277,12 +281,22 @@ final class ReportPdf {
         text(c,"振替・還元は収支対象外。Paidyは購入時に計上。",M,484,10,INK,false,Paint.Align.LEFT);
         text(c,"Amazon注文額は決済済み支出と別集計。",M,498,10,INK,false,Paint.Align.LEFT);
     }
+    private static final float SUMMARY_COL1=M+295, SUMMARY_COL2=M+405;
+    private void summaryGrid(Canvas c,float top,float bottom,boolean mergeLabel){
+        line(c,M,top,M,bottom,RULE,.55f);
+        if(!mergeLabel)line(c,SUMMARY_COL1,top,SUMMARY_COL1,bottom,RULE,.55f);
+        line(c,SUMMARY_COL2,top,SUMMARY_COL2,bottom,RULE,.55f);
+        line(c,W-M,top,W-M,bottom,RULE,.55f);
+    }
     private void tableHead(Canvas c,float y){
         text(c,"勘定科目別収支",M,y,16,WINE,true,Paint.Align.LEFT);
-        float a=y+13;line(c,M,a,W-M,a,GOLD,1);text(c,"勘定科目",M+5+295/2f,a+15,12,INK,true,Paint.Align.CENTER);
-        text(c,"収入",412,a+15,12,BLUE,true,Paint.Align.RIGHT);text(c,"支出",W-M-5,a+15,12,RED,true,Paint.Align.RIGHT);
-        line(c,M,a+23,W-M,a+23,RULE,.8f);
+        float a=y+13;line(c,M,a,W-M,a,GOLD,1);
+        text(c,"勘定科目",(M+SUMMARY_COL1)/2,a+15,12,INK,true,Paint.Align.CENTER);
+        text(c,"収入",(SUMMARY_COL1+SUMMARY_COL2)/2,a+15,12,BLUE,true,Paint.Align.CENTER);
+        text(c,"支出",(SUMMARY_COL2+W-M)/2,a+15,12,RED,true,Paint.Align.CENTER);
+        summaryGrid(c,a,a+23,false);line(c,M,a+23,W-M,a+23,RULE,.8f);
     }
+    private static boolean isAsciiWord(char ch){return ch>='A'&&ch<='Z'||ch>='a'&&ch<='z'||ch>='0'&&ch<='9'||ch=='-';}
     private List<String> wrap(String name,float width){return wrap(name,width,12);}
     private List<String> wrap(String name,float width,float size){
         List<String> lines=new ArrayList<>();paint.setTypeface(ITALIC);paint.setTextSize(size);
@@ -291,14 +305,12 @@ final class ReportPdf {
             while(!rest.isEmpty()){
                 int n=Math.max(1,paint.breakText(rest,true,width,null));
                 if(n<rest.length()&&Character.isHighSurrogate(rest.charAt(n-1)))n++;
-                // Avoid a hanging closing bracket when the line has room for the preceding glyph.
+                // Fill the available cell width. Only avoid a dangling closing glyph or breaking
+                // a short Latin word near the edge; explicit product newlines are preserved.
                 if(n>1&&n<rest.length()&&"）】)、。・".indexOf(rest.charAt(n))>=0)n--;
-                if(n<rest.length()){
-                    int pos=-1;
-                    for(int k=n-1;k>0;k--)if(" ／・、】".indexOf(rest.charAt(k))>=0){pos=k+1;break;}
-                    if(pos>n*.62f)n=pos;
-                    int bracket=rest.lastIndexOf('【',n-1),closing=rest.indexOf('】',Math.max(0,bracket));
-                    if(bracket>0&&closing>=n&&measure(rest.substring(bracket,closing+1),size)<=width)n=bracket;
+                if(n<rest.length()&&n>1&&isAsciiWord(rest.charAt(n-1))&&isAsciiWord(rest.charAt(n))){
+                    int k=n-1;while(k>0&&isAsciiWord(rest.charAt(k-1)))k--;
+                    if(k>=n-4&&k>0)n=k;
                 }
                 if(n<rest.length()&&Character.isHighSurrogate(rest.charAt(n-1)))n++;
                 lines.add(rest.substring(0,n));rest=rest.substring(n);
@@ -307,16 +319,17 @@ final class ReportPdf {
         return lines;
     }
     private void row(Canvas c,Row r,List<String> labels,float y){
-        if(brandOf(r.label)!=null)brandLabel(c,r.label,M+5,y+15,12,295,INK,false);
-        else for(int j=0;j<labels.size();j++)text(c,labels.get(j),M+5,y+15+j*14,12,INK,false,Paint.Align.LEFT);
-        fitted(c,currency(r.amount),r.income?412:W-M-5,y+15,12,118,r.income?BLUE:RED,true,Paint.Align.RIGHT);
-        line(c,M,y+labels.size()*14+7,W-M,y+labels.size()*14+7,RULE,.55f);
+        float height=labels.size()*14+7,baseline=y+(height-labels.size()*14)/2+11;
+        if(brandOf(r.label)!=null)brandLabel(c,r.label,M+5,y+height/2+4,12,285,INK,true);
+        else for(int j=0;j<labels.size();j++)text(c,labels.get(j),(M+SUMMARY_COL1)/2,baseline+j*14,12,INK,false,Paint.Align.CENTER);
+        fitted(c,currency(r.amount),r.income?SUMMARY_COL2-5:W-M-5,y+height/2+4,12,100,r.income?BLUE:RED,true,Paint.Align.RIGHT);
+        summaryGrid(c,y,y+height,false);line(c,M,y+height,W-M,y+height,RULE,.55f);
     }
     private static boolean numeric(String h){return h.equals("収入")||h.equals("入金")||h.equals("支出")||h.equals("出金")||h.equals("合計")||h.contains("残高")||h.contains("注文額");}
     private static boolean inflow(String h){return h.equals("収入")||h.equals("入金");}
     private static boolean outflow(String h){return h.equals("支出")||h.equals("出金")||h.contains("注文額");}
     private int bookColor(String kind,String header,String value){
-        if(kind.equals("net"))return numeric(header)?(value.startsWith("▲")?RED:BLUE):INK;
+        if(kind.equals("net"))return numeric(header)?(value.startsWith("▲")||value.startsWith("−")||outflow(header)?RED:BLUE):INK;
         if(kind.equals("total"))return header.equals("合計")?(value.startsWith("▲")?RED:BLUE):inflow(header)?BLUE:outflow(header)?RED:INK;
         if(kind.equals("reward"))return GREEN;
         if(kind.equals("income"))return BLUE;
@@ -368,6 +381,7 @@ final class ReportPdf {
         return widths;
     }
     private List<String> cellLines(String header,String value,float width){
+        if(serviceHeader(header))value=displayLabel(value);
         if(header.equals("日付"))return java.util.Arrays.asList(value.split("\\r?\\n",-1));
         if(serviceHeader(header)&&brandOf(value)!=null)return java.util.Collections.singletonList(value);
         if(header.equals("店名")||header.equals("購入サイト")){
@@ -421,9 +435,9 @@ final class ReportPdf {
         paint.setColor(0xfff1ebdf);paint.setStyle(Paint.Style.FILL);c.drawRect(M,y,w-M,y+20,paint);
         line(c,M,y,w-M,y,GOLD,1.2f);
         for(int i=0;i<headers.length;i++){
-            fitted(c,headers[i],x+widths[i]/2,y+13,BOOK_SIZE,widths[i]-8,INK,true,Paint.Align.CENTER);x+=widths[i];
+            line(c,x,y,x,y+20,RULE,.4f);fitted(c,headers[i],x+widths[i]/2,y+13,BOOK_SIZE,widths[i]-8,INK,true,Paint.Align.CENTER);x+=widths[i];
         }
-        y+=20;line(c,M,y,w-M,y,RULE,.8f);
+        line(c,w-M,y,w-M,y+20,RULE,.4f);y+=20;line(c,M,y,w-M,y,RULE,.8f);
         line(c,M,h-28,w-M,h-28,GOLD,.8f);text(c,String.valueOf(page),w/2f,h-12,9,INK,false,Paint.Align.CENTER);
         return y;
     }
@@ -471,6 +485,7 @@ final class ReportPdf {
             int end=start;
             while(end<meta.size()){
                 int next=end+1;while(next<meta.size()&&sameGroup(meta.get(end),meta.get(next),"group"))next++;
+                if(meta.get(end).optString("kind").matches("total|net"))while(next<meta.size()&&meta.get(next).optString("kind").matches("total|net"))next++;
                 float groupH=0;for(int k=end;k<next;k++)groupH+=heights.get(k);
                 if(end>start&&groupH<=bottom-y&&height+groupH>bottom-y)break;
                 if(height+heights.get(end)>bottom-y&&end>start)break;
@@ -521,8 +536,8 @@ final class ReportPdf {
                 row(c,r,labels,y);y+=height;
             }
             if(y+49>H-54){pdf.finishPage(page);page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,++number).create());c=page.getCanvas();heading(c,number,"Monthly Statement");tableHead(c,130);y=166;}
-            line(c,M,y,W-M,y,GOLD,.8f);line(c,M,y+1.8f,W-M,y+1.8f,GOLD,.8f);text(c,"合計",M+5,y+17,13,INK,true,Paint.Align.LEFT);text(c,currency(income),412,y+17,13,BLUE,true,Paint.Align.RIGHT);text(c,currency(expense),W-M-5,y+17,13,RED,true,Paint.Align.RIGHT);
-            line(c,M,y+24,W-M,y+24,RULE,.6f);text(c,"最終収支",M+5,y+36,13,INK,true,Paint.Align.LEFT);text(c,currency(income-expense),W-M-5,y+36,13,income<expense?RED:BLUE,true,Paint.Align.RIGHT);
+            line(c,M,y,W-M,y,GOLD,.8f);line(c,M,y+1.8f,W-M,y+1.8f,GOLD,.8f);text(c,"合計",M+5,y+17,13,INK,true,Paint.Align.LEFT);text(c,currency(income),SUMMARY_COL2-5,y+17,13,BLUE,true,Paint.Align.RIGHT);text(c,currency(expense),W-M-5,y+17,13,RED,true,Paint.Align.RIGHT);
+            summaryGrid(c,y,y+24,false);line(c,M,y+24,W-M,y+24,RULE,.6f);text(c,"最終収支",M+5,y+36,13,INK,true,Paint.Align.LEFT);text(c,currency(income-expense),W-M-5,y+36,13,income<expense?RED:BLUE,true,Paint.Align.RIGHT);summaryGrid(c,y+24,y+43,true);line(c,M,y+43,W-M,y+43,RULE,.6f);
             pdf.finishPage(page);
             for(int i=0;i<books.length();i++)number=writeBook(pdf,books.getJSONObject(i),number);
             pdf.writeTo(out);

@@ -57,7 +57,7 @@ nodes.get('deltaPreview').querySelectorAll('button').find(x=>x.textContent==='�
 assert.equal(run('state.paypayTransactions.length'),1);assert.equal(run('dataP(state)'),'P195');
 assert.equal(run('cashBalance()'),9900);
 nodes.get('month').value='2026-12';run("switchTab('paidy')");
-assert.match(nodes.get('paidy').textContent,/PayPay（生計費）公式明細/);assert.match(nodes.get('paidy').textContent,/テスト店舗/);
+assert.match(nodes.get('paidy').textContent,/PayPay公式明細/);assert.match(nodes.get('paidy').textContent,/テスト店舗/);
 console.log('PASS: PayPay normalized delta import, reference display, unchanged cash balance');
 // Existing official records are now projected into all accounting views, not copied into cash.
 assert.equal(run("accounting(state,'2026-12').totals.expense.get('PayPay（生計費）')"),800);
@@ -65,7 +65,7 @@ assert.equal(run("accounting(state,'2026').totals.expense.get('PayPay（生計�
 assert.equal(run("accounting(state,'2026-11').totals.expense.get('PayPay（生計費）')"),undefined);
 assert.match(nodes.get('paidy').textContent,/入出金合計（注文除外）.*800/);
 run("accountingMonth='2026-12';switchTab('accounts')");
-assert.match(nodes.get('accounts').textContent,/PayPay（生計費）/);
+assert.match(nodes.get('accounts').textContent,/PayPay/);assert(!nodes.get('accounts').textContent.includes('PayPay（生計費）'));
 assert.match(nodes.get('accounts').textContent,/テスト店舗/);
 assert.equal(run('dataP(state)'),'P195');
 c.charge={...ppRow,id:'b'.repeat(64),type:'チャージ',method:'りそな銀行',out:0,inc:1000,balanceOut:0,balanceIn:1000};
@@ -135,7 +135,7 @@ assert.equal(run("LedgerPayPay.displayStoreSuffix('工具【型番AB-123】')"),
 assert.equal(run("LedgerPayPay.displayStoreSuffix('工具【店舗A-支店B】')"),'工具【店舗A　支店B】');
 assert.equal(run("LedgerPayPay.displayStoreSuffix('チャージ【りそな銀行➡PayPay】')"),'チャージ【りそな銀行➡PayPay】');
 run("state={version:1,opening:0,entries:[],dataRevision:195,paypayTransactions:[namedShop,charge,reward,refund]};commit(state,true);accountingMonth='2026-12';switchTab('accounts')");
-const ar=nodes.get('accounts').querySelectorAll('tr').find(x=>x.parentNode?.className==='general-ledger')||nodes.get('accounts').querySelectorAll('tr').find(x=>x.textContent.includes('PayPay（生計費）')&&x.textContent.includes('商品名未確認'));
+const ar=nodes.get('accounts').querySelectorAll('tr').find(x=>x.parentNode?.className==='general-ledger')||nodes.get('accounts').querySelectorAll('tr').find(x=>x.textContent.includes('PayPay')&&x.textContent.includes('商品名未確認'));
 assert.equal(ar.className,'entry-expense');
 assert(ar.children.every(x=>x.className.includes('account-red')));
 nodes.get('month').value='2026-12';run("switchTab('paidy')");
@@ -153,7 +153,7 @@ assert.equal(run("payTag('Paidy').className"),'pay-tag brand-paidy');
 assert.equal(run("payTag('ICOCA').className"),'pay-tag brand-icoca');
 assert.equal(run("payTag('その他電子決済').className"),'pay-tag brand-other');
 run("accountingMonth='2026-12';switchTab('accounts')");
-const cf=nodes.get('accounts').querySelectorAll('tr').find(x=>x.children.length===3&&x.children[0]?.textContent==='PayPay（生計費）');
+const cf=nodes.get('accounts').querySelectorAll('tr').find(x=>x.children.length===3&&x.children[0]?.textContent==='PayPay');
 assert.equal(cf.children[0].className,'category-cell');assert.equal(cf.children[1].className,'num account-blue');assert.equal(cf.children[2].className,'num account-red');
 console.log('PASS: neutral summary categories, independent brand marks and order verification status');
 assert.match(html,/\.brand-amazon \.brand-name\{[^}]*text-transform:lowercase/);
@@ -205,11 +205,11 @@ console.log('PASS: per-service selection, one shared ledger, centered badges, Am
 // The wordmark and the purpose suffix are separate display nodes; no change to the source values.
 for(const name of run('Object.keys(paymentBrands)')){
  c.brandLabel=name+'（生計費）'; const cell=run("ledgerServiceCell(brandLabel,'account-red')");
- assert.equal(cell.textContent,c.brandLabel);
+ assert.equal(cell.textContent,name==='PayPay'?name:c.brandLabel);
  assert.equal(cell.className,'account-red');
  assert.equal(cell.children[0].className,'ledger-service-label');
  assert.equal(cell.children[0].children[0].className,run("payTag(brandLabel.split('（')[0]).className"));
- assert.equal(cell.children[0].children[1],'（生計費）');
+ assert.equal(cell.children[0].children[1],name==='PayPay'?'':'（生計費）');
 }
 assert.equal(run("ledgerServiceCell('現金').children.length"),0);
 assert.equal(run("ledgerServiceCell('PayPayポイント').children.length"),0);
@@ -218,15 +218,15 @@ run("state={...state,entries:[...state.entries,{id:'logo-cash',kind:'expense',da
 nodes.get('month').value='2026-12';
 const uiSnapshot=JSON.stringify(run('state'));
 run("switchTab('ledger')");
-const cashCells=nodes.get('entries').querySelectorAll('td').filter(n=>n.textContent==='PayPay（生計費）');
+const cashCells=nodes.get('entries').querySelectorAll('td').filter(n=>n.textContent==='PayPay');
 assert(cashCells.some(n=>n.children[0]?.className==='ledger-service-label'));
 run("bankMonth='2026-12';bankRange='month';switchTab('bank')");
 assert(nodes.get('bank').querySelectorAll('td').some(n=>n.textContent==='Paidy（後払い）'&&n.children[0]?.className==='ledger-service-label'));
 run("switchTab('summary')");
-assert(nodes.get('summary').querySelectorAll('td').some(n=>n.textContent==='PayPay（生計費）'&&n.children[0]?.className==='ledger-service-label'));
+assert(nodes.get('summary').querySelectorAll('td').some(n=>n.textContent==='PayPay'&&n.children[0]?.className==='ledger-service-label'));
 run("accountingMode='month';accountingMonth='2026-12';switchTab('accounts')");
 const totalLedger=nodes.get('accounts').querySelectorAll('table').find(n=>n.className==='ledger-table general-ledger');
-assert(totalLedger.children.some(r=>r.children[0]?.textContent==='PayPay（生計費）'&&r.children[0].children[0]?.className==='ledger-service-label'&&r.className==='entry-expense'));
+assert(totalLedger.children.some(r=>r.children[0]?.textContent==='PayPay'&&r.children[0].children[0]?.className==='ledger-service-label'&&r.className==='entry-expense'));
 assert(totalLedger.children.some(r=>r.children[0]?.textContent==='Paidy（後払い）'&&r.children[0].children[0]?.className==='ledger-service-label'&&r.className==='entry-income'));
 assert(totalLedger.textContent.includes('現金テスト')&&totalLedger.textContent.includes('預金テスト'));
 assert.equal(JSON.stringify(run('state')),uiSnapshot);
@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.44/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.45/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -536,3 +536,32 @@ assert.equal(run("statementData(group44,'2026-12').logos['モノタロウ']"),'d
 store.delete('aurelia_authorized_logos_v1');
 assert.match(brandsNative,/footerSpan/);assert.match(brandsNative,/categoryGroup/);assert.match(brandsNative,/drawBitmap/);
 console.log('PASS: 1.0.44 date precision, concise purchase description, correct PayPay/store split, per-transaction and category grouping, footer merge, shared local logo projection');
+// 1.0.45 display regressions: raw source records are not modified.
+const before45=JSON.stringify(run('state'));
+assert.equal(run("displayPaymentLabel('PayPay（生計費）')"),'PayPay');
+assert.equal(run("ledgerServiceCell('PayPay（生計費）','category-cell').textContent"),'PayPay');
+assert.equal(run("option('PayPay（生計費）','PayPay（生計費）').value"),'PayPay（生計費）');
+assert.equal(run("option('PayPay（生計費）','PayPay（生計費）').textContent"),'PayPay');
+assert.equal(run("generalLedgerMemo('鉄道模型（Nゲージ鉄道模型用貫通幌「SP幌」 （グレー／6ケ入・M））【ショップ】')"),'鉄道模型（Nゲージ鉄道模型用貫通幌「SP幌」\n（グレー／6ケ入・M））【ショップ】');
+assert.equal(run("generalLedgerMemo('ビッグマック（ポテトL・コーヒーM） ／ マックフライポテト(L) ／ プレミアムローストコーヒーM ／ 配達・サービス手数料（割引後） 【マクドナルド北野田駅東口店】')"),'ビッグマック（ポテトL・コーヒーM） 【マクドナルド北野田駅東口店】');
+assert.equal(run("itemLedgerMemo('配達・サービス手数料（割引後）')"),'手数料');
+assert.equal(run("generalLedgerMemo('倍ビッグマック（ポテトL・ファンタメロンL）・マックフライポテト(L)・配達・サービス手数料【Uber Eats】')"),'倍ビッグマック（ポテトL・ファンタメロンL） 【Uber Eats】');
+assert.equal(run("JSON.stringify(flowNetCells(0))"),'["¥0",""]');
+assert.equal(run("JSON.stringify(flowNetCells(123))"),'["¥123",""]');
+assert.equal(run("JSON.stringify(flowNetCells(-123))"),'["","▲¥123"]');
+assert.equal(run("JSON.stringify(flowNetCells(-123,false))"),'["","−¥123"]');
+const history45=run("purchaseHistoryBook(group44,'2026-12')");
+assert(history45.rows.slice(0,-1).every(r=>!r.values.at(-1).includes('▲')));
+assert.match(history45.rows.at(-1).values.at(-1),/^▲/);
+c.history45=history45;
+const historyTable45=run('statementBookTable(history45)').querySelectorAll('table')[0];
+assert.match(historyTable45.children.at(-1).children.at(-1).className,/account-red/);
+c.test45={title:'電子決済帳 — Paidy',headers:['日付','決済サービス','内訳','入金','出金','注文額（参考）','照合'],rows:[{kind:'expense',values:['12月2日','Paidy','模型','','','¥100','注文']},{kind:'total',values:['','','入出金合計','¥0','¥0','¥100','']},{kind:'net',values:['','','明細収支','¥0','','','']}]};
+const table45=run("statementBookTable(test45)").querySelectorAll('table')[0];
+assert.match(table45.children[1].children[6].className,/reconcile-cell/);
+assert.equal(table45.children.at(-1).children[1].textContent,'¥0');
+assert.match(table45.children.at(-1).children[1].className,/account-blue/);
+assert.equal(table45.children.at(-1).children[2].textContent,'');
+assert.equal(JSON.stringify(run('state')),before45);
+assert.match(brandsNative,/summaryGrid/);assert.match(brandsNative,/Paint.Align.CENTER/);
+console.log('PASS: 1.0.45 label-only cleanup, explicit SP line break, fee and meal display simplification, column-specific net, final triangle/color and unchanged state');
