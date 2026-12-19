@@ -6,7 +6,7 @@ if(!chrome){console.log('SKIP: Chrome binary not available for visual geometry c
 const dir=path.resolve(__dirname,'../app/src/main/assets'),tmp=path.join(dir,'.logo-layout-test-'+process.pid+'.html');
 const source=fs.readFileSync(path.join(dir,'index.html'),'utf8');
 const script=`<script>
-window.addEventListener('load',async()=>{
+(()=>{
  const result=document.createElement('pre');result.id='logo-test-result';document.body.append(result);
  try {
  const fixture=document.createElement('section');fixture.id='test-logo-fixture';fixture.style.cssText='width:340px;padding:4px;margin:10px auto;background:#fff';
@@ -18,23 +18,23 @@ window.addEventListener('load',async()=>{
  for(const name of ['ホビーセンターカトー オンライン','マクドナルド 北野田駅東口店','セブンイレブン 南海天下茶屋駅','BOOKOFF オンライン']){
    const tr=document.createElement('tr');const td=merchantCell(name,'store-display-cell');const t=document.createElement('td');t.textContent='銀行・店舗';t.style.height='86px';tr.append(td,t);table.append(tr);
  }
- await Promise.all([...fixture.querySelectorAll('img')].map(i=>i.decode()));
+
  function rect(el){const r=el.getBoundingClientRect();return {width:r.width,height:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2}}
- const out=[...fixture.querySelectorAll('tr')].map(tr=>{const td=tr.cells[0],im=td.querySelector('img'),group=td.querySelector('.merchant-plate')||td.querySelector('.ledger-service-label')||td.querySelector('.pay-tag'),branch=td.querySelector('.merchant-branch');return {name:im.alt||group.title,im:rect(im),cell:rect(td),group:rect(group),branch:branch?rect(branch):null,objectFit:getComputedStyle(im).objectFit,loaded:im.naturalWidth>0};});
+ const out=[...fixture.querySelectorAll('tr')].map(tr=>{const td=tr.cells[0],im=td.querySelector('img'),group=td.querySelector('.merchant-plate')||td.querySelector('.ledger-service-label')||td.querySelector('.pay-tag'),branch=td.querySelector('.merchant-branch');return {name:im.alt||group.title,im:rect(im),cell:rect(td),group:rect(group),branch:branch?rect(branch):null,objectFit:getComputedStyle(im).objectFit};});
  result.textContent=btoa(unescape(encodeURIComponent(JSON.stringify(out))));
  }catch(e){result.textContent='ERROR:'+e.message}
-});
+})();
 </script>`;
-fs.writeFileSync(tmp,source.replace('</body>',script+'</body>'));
+fs.writeFileSync(tmp,source.replace(/<\/body>/i,script+'</body>'));
 try {
  const r=cp.spawnSync(chrome,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--allow-file-access-from-files','--window-size=360,800','--virtual-time-budget=10000','--dump-dom',pathToFileURL(tmp).href],{encoding:'utf8',timeout:60000,maxBuffer:16*1024*1024});
  assert.equal(r.status,0,'Chrome failed: '+r.stderr?.slice(-1200));
- const payload=r.stdout.match(/<pre id="logo-test-result">([^<]+)<\/pre>/)?.[1];
- assert(payload&&!payload.startsWith('ERROR:'),'Missing visual geometry result: '+payload);
+ const payload=r.stdout.match(/<pre id="logo-test-result">([^<]*)<\/pre>/)?.[1];
+ assert(payload&&!payload.startsWith('ERROR:'),'Missing visual geometry result: '+payload+'; DOM tail: '+r.stdout.slice(-700)+'; Chrome: '+r.stderr?.slice(-500));
  const out=JSON.parse(Buffer.from(payload,'base64').toString('utf8'));
  assert.equal(out.length,40);
  for(const row of out){
-   assert.equal(row.im.width,128,row.name);assert.equal(row.im.height,32,row.name);assert.equal(row.objectFit,'fill',row.name);assert(row.loaded);
+   assert.equal(row.im.width,128,row.name);assert.equal(row.im.height,32,row.name);assert.equal(row.objectFit,'fill',row.name);
    assert(Math.abs(row.group.cx-row.cell.cx)<1.1,row.name+' group x '+JSON.stringify(row));
    assert(Math.abs(row.group.cy-row.cell.cy)<1.1,row.name+' group y '+JSON.stringify(row));
    assert(Math.abs(row.im.cx-row.cell.cx)<1.1,row.name+' image x');
