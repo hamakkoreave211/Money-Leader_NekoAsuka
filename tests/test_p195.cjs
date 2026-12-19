@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.51/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.52/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -668,3 +668,28 @@ assert.match(run("statementData(historyWallet,'2026-10').books.find(b=>b.title==
 assert.match(run("electronicRows(historyWallet,'2026-11','Google Play').rows[0].status"),/当時残高未照合/);
 assert.equal(api.prepare(history.next,historyPacket).changes,0);
 console.log('PASS: historical confirmed wallet payments, unknown historical balance, unchanged reconciled future wallet and statement, no double cash debit, repeat safe');
+
+// 1.0.52: exact existing description corrections; no balance/amount/category movement.
+const itemList=[{name:'仮の商品',amount:1200,category:'趣味'},{name:'差額未確認',amount:100,category:'趣味'}];
+const originalCash={id:'example-cash-id',date:'2026-11-13',kind:'expense',category:'趣味',memo:'仮の商品・差額未確認',amount:1300,store:'店舗A',payment:'メルペイ',cashSettlement:true,items:itemList};
+const originalPurchase={id:'example-purchase',date:'2026-11-12',dateBasis:'購入日',site:'メルカリ',memo:'仮の商品',kind:'expense',amount:1300,status:'差額未確認',sources:['原本'],links:['entry:example-cash-id']};
+const correctionBase={...walletBase,entries:[originalCash],purchaseRecords:[originalPurchase],dataRevision:198};
+const correctionPacket={schema:'neko-money-delta-v1',batchId:'correction-example',rows:[
+ {type:'cash-description-correction',id:'cash-note',targetIds:[originalCash.id],expected:Object.fromEntries(Object.entries(originalCash).filter(([k])=>k!=='id')),corrected:{memo:'仮の商品・手数料',items:[itemList[0],{...itemList[1],name:'手数料'}]}},
+ {type:'purchase-status-correction',id:'purchase-note',targetIds:[originalPurchase.id],expected:Object.fromEntries(Object.entries(originalPurchase).filter(([k])=>!['id','sources','links'].includes(k))),corrected:{status:'手数料照合済み',sources:['公式料金表']}}
+]};
+const corrected=api.prepare(correctionBase,correctionPacket);c.correctionBase=correctionBase;c.corrected=corrected.next;
+assert.equal(corrected.changes,2);assert.equal(run('valid(corrected)'),true);
+assert.equal(corrected.next.entries.length,1);assert.equal(corrected.next.purchaseRecords.length,1);
+assert.equal(corrected.next.entries[0].amount,1300);assert.equal(corrected.next.entries[0].items[1].name,'手数料');
+assert.deepEqual(corrected.next.purchaseRecords[0].links,originalPurchase.links);
+assert.equal(corrected.next.purchaseRecords[0].sources.length,2);
+assert.equal(run("accounting(corrected,'2026-11').asset"),run("accounting(correctionBase,'2026-11').asset"));
+assert.equal(run("statementData(corrected,'2026-11').expense"),run("statementData(correctionBase,'2026-11').expense"));
+assert.equal(api.prepare(corrected.next,correctionPacket).changes,0);
+assert.equal(api.prepare(corrected.next,{...correctionPacket,batchId:'repeat-with-other-id'}).changes,0);
+assert.throws(()=>api.prepare({...correctionBase,entries:[]},correctionPacket),/一意/);
+assert.throws(()=>api.prepare({...correctionBase,entries:[{...originalCash,memo:'既に別内容に編集済み'}]},correctionPacket),/一致しません/);
+assert.throws(()=>api.prepare(correctionBase,{...correctionPacket,rows:[{...correctionPacket.rows[0],corrected:{memo:'変更',items:[itemList[0],{...itemList[1],amount:300}]}}]}),/金額や勘定科目/);
+assert.equal(correctionBase.entries[0].items[1].name,'差額未確認');
+console.log('PASS: atomic description correction only, preserved values and links, old-snapshot validation and idempotence');

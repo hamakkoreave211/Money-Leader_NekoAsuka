@@ -57,6 +57,34 @@ const typed=(r,batch)=>{
  }
  return {table:r.type==='bank'?'bankEntries':'entries',id,value};
 };
+// Description corrections require a unique existing ID and a matching prior snapshot.
+function descriptionCorrection(stage,r){
+ const cash=r.type==='cash-description-correction',table=cash?'entries':'purchaseRecords';
+ if(!Array.isArray(r.targetIds)||!r.targetIds.length||r.targetIds.length>5||new Set(r.targetIds).size!==r.targetIds.length||r.targetIds.some(x=>!str(x,300)||!x.trim())||!obj(r.expected)||!obj(r.corrected))fail('訂正差分の対象または形式が不正です。');
+ const matches=(stage[table]||[]).filter(x=>r.targetIds.includes(x.id));
+ if(matches.length!==1)fail('訂正対象が一意に見つかりません。既存明細を確認してください。');
+ const old=matches[0],before=r.expected,after=r.corrected;
+ const identity=cash?['date','kind','category','amount','store','payment','cashSettlement']:['date','dateBasis','site','memo','kind','amount'];
+ const required=cash?[...identity,'memo','items']: [...identity,'status'];
+ if(required.some(k=>!own(before,k))||identity.some(k=>stable(old[k])!==stable(before[k])))fail('訂正対象の取引情報が一致しません。既存明細は変更しません。');
+ let next;
+ if(cash){
+  if(!str(before.memo)||!str(after.memo)||!after.memo.trim()||Object.keys(after).some(k=>!['memo','items'].includes(k))||!Array.isArray(before.items)||!Array.isArray(after.items)||!Array.isArray(old.items)||!old.items.length||old.items.length!==before.items.length||old.items.length!==after.items.length)fail('内訳訂正の形式が不正です。');
+  const describe=x=>({name:x.name,amount:x.amount,category:x.category});
+  if(after.items.some((x,i)=>!obj(x)||!str(x.name)||!x.name.trim()||Object.keys(x).some(k=>!['name','amount','category'].includes(k))||!obj(before.items[i])||stable(x.amount)!==stable(before.items[i].amount)||stable(x.category)!==stable(before.items[i].category)))fail('内訳訂正では金額や勘定科目を変更できません。');
+  const oldItems=old.items.map(describe),oldIsBefore=old.memo===before.memo&&stable(oldItems)===stable(before.items),oldIsAfter=old.memo===after.memo&&stable(oldItems)===stable(after.items);
+  if(!oldIsBefore&&!oldIsAfter)fail('訂正前の内訳が一致しません。既存明細は変更しません。');
+  next={...old,memo:after.memo,items:old.items.map((x,i)=>({...x,name:after.items[i].name}))};
+ }else{
+  if(!str(before.status,200)||!str(after.status,200)||!after.status.trim()||!Array.isArray(after.sources)||!after.sources.length||after.sources.some(x=>!str(x,100)||!x.trim())||Object.keys(after).some(k=>!['status','sources'].includes(k)))fail('購入履歴の訂正形式が不正です。');
+  if(old.status!==before.status&&old.status!==after.status)fail('訂正前の購入履歴の照合状態が一致しません。既存明細は変更しません。');
+  next={...old,status:after.status,sources:[...new Set([...old.sources,...after.sources])]};
+  if(!purchaseValid(next))fail('購入履歴の訂正結果が不正です。');
+ }
+ const unchanged=stable(old)===stable(next);
+ if(!unchanged)stage[table][stage[table].indexOf(old)]=next;
+ return {table,value:next,before:old,result:unchanged?'登録済み':'内訳・照合情報を訂正',candidate:false};
+}
 function prepare(state,packet){
  if(!obj(packet)||packet.schema!==schema||!key(packet.batchId)||!Array.isArray(packet.rows)||!packet.rows.length||packet.rows.length>limit)fail('明細差分ファイルの形式が不正です。');
  const ids=new Set,stage={...state},lines=[];
@@ -72,7 +100,9 @@ function prepare(state,packet){
   return {next:state,lines:[],repeat:true,changes:0};
  }
  for(const r of packet.rows){
-  const t=typed(r,packet.batchId);if(ids.has(r.id))fail('差分内の明細IDが重複しています。');ids.add(r.id);
+  if(!obj(r)||!key(r.id)||ids.has(r.id))fail('明細IDが不正または重複しています。');ids.add(r.id);
+  if(['cash-description-correction','purchase-status-correction'].includes(r.type)){lines.push(descriptionCorrection(stage,r));continue}
+  const t=typed(r,packet.batchId);
   const a=stage[t.table],v=t.value,old=a.find(x=>(t.table==='supportPlans'?x.date:x.id)===t.id);
   if(t.table==='bankEntries'&&!(state.bankAccounts||[]).some(x=>x.id===v.accountId))fail('登録先口座が存在しません。');
   let result='追加',candidate=false;
@@ -108,7 +138,7 @@ function prepare(state,packet){
  if(!validPurchases(stage.purchaseRecords))fail('購入履歴の保存形式が不正です。');
  const refs=new Set();for(const r of stage.purchaseRecords||[])for(const ref of r.links){if(refs.has(ref))fail('購入履歴と取引の照合先が重複しています。');refs.add(ref)}
  if(!PayPay.valid(stage.paypayTransactions))fail('PayPayの保存件数が上限を超えています。');
- const changes=lines.filter(x=>x.result==='追加'||x.result==='不足情報を追加').length;
+ const changes=lines.filter(x=>x.result==='追加'||x.result==='不足情報を追加'||x.result==='内訳・照合情報を訂正').length;
  if(changes){stage.ledgerDataImports={...batches,[packet.batchId]:true};}
  return {next:changes?stage:state,lines,changes,repeat:false};
 }
