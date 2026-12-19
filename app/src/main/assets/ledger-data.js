@@ -36,6 +36,7 @@ const typed=(r,batch)=>{
  }else{
   if(own(r,'store')){if(!str(r.store))fail('店名の形式が不正です。');value.store=r.store}
   if(own(r,'payment')){if(!str(r.payment,100))fail('決済サービスの形式が不正です。');value.payment=r.payment}
+  if(own(r,'cashSettlement')){if(r.cashSettlement!==true||r.kind!=='expense'||!value.payment)fail('現金決済の形式が不正です。');value.cashSettlement=true}
   if(own(r,'items')){
    if(!Array.isArray(r.items)||r.items.length>100||r.items.some(x=>!obj(x)||!str(x.name)||!x.name.trim()||x.amount!==null&&(!Number.isSafeInteger(x.amount)||x.amount<0||x.amount>999999999)||x.category!=null&&!str(x.category,100)))fail('商品内訳の形式が不正です。');
    value.items=r.items.map(x=>({name:x.name,amount:x.amount,...(x.category!=null?{category:x.category}:{})}));

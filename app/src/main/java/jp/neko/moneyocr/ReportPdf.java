@@ -261,8 +261,8 @@ final class ReportPdf {
         return lines;
     }
     private void row(Canvas c,Row r,List<String> labels,float y){
-        if(brandOf(r.label)!=null)brandLabel(c,r.label,M+5,y+15,12,295,INK);
-        else for(int j=0;j<labels.size();j++)text(c,labels.get(j),M+5,y+15+j*14,12,INK,false,Paint.Align.LEFT);
+        if(brandOf(r.label)!=null)brandLabel(c,r.label,M+5,y+15,12,295,INK,true);
+        else for(int j=0;j<labels.size();j++)text(c,labels.get(j),M+5+295/2f,y+15+j*14,12,INK,false,Paint.Align.CENTER);
         fitted(c,currency(r.amount),r.income?412:W-M-5,y+15,12,118,r.income?BLUE:RED,true,Paint.Align.RIGHT);
         line(c,M,y+labels.size()*14+7,W-M,y+labels.size()*14+7,RULE,.55f);
     }
@@ -377,8 +377,8 @@ final class ReportPdf {
                 int take=Math.min(count-offset,remaining);float x=M,height=take*BOOK_LINE+rowPad;
                 if(kind.equals("total")||kind.equals("net")){paint.setColor(0xfff2ede3);paint.setStyle(Paint.Style.FILL);c.drawRect(M,y,H-M,y+height,paint);}
                 for(int i=0;i<n;i++){
-                    boolean num=numeric(headers[i]),date=headers[i].equals("日付");Paint.Align align=num?Paint.Align.RIGHT:date?Paint.Align.CENTER:Paint.Align.LEFT;
-                    float tx=num?x+widths[i]-CELL_PAD:date?x+widths[i]/2:x+CELL_PAD;List<String> l=lines.get(i);
+                    boolean num=numeric(headers[i]),center=headers[i].equals("日付")||headers[i].equals("科目")||headers[i].equals("勘定科目")||headers[i].equals("店名");Paint.Align align=num?Paint.Align.RIGHT:center?Paint.Align.CENTER:Paint.Align.LEFT;
+                    float tx=num?x+widths[i]-CELL_PAD:center?x+widths[i]/2:x+CELL_PAD;List<String> l=lines.get(i);
                     int color=bookColor(kind,headers[i],original[i]);
                     for(int j=0;j<take&&offset+j<l.size();j++){
                         String value=l.get(offset+j);float baseline=y+13+j*BOOK_LINE;

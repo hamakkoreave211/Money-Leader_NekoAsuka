@@ -132,6 +132,12 @@ public final class LedgerActivity extends Activity {
         try{startActivityForResult(save,SAVE_PDF);}
         catch(RuntimeException e){clearPdf();error(reply,id,"PDF保存先を開けませんでした。");}
     }
+    private static byte[] pdfDigest(InputStream in) throws java.io.IOException, java.security.NoSuchAlgorithmException {
+        java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+        byte[] buffer=new byte[32768];int n;
+        while((n=in.read(buffer))!=-1)digest.update(buffer,0,n);
+        return digest.digest();
+    }
     private void clearPdf(){pdfId=null;pdfReport=null;pdfReply=null;}
     private void startRestore(String id,JavaScriptReplyProxy reply){
         if(busy()){error(reply,id,"他の処理中です。");return;}
@@ -180,14 +186,42 @@ public final class LedgerActivity extends Activity {
             Uri target=data.getData();writing=true;
             new Thread(()->{
                 boolean ok=false;
-                try(OutputStream out=getContentResolver().openOutputStream(target,"wt")){
-                    if(out==null)throw new java.io.IOException("output");
-                    report.write(out);out.flush();ok=true;
-                }catch(Exception ignored){}
+                java.io.File staged=null;
+                try {
+                    // Finish and close the complete PDF before touching the document provider.
+                    staged=java.io.File.createTempFile("ledger-pdf-", ".pdf", getCacheDir());
+                    try(java.io.FileOutputStream out=new java.io.FileOutputStream(staged)){
+                        report.write(out);
+                        out.flush();
+                        out.getFD().sync();
+                    }
+                    if(staged.length()<8)throw new java.io.IOException("empty PDF");
+                    try(android.graphics.pdf.PdfRenderer renderer=new android.graphics.pdf.PdfRenderer(
+                            android.os.ParcelFileDescriptor.open(staged,android.os.ParcelFileDescriptor.MODE_READ_ONLY))){
+                        if(renderer.getPageCount()<1)throw new java.io.IOException("invalid PDF");
+                    }
+                    byte[] expected;
+                    try(InputStream in=new java.io.FileInputStream(staged)){
+                        expected=pdfDigest(in);
+                    }
+                    try(InputStream in=new java.io.FileInputStream(staged);
+                        OutputStream out=getContentResolver().openOutputStream(target,"wt")){
+                        if(out==null)throw new java.io.IOException("output");
+                        byte[] buffer=new byte[32768];int n;
+                        while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+                        out.flush();
+                    }
+                    // A provider may report successful writes but fail on close or return truncated bytes.
+                    try(InputStream in=getContentResolver().openInputStream(target)){
+                        if(in==null||!java.security.MessageDigest.isEqual(expected,pdfDigest(in)))
+                            throw new java.io.IOException("PDF verification failed");
+                    }
+                    ok=true;
+                }catch(Exception ignored){}finally{if(staged!=null)staged.delete();}
                 final boolean saved=ok;
                 runOnUiThread(()->{
                     writing=false;
-                    if(!saved){error(reply,id,"PDFを保存できませんでした。");return;}
+                    if(!saved){error(reply,id,"PDFの作成・保存先の再読込検査に失敗しました。端末のダウンロード等、別の保存先を選んで再試行してください。");return;}
                     try{send(reply,new JSONObject().put("id",id).put("saved",true).toString());}catch(JSONException ignored){}
                 });
             },"ledger-pdf").start();

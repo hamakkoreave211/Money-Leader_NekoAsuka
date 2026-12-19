@@ -91,7 +91,7 @@ console.log('PASS: actual PayPay postings, charges and rewards excluded, refund,
 // Shop labels and supplemental product names: no new payment or change of facts.
 c.namedShop={...ppRow,id:'f'.repeat(64),merchant:'Yahoo!ショッピング'};
 run("state={version:1,opening:0,entries:[],dataRevision:195,paypayTransactions:[namedShop]}; commit(state,true)");
-assert.equal(run("generalLedgerRows(accounting(state,'2026-12').rows).find(r=>r.values[2]==='PayPay（生計費）').values[3]"),'商品名未確認\n【Yahooショッピング】');
+assert.equal(run("generalLedgerRows(accounting(state,'2026-12').rows).find(r=>r.values[2]==='PayPay（生計費）').values[3]"),'商品名未確認【Yahooショッピング】');
 c.supplement={schema:'neko-money-delta-v1',batchId:'shop-details',rows:[{id:c.namedShop.id,type:'paypay',record:{...c.namedShop,productName:'テスト商品'}}]};
 run("switchTab('data');showDelta(JSON.stringify(supplement))");
 assert.match(nodes.get('deltaPreview').textContent,/不足情報を追加/);
@@ -112,7 +112,7 @@ assert.equal(run("state.paypayTransactions[0].productName"),'テスト商品');
 assert.equal(run("accountingMemo({kind:'expense',store:'モノタロウ',memo:'工具'})"),'工具【モノタロウ】');
 assert.equal(run("accountingMemo({kind:'expense',store:'店舗A',memo:'商品【店舗A】'})"),'商品【店舗A】');
 assert.equal(run("accountingMemo({kind:'expense',memo:'切符代'})"),'切符代');
-assert.equal(run("generalLedgerRows([{date:'2026-12-01',kind:'expense',account:'現金',category:'日用品',amount:150,store:'店舗B',items:[{name:'品物A',amount:100},{name:'品物B',amount:50}]}])[0].values[3]"),'品物A【店舗B】 ／ 品物B【店舗B】');
+assert.equal(run("generalLedgerRows([{date:'2026-12-01',kind:'expense',account:'現金',category:'日用品',amount:150,store:'店舗B',items:[{name:'品物A',amount:100},{name:'品物B',amount:50}]}])[0].values[3]"),'品物A ／ 品物B【店舗B】');
 assert.equal(run("LedgerPayPay.memo({...namedShop,merchant:'Yahoo!フリマ',productName:'商品'})"),'商品【Yahoo!フリマ】');
 console.log('PASS: all known shops, no invented product, delta enrichment, conflict/overlap protection, unchanged totals and revision until confirmed import');
 assert.match(html,/\.ledger-table td,\.ledger-table \.pay-tag,\.transaction-bold,\.transaction-bold \.pay-tag,\.entry \.row\{font-weight:700\}/);
@@ -154,7 +154,7 @@ assert.equal(run("payTag('ICOCA').className"),'pay-tag brand-icoca');
 assert.equal(run("payTag('その他電子決済').className"),'pay-tag brand-other');
 run("accountingMonth='2026-12';switchTab('accounts')");
 const cf=nodes.get('accounts').querySelectorAll('tr').find(x=>x.children.length===3&&x.children[0]?.textContent==='PayPay（生計費）');
-assert.equal(cf.children[0].className,undefined);assert.equal(cf.children[1].className,'num account-blue');assert.equal(cf.children[2].className,'num account-red');
+assert.equal(cf.children[0].className,'category-cell');assert.equal(cf.children[1].className,'num account-blue');assert.equal(cf.children[2].className,'num account-red');
 console.log('PASS: neutral summary categories, independent brand marks and order verification status');
 assert.match(html,/\.brand-amazon \.brand-name\{[^}]*text-transform:lowercase/);
 assert.match(html,/\.pay-tag\.brand-paidy\{color:#cf0878/);
@@ -444,7 +444,7 @@ assert.equal(run("payTag('Uber Eats').className"),'pay-tag brand-ubereats');
 assert.equal(run("purchasePlatforms.has('Uber Eats')"),true);
 assert.equal(run("electronicNames.has('Uber Eats')"),false);
 assert.equal(run("normalizeBankPayment('ウーバーイーツ')"),'Uber Eats');
-assert.equal(run("generalLedgerMemo('商品名未確認【セブンイレブン　南海天下茶屋駅】')"),'商品名未確認\n【セブンイレブン　南海天下茶屋駅】');
+assert.equal(run("generalLedgerMemo('商品名未確認【セブンイレブン　南海天下茶屋駅】')"),'商品名未確認【セブンイレブン　南海天下茶屋駅】');
 assert.equal(run("generalLedgerMemo('工具【型番AB-123】')"),'工具【型番AB-123】');
 const uber={id:'uber-synthetic',kind:'expense',date:'2026-12-19',category:'食料品',memo:'テスト注文',payment:'Uber Eats',amount:1200};
 c.uber=uber;
@@ -456,10 +456,10 @@ run("paymentSelection='Uber Eats';switchTab('paidy')");
 assert.ok(nodes.get('paidy').textContent.includes('Uber Eats帳簿'));
 const brandsNative=fs.readFileSync(path.join(__dirname,'../app/src/main/java/jp/neko/moneyocr/ReportPdf.java'),'utf8');
 for (const n of run('Object.keys(paymentBrands)')) assert.ok(brandsNative.includes('"'+n+'"'),'PDF badge missing: '+n);
-console.log('PASS: Uber Eats source, no inferred wallet, general ledger line breaks, all PDF brand names');
+console.log('PASS: Uber Eats source, no inferred wallet, compact general ledger, all PDF brand names');
 
 // Ver.1.0.41: only report presentation changes; in-app general ledger and stored names remain intact.
-assert.equal(run("generalLedgerPdfMemo(generalLedgerMemo('商品名未確認【セブンイレブン　南海天下茶屋駅】'))"),'商品未確認【セブンイレブン　南海天下茶屋駅】');
+assert.equal(run("generalLedgerPdfMemo(generalLedgerMemo('商品名未確認【セブンイレブン　南海天下茶屋駅】'))"),'商品名未確認【セブンイレブン　南海天下茶屋駅】');
 assert.equal(run("generalLedgerPdfMemo('商品未確認\\n【Yahooショッピング】')"),'商品未確認【Yahooショッピング】');
 assert.equal(run("generalLedgerPdfMemo('たばこ\\nライター【店名】')"),'たばこ\nライター【店名】');
 const beforeReport41=JSON.stringify(run('state'));
@@ -468,7 +468,7 @@ const appLedger41=run("generalLedgerRows(accounting(state,'2026-12').rows)");
 assert.equal(reportLedger41.rows.length,appLedger41.length+2);
 for(let i=0;i<appLedger41.length;i++){
  const expected=Array.from(appLedger41[i].values);
- if(/商品(?:名)?未確認[ \t　]*(?:\r?\n[ \t　]*)?【/.test(expected[3])) expected[3]=expected[3].replace(/商品(?:名)?未確認[ \t　]*(?:\r?\n[ \t　]*)?(?=【)/g,'商品未確認');
+ if(/商品(?:名)?未確認[ \t　]*(?:\r?\n[ \t　]*)?【/.test(expected[3])) expected[3]=expected[3].replace(/商品(?:名)?未確認[ \t　]*(?:\r?\n[ \t　]*)?(?=【)/g,expected[3].includes('商品名未確認')?'商品名未確認':'商品未確認');
  assert.deepEqual(Array.from(reportLedger41.rows[i].values),expected);
 }
 assert.equal(JSON.stringify(run('state')),beforeReport41);
@@ -477,3 +477,23 @@ assert.match(brandsNative,/drawAmazonWordmark\(c,b,x,baseline,badgeW,size\)/);
 assert.match(brandsNative,/if\(centered\)x\+=Math\.max\(0,\(available-labelWidth\(value,size\)\)\/2\)/);
 assert.match(brandsNative,/brandLabel\(c,value,x\+CELL_PAD,baseline,BOOK_SIZE,widths\[i\]-2\*CELL_PAD,color,true\)/);
 console.log('PASS: compact PDF memo, original app memo and transactions preserved, centered service badges, Amazon smile mark');
+
+// Ver.1.0.42: grouped store suffix, branch layout, cash settlement separation.
+assert.equal(run("storeDisplay('マクドナルド北野田駅東口店')"),'マクドナルド\n北野田駅東口店');
+assert.equal(run("storeDisplay('ケンタッキーフライドチキン 狭山亀の甲店')"),'ケンタッキーフライドチキン\n狭山亀の甲店');
+assert.equal(run("groupedProductMemo(['商品A','商品B'],'店舗A')"),'商品A ／ 商品B【店舗A】');
+assert.equal(run("groupedProductMemo(['商品A【店舗A】','商品B【店舗A】'],'店舗A')"),'商品A ／ 商品B【店舗A】');
+assert.equal(run("LedgerPayPay.productLabel('鉄道模型（Nゲージ用「SP幌」（灰／6個）／東豊精工Yahoo!ショップ）','Yahoo!ショッピング')"),'鉄道模型（Nゲージ用「SP幌」（灰／6個））【東豊精工Yahoo!ショップ】');
+const cashSettlementRow={id:'test-mcash',type:'cash',date:'2026-11-25',kind:'expense',category:'趣味',memo:'架空のコンビニ現金支払',amount:1234,store:'テスト店舗',payment:'メルペイ',cashSettlement:true};
+const cashSettlementPacket={schema:api.schema,batchId:'test-mcash',rows:[cashSettlementRow]};
+const cashSettlementInitial={version:1,opening:5000,entries:[],bankEntries:[],orders:[]};
+const cashSettlementNext=api.prepare(cashSettlementInitial,cashSettlementPacket).next;
+c.cashSettlementNext=cashSettlementNext;
+assert.equal(run('valid(cashSettlementNext)'),true);
+assert.equal(run('actualCash(cashSettlementNext).length'),1);
+assert.equal(run("electronicRows(cashSettlementNext,'2026-11','メルペイ').payments"),1234);
+assert.equal(run("electronicRows(cashSettlementNext,'2026-11','メルペイ').rows[0].status"),'現金支払確認済み');
+assert.equal(run("accounting(cashSettlementNext,'2026-11').totals.expense.get('趣味')"),1234);
+assert.equal(run('walletData(cashSettlementNext).purchases.size'),0);
+assert.equal(api.prepare(cashSettlementNext,cashSettlementPacket).changes,0);
+console.log('PASS: 1.0.42 branch display, one grouped store suffix, marketplace shop, cash settlement without double counting');
