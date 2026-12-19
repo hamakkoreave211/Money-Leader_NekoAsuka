@@ -11,6 +11,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.pdf.PdfDocument;
 import org.json.JSONArray;
@@ -29,6 +30,8 @@ final class ReportPdf {
     private static final int INK=0xff352622, WINE=0xff520f1b, GOLD=0xffb99658, PAPER=0xfffffdfa;
     private static final int BLUE=0xff1759b5, RED=0xffb91c1c, GRAY=0xffe7dfcf, RULE=0xffbcab8b;
     private static final float BOOK_SIZE=10.5f, BOOK_LINE=12.6f, CELL_PAD=4f;
+    private static final int FOOT_FILL=0xfff2ede3;
+    private static final float FOOT_RULE=.65f;
     // Lightweight vector identifiers, matching the app's locally drawn brand-inspired badges.
     private static final class Brand {
         final String name,glyph; final int bg,ink,mark;
@@ -89,14 +92,23 @@ final class ReportPdf {
         c.drawBitmap(im,null,new RectF(x,baseline-size*.35f-h/2,x+w,baseline-size*.35f+h/2),paint);
     }
     private void plainBadge(Canvas c,String value,float x,float baseline,float size,float width,boolean center){
+        plainBadgeAt(c,value,x,baseline-size*.35f,size,width,center);
+    }
+    // The rectangle and its ink are centered independently of the font's baseline.
+    private void plainBadgeAt(Canvas c,String value,float x,float cy,float size,float width,boolean center){
         Bitmap im=logos.get(value);float full=im==null?measure(value,size)+8:imageWidth(im,size)+4;
         float fitted=Math.min(width,full),left=center?x+(width-fitted)/2:x;
-        if(im!=null){imageLabel(c,im,left+2,baseline,size,fitted-4);return;}
-        paint.setColor(0xfff5eddf);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(new RectF(left,baseline-size-1,left+fitted,baseline+2),3,3,paint);
-        // Light paper texture, outside original logo artwork.
-        for(float yy=baseline-size+1;yy<baseline+1;yy+=2.8f)line(c,left+2,yy,left+fitted-2,yy,0xfff9f5ea,.55f);
-        paint.setColor(RULE);paint.setStrokeWidth(.5f);paint.setStyle(Paint.Style.STROKE);c.drawRoundRect(new RectF(left,baseline-size-1,left+fitted,baseline+2),3,3,paint);paint.setStyle(Paint.Style.FILL);
-        fitted(c,value,left+fitted/2,baseline,size,fitted-5,INK,true,Paint.Align.CENTER);
+        if(im!=null){
+            float w=Math.min(fitted-4,imageWidth(im,size)),h=w*im.getHeight()/im.getWidth();
+            paint.setColor(Color.WHITE);paint.setStyle(Paint.Style.FILL);paint.setFilterBitmap(true);
+            c.drawBitmap(im,null,new RectF(left+(fitted-w)/2,cy-h/2,left+(fitted+w)/2,cy+h/2),paint);return;
+        }
+        float half=(size+2f)/2;
+        RectF bounds=new RectF(left,cy-half,left+fitted,cy+half);
+        paint.setColor(0xfff5eddf);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,3,3,paint);
+        for(float yy=bounds.top+2;yy<bounds.bottom-1;yy+=2.8f)line(c,left+2,yy,left+fitted-2,yy,0xfff9f5ea,.55f);
+        paint.setColor(RULE);paint.setStrokeWidth(.5f);paint.setStyle(Paint.Style.STROKE);c.drawRoundRect(bounds,3,3,paint);paint.setStyle(Paint.Style.FILL);
+        fittedAt(c,value,left+fitted/2,cy,size,fitted-5,INK,true,Paint.Align.CENTER);
     }
     static final class Row {
         final String label; final long amount; final boolean income;
@@ -140,7 +152,38 @@ final class ReportPdf {
     private static long sum(List<Row> rows){long n=0;for(Row r:rows)n=Math.addExact(n,r.amount);return n;}
     private String currency(long value){return (value<0?"▲":"")+"¥"+NumberFormat.getIntegerInstance(Locale.US).format(Math.abs(value));}
     private void text(Canvas c,String value,float x,float y,float size,int color,boolean bold,Paint.Align align){
-        paint.setStyle(Paint.Style.FILL);paint.setColor(color);paint.setTypeface(bold?BOLD:ITALIC);paint.setTextSize(size);paint.setTextAlign(align);c.drawText(value,x,y,paint);
+        paint.setStyle(Paint.Style.FILL);paint.setColor(color);paint.setTypeface(bold?BOLD:ITALIC);paint.setTextSkewX(0);paint.setTextSize(size);paint.setTextAlign(align);c.drawText(value,x,y,paint);
+    }
+    private float inkBaseline(String value,float center,float size,Typeface font){
+        paint.setTypeface(font);paint.setTextSize(size);paint.setTextSkewX(0);
+        Rect bounds=new Rect();paint.getTextBounds(value,0,value.length(),bounds);
+        if(bounds.height()>0)return center-(bounds.top+bounds.bottom)/2f;
+        Paint.FontMetrics fm=paint.getFontMetrics();return center-(fm.ascent+fm.descent)/2;
+    }
+    private void fittedAt(Canvas c,String value,float x,float cy,float size,float width,int color,boolean bold,Paint.Align align){
+        if(value.isEmpty())return;
+        float actual=fitSize(value,size,width);
+        float baseline=inkBaseline(value,cy,actual,bold?BOLD:ITALIC);
+        if(align==Paint.Align.CENTER){
+            Rect bounds=new Rect();paint.getTextBounds(value,0,value.length(),bounds);
+            x+=(paint.measureText(value)-bounds.left-bounds.right)/2f;
+        }
+        text(c,value,x,baseline,actual,color,bold,align);
+    }
+    private void uprightAt(Canvas c,String value,float x,float cy,float size,int color){
+        Typeface font=Typeface.create("sans-serif",Typeface.NORMAL);
+        float baseline=inkBaseline(value,cy,size,font);
+        paint.setStyle(Paint.Style.FILL);paint.setColor(color);paint.setTextAlign(Paint.Align.LEFT);
+        c.drawText(value,x,baseline,paint);
+    }
+    private void footerFill(Canvas c,float left,float top,float right,float bottom){
+        paint.setColor(FOOT_FILL);paint.setStyle(Paint.Style.FILL);c.drawRect(left,top,right,bottom,paint);
+    }
+    private void footerRule(Canvas c,float right,float y){
+        line(c,M,y,right,y,RULE,FOOT_RULE);
+    }
+    private void footerStart(Canvas c,float right,float y){
+        line(c,M,y,right,y,GOLD,.8f);line(c,M,y+1.8f,right,y+1.8f,GOLD,.8f);
     }
     private void title(Canvas c,String value,float x,float y,float size){
         paint.setStyle(Paint.Style.FILL);paint.setColor(WINE);paint.setTypeface(Typeface.create("serif",Typeface.BOLD_ITALIC));
@@ -231,17 +274,20 @@ final class ReportPdf {
         brandLabel(c,value,x,baseline,size,available,color,false);
     }
     private void brandLabel(Canvas c,String value,float x,float baseline,float size,float available,int color,boolean centered){
+        brandLabelAt(c,value,x,baseline-size*.35f,size,available,color,centered);
+    }
+    private void brandLabelAt(Canvas c,String value,float x,float cy,float size,float available,int color,boolean centered){
         value=displayLabel(value);
         Brand b=brandOf(value);
-        if(b==null){fitted(c,value,centered?x+available/2:x,baseline,size,available,color,true,centered?Paint.Align.CENTER:Paint.Align.LEFT);return;}
+        if(b==null){fittedAt(c,value,centered?x+available/2:x,cy,size,available,color,true,centered?Paint.Align.CENTER:Paint.Align.LEFT);return;}
         String suffix=value.substring(b.name.length());
         Bitmap im=logos.get(b.name);float labelW=im==null?measure(b.name,size)+8:imageWidth(im,size)+4;
         float suffixW=suffix.isEmpty()?0:measure(suffix,size)+3;
         float factor=Math.min(1,available/Math.max(1,labelW+suffixW));
         size*=factor;labelW*=factor;suffixW*=factor;
         if(centered)x+=Math.max(0,(available-labelW-suffixW)/2);
-        plainBadge(c,b.name,x,baseline,size,labelW,false);
-        if(!suffix.isEmpty())fitted(c,suffix,x+labelW+3,baseline,size,Math.max(1,suffixW-3),color,true,Paint.Align.LEFT);
+        plainBadgeAt(c,b.name,x,cy,size,labelW,false);
+        if(!suffix.isEmpty())fittedAt(c,suffix,x+labelW+3,cy,size,Math.max(1,suffixW-3),color,true,Paint.Align.LEFT);
     }
 
     private String shortened(String label,float width,float size){
@@ -320,10 +366,10 @@ final class ReportPdf {
         return lines;
     }
     private void row(Canvas c,Row r,List<String> labels,float y){
-        float height=labels.size()*14+7,baseline=y+(height-labels.size()*14)/2+11;
-        if(brandOf(r.label)!=null)brandLabel(c,r.label,M+5,y+height/2+4,12,285,INK,true);
-        else for(int j=0;j<labels.size();j++)text(c,labels.get(j),(M+SUMMARY_COL1)/2,baseline+j*14,12,INK,false,Paint.Align.CENTER);
-        fitted(c,currency(r.amount),r.income?SUMMARY_COL2-5:W-M-5,y+height/2+4,12,100,r.income?BLUE:RED,true,Paint.Align.RIGHT);
+        float height=labels.size()*14+7,cy=y+height/2,first=cy-(labels.size()-1)*7;
+        if(brandOf(r.label)!=null)brandLabelAt(c,r.label,M+5,cy,12,285,INK,true);
+        else for(int j=0;j<labels.size();j++)fittedAt(c,labels.get(j),(M+SUMMARY_COL1)/2,first+j*14,12,285,INK,false,Paint.Align.CENTER);
+        fittedAt(c,currency(r.amount),r.income?SUMMARY_COL2-5:W-M-5,cy,12,100,r.income?BLUE:RED,true,Paint.Align.RIGHT);
         summaryGrid(c,y,y+height,false);line(c,M,y+height,W-M,y+height,RULE,.55f);
     }
     private static boolean numeric(String h){return h.equals("収入")||h.equals("入金")||h.equals("支出")||h.equals("出金")||h.equals("合計")||h.contains("残高")||h.contains("注文額");}
@@ -404,11 +450,13 @@ final class ReportPdf {
         boolean num=numeric(header),center=header.equals("日付")||serviceHeader(header);
         float tx=num?x+width-CELL_PAD:center?x+width/2:x+CELL_PAD;
         Paint.Align align=num?Paint.Align.RIGHT:center?Paint.Align.CENTER:Paint.Align.LEFT;
-        float baseline=y+(height-lines.size()*BOOK_LINE)/2+BOOK_LINE*.83f;
+        // The badge and all branch-name lines form one vertically centered group.
+        float firstCenter=y+height/2-(lines.size()-1)*BOOK_LINE/2;
         for(int j=0;j<lines.size();j++){
-            String v=lines.get(j);float yy=baseline+j*BOOK_LINE;
-            if(serviceHeader(header)&&brandOf(v)!=null)brandLabel(c,v,x+CELL_PAD,yy,BOOK_SIZE,width-2*CELL_PAD,color,true);
-            else if(j==0&&(header.equals("店名")||header.equals("購入サイト"))&&!retailerName(original).isEmpty())plainBadge(c,retailerName(original),x+CELL_PAD,yy,BOOK_SIZE,width-2*CELL_PAD,true);
+            String v=lines.get(j);float cy=firstCenter+j*BOOK_LINE;
+            float yy=inkBaseline(v,cy,BOOK_SIZE,BOLD);
+            if(serviceHeader(header)&&brandOf(v)!=null)brandLabelAt(c,v,x+CELL_PAD,cy,BOOK_SIZE,width-2*CELL_PAD,color,true);
+            else if(j==0&&(header.equals("店名")||header.equals("購入サイト"))&&!retailerName(original).isEmpty())plainBadgeAt(c,retailerName(original),x+CELL_PAD,cy,BOOK_SIZE,width-2*CELL_PAD,true);
             else if(header.equals("内訳")&&v.endsWith("】")&&v.lastIndexOf("【")>=0){
                 int q=v.lastIndexOf("【");String shop=v.substring(q+1,v.length()-1),name=retailerName(shop);
                 int sep=shop.lastIndexOf(" ／ ");if(sep>=0){q+=sep+3;shop=shop.substring(sep+3);name=retailerName(shop);}
@@ -417,10 +465,11 @@ final class ReportPdf {
                     String prefix=v.substring(0,q+1),suffix=retailerBranch(shop,name)+"】";float available=width-2*CELL_PAD;
                     float size=BOOK_SIZE,imgW=imageWidth(im,size),full=measure(prefix,size)+imgW+measure(suffix,size)+4;
                     if(full>available){size*=available/full;imgW=imageWidth(im,size);}
+                    yy=inkBaseline(v,cy,size,BOLD);
                     text(c,prefix,tx,yy,size,color,true,Paint.Align.LEFT);float ix=tx+measure(prefix,size)+1;
-                    imageLabel(c,im,ix,yy,size,imgW);text(c,suffix,ix+imgW+1,yy,size,color,true,Paint.Align.LEFT);
-                }else fitted(c,v,tx,yy,BOOK_SIZE,width-2*CELL_PAD,color,true,align);
-            }else fitted(c,v,tx,yy,BOOK_SIZE,width-2*CELL_PAD,color,true,align);
+                    imageLabel(c,im,ix,cy+size*.35f,size,imgW);text(c,suffix,ix+imgW+1,yy,size,color,true,Paint.Align.LEFT);
+                }else fittedAt(c,v,tx,cy,BOOK_SIZE,width-2*CELL_PAD,color,true,align);
+            }else fittedAt(c,v,tx,cy,BOOK_SIZE,width-2*CELL_PAD,color,true,align);
         }
     }
     private float bookHeading(Canvas c,int page,String heading,String note,String[] headers,float[] widths){
@@ -498,17 +547,22 @@ final class ReportPdf {
             }
             if(end==start&&start<meta.size())end++;
             float[] ys=new float[end-start+1];ys[0]=y;for(int k=start;k<end;k++)ys[k-start+1]=ys[k-start]+heights.get(k);
+            // Paint every footer background before any border, preserving the entire
+            // thickness of the shared boundary between adjacent filled rows.
+            for(int r=start;r<end;r++){
+                if(meta.get(r).getString("kind").matches("total|net"))
+                    footerFill(c,M,ys[r-start],H-M,ys[r-start+1]);
+            }
             for(int r=start;r<end;r++){
                 JSONObject row=meta.get(r);String kind=row.getString("kind");JSONArray vals=row.getJSONArray("values");
                 float top=ys[r-start],bt=ys[r-start+1],x=M;boolean foot=kind.equals("total")||kind.equals("net");
-                if(foot){paint.setColor(0xfff2ede3);paint.setStyle(Paint.Style.FILL);c.drawRect(M,top,H-M,bt,paint);
+                if(foot){
                     int span=footerSpan(headers);float w=0;StringBuilder label=new StringBuilder();
                     for(int i=0;i<span;i++){w+=widths[i];String v=vals.getString(i);if(!v.isEmpty()){if(label.length()>0)label.append(" ");label.append(v);}}
                     drawCell(c,"内訳",label.toString(),java.util.Collections.singletonList(label.toString()),x,top,w,bt-top,INK);
                     line(c,x,top,x,bt,RULE,.4f);x+=w;
                     for(int i=span;i<n;i++){drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],bt-top,bookColor(kind,headers[i],vals.getString(i),row.optBoolean("excluded",false)));line(c,x,top,x,bt,RULE,.4f);x+=widths[i];}
-                    line(c,H-M,top,H-M,bt,RULE,.4f);line(c,M,bt,H-M,bt,RULE,.6f);
-                    if(r==0||!meta.get(r-1).getString("kind").matches("total|net")){line(c,M,top,H-M,top,GOLD,.8f);line(c,M,top+1.8f,H-M,top+1.8f,GOLD,.8f);}
+                    line(c,H-M,top,H-M,bt,RULE,.4f);
                     continue;
                 }
                 for(int i=0;i<n;i++){
@@ -522,6 +576,12 @@ final class ReportPdf {
                     x+=widths[i];
                 }
                 line(c,H-M,top,H-M,bt,RULE,.4f);
+            }
+            // Stroke all footer boundaries last, once each, at the actual row edge.
+            for(int r=start;r<end;r++){
+                if(!meta.get(r).getString("kind").matches("total|net"))continue;
+                if(r==start||!meta.get(r-1).getString("kind").matches("total|net"))footerStart(c,H-M,ys[r-start]);
+                footerRule(c,H-M,ys[r-start+1]);
             }
             pdf.finishPage(page);start=end;
         }
@@ -541,8 +601,16 @@ final class ReportPdf {
                 row(c,r,labels,y);y+=height;
             }
             if(y+49>H-54){pdf.finishPage(page);page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,++number).create());c=page.getCanvas();heading(c,number,"Monthly Statement");tableHead(c,130);y=166;}
-            line(c,M,y,W-M,y,GOLD,.8f);line(c,M,y+1.8f,W-M,y+1.8f,GOLD,.8f);text(c,"合計",M+5,y+17,13,INK,true,Paint.Align.LEFT);text(c,currency(income),SUMMARY_COL2-5,y+17,13,BLUE,true,Paint.Align.RIGHT);text(c,currency(expense),W-M-5,y+17,13,RED,true,Paint.Align.RIGHT);
-            summaryGrid(c,y,y+24,false);line(c,M,y+24,W-M,y+24,RULE,.6f);text(c,"最終収支",M+5,y+36,13,INK,true,Paint.Align.LEFT);text(c,currency(income-expense),W-M-5,y+36,13,income<expense?RED:BLUE,true,Paint.Align.RIGHT);summaryGrid(c,y+24,y+43,true);line(c,M,y+43,W-M,y+43,RULE,.6f);
+            // Same section fill and border weight as the detailed ledgers.
+            float middle=y+22,bottom=middle+22;
+            footerFill(c,M,y,W-M,bottom);
+            uprightAt(c,"合計",M+5,(y+middle)/2,13,INK);
+            fittedAt(c,currency(income),SUMMARY_COL2-5,(y+middle)/2,13,100,BLUE,true,Paint.Align.RIGHT);
+            fittedAt(c,currency(expense),W-M-5,(y+middle)/2,13,100,RED,true,Paint.Align.RIGHT);
+            uprightAt(c,"最終収支",M+5,(middle+bottom)/2,13,INK);
+            fittedAt(c,currency(income-expense),W-M-5,(middle+bottom)/2,13,100,income<expense?RED:BLUE,true,Paint.Align.RIGHT);
+            summaryGrid(c,y,middle,false);summaryGrid(c,middle,bottom,true);
+            footerStart(c,W-M,y);footerRule(c,W-M,middle);footerRule(c,W-M,bottom);
             pdf.finishPage(page);
             for(int i=0;i<books.length();i++)number=writeBook(pdf,books.getJSONObject(i),number);
             pdf.writeTo(out);
