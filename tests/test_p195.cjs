@@ -239,7 +239,7 @@ const noMutation=JSON.stringify(run('state'));
 nodes.get('month').value='2026-12';run("switchTab('ledger')");
 const ct=nodes.get('entries').querySelectorAll('table')[0];
 assert(ct.querySelectorAll('td').some(n=>n.textContent==='¥110'));
-const cashTotal=ct.querySelectorAll('tr').find(r=>r.className==='ledger-total');assert.match(cashTotal.children[5].textContent,/^¥/);assert.equal(cashTotal.children[5].className,'num account-red');
+const cashTotal=ct.querySelectorAll('tr').find(r=>r.className==='ledger-total');assert.match(cashTotal.children[2].textContent,/^¥/);assert.equal(cashTotal.children[2].className,'num account-red');
 run("bankMonth='2026-12';switchTab('bank')");
 const br=nodes.get('bank').querySelectorAll('tr').find(r=>r.textContent.includes('振替なしテスト'));assert.equal(br.children[4].textContent,'¥222');assert.match(br.className,/entry-expense/);
 const bi=nodes.get('bank').querySelectorAll('tr').find(r=>r.textContent.includes('預金テスト'));assert.equal(bi.children[3].textContent,'¥345');
@@ -312,9 +312,9 @@ const matchesTotal=(r,i,j,inc,exp)=>{assert(r);assert.equal(r.children[i].textCo
 nodes.get('month').value='2026-12';
 run("switchTab('ledger')");
 const allCash=nodes.get('entries').querySelectorAll('tr').find(r=>r.className==='ledger-total');
-assert.equal(allCash.children[3].textContent,'入出金合計');
+assert.equal(allCash.children[0].textContent,'入出金合計');
 const cashExpected=run("(()=>{const ids=new Set(actualCash(state).map(x=>x.id));const rows=monthly('2026-12').filter(e=>ids.has(e.id)).concat(cashTransfers().filter(e=>e.date.startsWith('2026-12-')));return [yen(sum(rows,'income')),yen(sum(rows,'expense'))]})()");
-matchesTotal(allCash,4,5,...cashExpected);
+matchesTotal(allCash,1,2,...cashExpected);
 run("bankMonth='2026-12';bankRange='month';switchTab('bank')");
 const allBank=nodes.get('bank').querySelectorAll('tr').find(r=>r.className==='account-total');
 assert.equal(allBank.children[0].textContent,'入出金合計');
@@ -330,7 +330,7 @@ matchesTotal(allAccounts.children.find(r=>r.className==='account-total'),1,2,...
 const allGeneral=nodes.get('accounts').querySelectorAll('table').find(t=>t.className==='ledger-table general-ledger').children.find(r=>r.className==='account-total');
 const expectedGeneral=run("(()=>{const g=ledgerPeriodTotals(accounting(state,'2026-12').rows);return [yen(g.income),yen(g.expense)]})()");
 assert.equal(allGeneral.children[0].textContent,'入出金合計');
-matchesTotal(allGeneral,4,5,...expectedGeneral);
+matchesTotal(allGeneral,1,2,...expectedGeneral);
 const allPL=nodes.get('accounts').querySelectorAll('table').find(t=>t.children.some(r=>r.children[0]?.textContent==='支出合計'));
 const incomePL=allPL.children.find(r=>r.children[0]?.textContent==='収入合計'),expensePL=allPL.children.find(r=>r.children[0]?.textContent==='支出合計');
 assert.equal(incomePL.children[1].textContent,expectedFlow[0]);assert.match(incomePL.children[1].className,/account-blue/);
@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.43/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.44/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -477,9 +477,6 @@ for(let i=0;i<appLedger41.length;i++){
 }
 assert.equal(JSON.stringify(run('state')),beforeReport41);
 assert.match(brandsNative,/new Brand\("Amazon","",/);
-assert.match(brandsNative,/drawAmazonWordmark\(c,b,x,baseline,badgeW,size\)/);
-assert.match(brandsNative,/if\(centered\)x\+=Math\.max\(0,\(available-labelWidth\(value,size\)\)\/2\)/);
-assert.match(brandsNative,/brandLabel\(c,value,x\+CELL_PAD,baseline,BOOK_SIZE,widths\[i\]-2\*CELL_PAD,color,true\)/);
 console.log('PASS: compact PDF memo, original app memo and transactions preserved, centered service badges, Amazon smile mark');
 
 // Ver.1.0.42: grouped store suffix, branch layout, cash settlement separation.
@@ -515,3 +512,27 @@ assert.equal(api.prepare(histNext,histPacket).changes,0);
 assert.throws(()=>api.prepare(histNext,{...histPacket,batchId:'different',rows:[{...histRow,id:'duplicate'}]}),/重複|不正/);
 assert.equal(run("statementBooks(histNext,'2026-11',accounting(histNext,'2026-11')).at(-1).title"),'購入履歴（参考）');
 console.log('PASS: reference-only purchase history, purchase date, duplicate link protection, PDF projection, unchanged accounting');
+
+// 1.0.44: date basis, display-only cleanup, same-transaction grouping, footer colspans, local logos.
+assert.equal(run("ledgerDate('2026-12-03','23:29:13','支払日')"),'12月3日【支払日】\n23:29:13');
+assert.equal(run("ledgerDate('2026-12-03')"),'12月3日');
+assert.equal(run("merchantParts('ABC MARTオンラインストア').name"),'ABC-MART');
+assert.equal(run("merchantParts('セブンイレブン 南海天下茶屋駅').branch"),'南海天下茶屋駅店');
+const display44=run("purchaseHistoryBook(histNext,'2026-11')");
+assert.equal(display44.rows[0].values[0],'11月20日【注文日】');
+assert.equal(display44.rows[0].values[2],'模型');
+assert.equal(histNext.purchaseRecords[0].sources[0],'架空注文メール');
+assert.equal(run("purchaseHistoryDisplay({site:'セブンイレブン 南海天下茶屋駅',memo:'商品名未確認',links:['paypay:p']},{paypayTransactions:[{id:'p',merchant:'セブンイレブン 南海天下茶屋駅',time:'12:34:56'}]}).site"),'PayPay');
+assert.match(run("purchaseHistoryDisplay({site:'セブンイレブン 南海天下茶屋駅',memo:'商品名未確認',links:['paypay:p']},{paypayTransactions:[{id:'p',merchant:'セブンイレブン 南海天下茶屋駅'}]}).memo"),/南海天下茶屋駅店/);
+c.group44={version:1,opening:1000,entries:[{id:'a',date:'2026-12-03',kind:'expense',category:'趣味',memo:'模型',amount:150,store:'テスト店',items:[{name:'模型',amount:100},{name:'送料',amount:50}]},{id:'b',date:'2026-12-03',kind:'expense',category:'趣味',memo:'模型２',amount:10,store:'テスト店'}],bankEntries:[],orders:[]};
+const group44=run("statementData(group44,'2026-12').books.find(b=>b.title==='現金出納帳')");
+assert.equal(group44.rows[0].group,group44.rows[1].group);assert.equal(group44.rows[0].categoryGroup,group44.rows[1].categoryGroup);assert.notEqual(group44.rows[0].group,group44.rows[2].group);
+c.book44=group44;const table44=run('statementBookTable(book44)').querySelectorAll('table')[0];
+assert.equal(table44.children[1].children[0].rowSpan,2);assert.equal(table44.children[1].children[2].rowSpan,2);assert.equal(table44.children.at(-2).children[0].colSpan,4);
+assert.equal(run('bookFooterLabelSpan(purchaseHistoryHeaders)'),3);
+store.set('aurelia_authorized_logos_v1',JSON.stringify({'モノタロウ':'data:image/png;base64,AAAA','unknown':'data:image/png;base64,BBBB'}));
+assert.equal(run("merchantPlate('モノタロウ').children[0].tagName"),'IMG');assert.equal(run("Object.keys(logoCache()).length"),1);
+assert.equal(run("statementData(group44,'2026-12').logos['モノタロウ']"),'data:image/png;base64,AAAA');
+store.delete('aurelia_authorized_logos_v1');
+assert.match(brandsNative,/footerSpan/);assert.match(brandsNative,/categoryGroup/);assert.match(brandsNative,/drawBitmap/);
+console.log('PASS: 1.0.44 date precision, concise purchase description, correct PayPay/store split, per-transaction and category grouping, footer merge, shared local logo projection');

@@ -17,8 +17,9 @@ if(available())native.onmessage=e=>{
  const p=pending;pending=null;clearTimeout(p.timer);
  if(v.error)p.reject(Error(v.error));
  else if((p.type==='backup'||p.type==='pdf')&&v.saved===true)p.resolve(true);
+ else if(p.type==='logo'&&typeof v.data==='string'&&v.data.length<=180000)p.resolve(v.data);
  else if(p.type==='restore'&&typeof v.data==='string'&&v.data.length<=5*1024*1024)p.resolve(v.data);
  else p.reject(Error('ファイル処理結果が不正です。'));
 };
-root.ledgerFiles={available,backup:data=>request('backup',data),restore:()=>request('restore'),pdf:data=>request('pdf',data)};
+root.ledgerFiles={available,backup:data=>request('backup',data),restore:()=>request('restore'),pdf:data=>request('pdf',data),logo:()=>request('logo')};
 })(window);

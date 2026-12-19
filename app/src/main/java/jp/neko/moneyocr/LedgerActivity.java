@@ -31,14 +31,15 @@ import java.util.Collections;
 public final class LedgerActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String PAGE = ORIGIN + "/assets/index.html";
-    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204;
+    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205;
     private static final int MAX_BACKUP = 5 * 1024 * 1024;
     private WebView web;
     private boolean closed;
     private JavaScriptReplyProxy backupReply;
     private String backupId, backupJson;
     private JavaScriptReplyProxy restoreReply;
-    private String restoreId;
+    private String restoreId, logoId;
+    private JavaScriptReplyProxy logoReply;
     private boolean writing;
     private String pdfId;
     private ReportPdf pdfReport;
@@ -94,7 +95,7 @@ public final class LedgerActivity extends Activity {
             });
         web.loadUrl(PAGE);
     }
-    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||writing; }
+    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||logoId!=null||writing; }
     private void handle(String raw, JavaScriptReplyProxy reply) {
         String id = null;
         try {
@@ -106,6 +107,7 @@ public final class LedgerActivity extends Activity {
                 case "restore": startRestore(id,reply);break;
                 case "backup": startBackup(id, msg.optString("data"), reply); break;
                 case "pdf": startPdf(id,msg.optString("data"),reply);break;
+                case "logo": startLogo(id,reply);break;
                 default: error(reply,id,"未対応の操作です。");
             }
         } catch (JSONException | IllegalArgumentException e) {
@@ -139,6 +141,13 @@ public final class LedgerActivity extends Activity {
         return digest.digest();
     }
     private void clearPdf(){pdfId=null;pdfReport=null;pdfReply=null;}
+    private void startLogo(String id,JavaScriptReplyProxy reply){
+        if(busy()){error(reply,id,"別の処理が実行中です。");return;}
+        logoId=id;logoReply=reply;
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("image/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/png","image/jpeg","image/webp"});
+        try{startActivityForResult(pick,LOAD_LOGO);}catch(RuntimeException e){logoId=null;logoReply=null;error(reply,id,"ロゴ画像を選択できませんでした。");}
+    }
     private void startRestore(String id,JavaScriptReplyProxy reply){
         if(busy()){error(reply,id,"他の処理中です。");return;}
         restoreId=id;restoreReply=reply;
@@ -158,7 +167,34 @@ public final class LedgerActivity extends Activity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
-        if(request==LOAD_JSON){
+        if(request==LOAD_LOGO){
+            String id=logoId;JavaScriptReplyProxy reply=logoReply;logoId=null;logoReply=null;
+            if(id==null)return;
+            if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"画像の選択を中止しました。");return;}
+            Uri source=data.getData();writing=true;
+            new Thread(()->{
+                String value=null;
+                try(InputStream in=getContentResolver().openInputStream(source);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                    if(in==null)throw new java.io.IOException("file");
+                    byte[] buf=new byte[8192];int n,total=0;
+                    while((n=in.read(buf))!=-1){total+=n;if(total>MAX_BACKUP)throw new java.io.IOException("too large");out.write(buf,0,n);}
+                    byte[] raw=out.toByteArray();android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();opt.inJustDecodeBounds=true;
+                    android.graphics.BitmapFactory.decodeByteArray(raw,0,raw.length,opt);
+                    if(opt.outWidth<1||opt.outHeight<1||opt.outWidth>16000||opt.outHeight>16000)throw new java.io.IOException("size");
+                    opt.inSampleSize=1;while(opt.outWidth/opt.inSampleSize>1024||opt.outHeight/opt.inSampleSize>1024)opt.inSampleSize*=2;
+                    opt.inJustDecodeBounds=false;android.graphics.Bitmap bm=android.graphics.BitmapFactory.decodeByteArray(raw,0,raw.length,opt);
+                    if(bm==null)throw new java.io.IOException("bitmap");
+                    float scale=Math.min(1f,Math.min(512f/bm.getWidth(),160f/bm.getHeight()));
+                    android.graphics.Bitmap small=android.graphics.Bitmap.createScaledBitmap(bm,Math.max(1,Math.round(bm.getWidth()*scale)),Math.max(1,Math.round(bm.getHeight()*scale)),true);
+                    out.reset();small.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
+                    if(small!=bm)bm.recycle();small.recycle();
+                    value="data:image/png;base64,"+android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);
+                    if(value.length()>180000)value=null;
+                }catch(Exception ignored){}
+                final String image=value;
+                runOnUiThread(()->{writing=false;if(image==null){error(reply,id,"画像を読み込めませんでした。小さいPNG/JPEG/WebPを選択してください。");return;}try{send(reply,new JSONObject().put("id",id).put("data",image).toString());}catch(JSONException ignored){}});
+            },"ledger-logo").start();
+        } else if(request==LOAD_JSON){
             String id=restoreId;JavaScriptReplyProxy reply=restoreReply;restoreId=null;restoreReply=null;
             if(id==null)return;
             if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"ファイルの選択を中止しました。");return;}
