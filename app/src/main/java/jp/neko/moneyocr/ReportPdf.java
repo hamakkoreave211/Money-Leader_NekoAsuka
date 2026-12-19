@@ -30,6 +30,8 @@ final class ReportPdf {
     private static final int INK=0xff352622, WINE=0xff520f1b, GOLD=0xffb99658, PAPER=0xfffffdfa;
     private static final int BLUE=0xff1759b5, RED=0xffb91c1c, GRAY=0xffe7dfcf, RULE=0xffbcab8b;
     private static final float BOOK_SIZE=10.5f, BOOK_LINE=12.6f, CELL_PAD=4f;
+    // 4:1 shared outer badge geometry; independent of source bitmap aspect.
+    private static final float LOGO_WIDTH=52f, LOGO_HEIGHT=13f;
     private static final int FOOT_FILL=0xfff2ede3;
     private static final float FOOT_RULE=.65f, FOOT_DOUBLE_GAP=1.8f, FOOT_GOLD_RULE=.8f;
     // Lightweight vector identifiers, matching the app's locally drawn brand-inspired badges.
@@ -115,10 +117,13 @@ final class ReportPdf {
     }
     // The rectangle and its ink are centered independently of the font's baseline.
     private void plainBadgeAt(Canvas c,String value,float x,float cy,float size,float width,boolean center){
-        Bitmap im=logos.get(value);float full=im==null?measure(value,size)+8:imageWidth(im,size)+4;
+        Bitmap im=logos.get(value);float full=im==null?measure(value,size)+8:LOGO_WIDTH+4;
         float fitted=Math.min(width,full),left=center?x+(width-fitted)/2:x;
         if(im!=null){
-            float w=Math.min(fitted-4,imageWidth(im,size)),h=w*im.getHeight()/im.getWidth();
+            // Only exceptional narrow slots shrink the entire frame; the normal
+            // store/brand cell always has a full-size 52 x 13 pt badge.
+            float w=Math.max(.5f,Math.min(fitted-4,LOGO_WIDTH)),h=w*LOGO_HEIGHT/LOGO_WIDTH;
+            if(customLogos.contains(value)){float scale=Math.min(w/im.getWidth(),h/im.getHeight());w=im.getWidth()*scale;h=im.getHeight()*scale;}
             paint.setColor(Color.WHITE);paint.setStyle(Paint.Style.FILL);paint.setFilterBitmap(true);
             c.drawBitmap(im,null,new RectF(left+(fitted-w)/2,cy-h/2,left+(fitted+w)/2,cy+h/2),paint);return;
         }
@@ -286,7 +291,7 @@ final class ReportPdf {
         Brand b=brandOf(value);
         if(b==null)return measure(value,size);
         String suffix=value.substring(b.name.length());
-        Bitmap im=logos.get(b.name);return (im==null?measure(b.name,size)+8:imageWidth(im,size)+4)+(suffix.isEmpty()?0:measure(suffix,size)+3);
+        Bitmap im=logos.get(b.name);return (im==null?measure(b.name,size)+8:LOGO_WIDTH+4)+(suffix.isEmpty()?0:measure(suffix,size)+3);
     }
     private float brandFitSize(String value,float size,float available){
         float full=labelWidth(value,size);
@@ -323,10 +328,13 @@ final class ReportPdf {
         Brand b=brandOf(value);
         if(b==null){fittedAt(c,value,centered?x+available/2:x,cy,size,available,color,true,centered?Paint.Align.CENTER:Paint.Align.LEFT);return;}
         String suffix=value.substring(b.name.length());
-        Bitmap im=logos.get(b.name);float labelW=im==null?measure(b.name,size)+8:imageWidth(im,size)+4;
+        Bitmap im=logos.get(b.name);float labelW=im==null?measure(b.name,size)+8:LOGO_WIDTH+4;
         float suffixW=suffix.isEmpty()?0:measure(suffix,size)+3;
-        float factor=Math.min(1,available/Math.max(1,labelW+suffixW));
-        size*=factor;labelW*=factor;suffixW*=factor;
+        // Reserve the fixed badge before fitting the suffix. Table cells wrap
+        // a suffix to its own centered line whenever they lack normal space.
+        float suffixReserve=suffix.isEmpty()?0:Math.min(12f,suffixW);
+        labelW=Math.min(labelW,Math.max(1,available-suffixReserve));
+        suffixW=Math.min(suffixW,Math.max(0,available-labelW));
         if(centered)x+=Math.max(0,(available-labelW-suffixW)/2);
         plainBadgeAt(c,b.name,x,cy,size,labelW,false);
         if(!suffix.isEmpty())fittedAt(c,suffix,x+labelW+3,cy,size,Math.max(1,suffixW-3),color,true,Paint.Align.LEFT);
@@ -475,7 +483,13 @@ final class ReportPdf {
         if(serviceHeader(header))value=displayLabel(value);
         if(header.contains("残高")&&value.startsWith("−"))value=value.substring(1);
         if(header.equals("日付"))return java.util.Arrays.asList(value.split("\\r?\\n",-1));
-        if(serviceHeader(header)&&brandOf(value)!=null)return java.util.Collections.singletonList(value);
+        if(serviceHeader(header)&&brandOf(value)!=null){
+            Brand b=brandOf(value);String suffix=value.substring(b.name.length());
+            if(!suffix.isEmpty()&&labelWidth(value,BOOK_SIZE)>width){
+                List<String> l=new ArrayList<>();l.add(b.name);l.addAll(wrap(suffix.trim(),width,BOOK_SIZE));return l;
+            }
+            return java.util.Collections.singletonList(value);
+        }
         if(header.equals("店名")||header.equals("購入サイト")){
             String name=retailerName(value);if(!name.isEmpty()){
                 List<String> l=new ArrayList<>();l.add(name);String branch=retailerBranch(value,name);if(!branch.isEmpty())l.addAll(wrap(branch,width,BOOK_SIZE));return l;

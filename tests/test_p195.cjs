@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.56/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.57/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -694,7 +694,7 @@ assert.throws(()=>api.prepare(correctionBase,{...correctionPacket,rows:[{...corr
 assert.equal(correctionBase.entries[0].items[1].name,'差額未確認');
 console.log('PASS: atomic description correction only, preserved values and links, old-snapshot validation and idempotence');
 
-// Ver.1.0.56: adopted local artwork; all visual changes preserve persisted accounting.
+// Ver.1.0.57: adopted local artwork; all visual changes preserve persisted accounting.
 const manifest53=require('../app/src/main/assets/logos/manifest.json');
 assert.equal(Object.keys(manifest53).length,36);
 assert.equal(manifest53['メルカリ'],'mercari');
@@ -740,4 +740,18 @@ assert.equal(run("merchantCell('ABC MARTオンラインストア').querySelector
 assert.equal(run("merchantCell('マクドナルド 北野田駅東口店').textContent"),'北野田駅東口店');
 assert.match(brandsNative,/plainBadgeAt\(c,retailerName\(original\)/);
 assert.match(brandsNative,/Bitmap im=logos.get\(value\)/);
-console.log('PASS: Ver.1.0.56 all 36 shared WebP marks, storefront aliases and branches, user overrides, unadopted shops unchanged, native manifest and drawing path, unchanged P199 and data');
+console.log('PASS: Ver.1.0.57 all 36 shared WebP marks, storefront aliases and branches, user overrides, unadopted shops unchanged, native manifest and drawing path, unchanged P199 and data');
+
+// Uniform main logo display, centered multi-line store group, unchanged data.
+assert.match(html,/--ledger-logo-width:128px;--ledger-logo-height:32px/);
+assert.match(html,/\.merchant-plate \.merchant-image\[data-builtin\],\.pay-tag\[data-logo\] \.merchant-image\[data-builtin\]\{object-fit:fill\}/);
+assert.match(html,/\.merchant-plate\{display:flex;width:max-content;max-width:none;margin:0 auto;flex-direction:column;align-items:center;justify-content:center;text-align:center/);
+assert.match(html,/\.ledger-table td\.merchant-cell,[^}]*text-align:center!important;vertical-align:middle!important/);
+assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img')")['data-builtin'],'true');
+assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'オンライン');
+assert.match(brandsNative,/LOGO_WIDTH=52f, LOGO_HEIGHT=13f/);
+assert.match(brandsNative,/h=w\*LOGO_HEIGHT\/LOGO_WIDTH/);
+assert.match(brandsNative,/left\+\(fitted-w\)\/2,cy-h\/2,left\+\(fitted\+w\)\/2,cy\+h\/2/);
+assert.match(brandsNative,/firstCenter=y\+height\/2-\(lines.size\(\)-1\)\*BOOK_LINE\/2/);
+assert.match(brandsNative,/l.add\(b.name\);l.addAll\(wrap\(suffix.trim\(\),width,BOOK_SIZE\)\)/);
+console.log('PASS: uniform 4:1 logo treatment, centered badge/branch in cells, PDF fixed rectangle and non-clipping suffix flow');
