@@ -92,3 +92,6 @@ Illustrated payment identifiers, Monthly Statement with account-consistent month
 
 ### Ver.1.0.37
 Japanese monthly report, read-only cash/bank/general/electronic ledgers included in PDF. Klee One SemiBold (OFL), packaged locally from pinned Google Fonts source. Coloured service badges have brush-stroke texture and upright marks. Existing package, data, keys and calculations unchanged.
+
+### Ver.1.0.38
+メルペイを楽天ペイの直前に配置。電子決済ページの明細反映ショートカットと専用関数を削除。DataのJSONバックアップ・差分取り込み・確認登録は従来どおり。保存データ・会計集計・P番号・アプリID・署名同一。

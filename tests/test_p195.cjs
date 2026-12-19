@@ -399,3 +399,18 @@ assert.match(native,/application\/pdf/);
 assert.match(native,/case "pdf": startPdf/);
 assert.match(html,/<h1 lang="en">Aurelia Ledger<\/h1>/);
 console.log('PASS: monthly statement totals equal accounting, all category shares sum, navigation and PDF save binding');
+
+// Ver.1.0.38: payment menu order and removed shortcut (Data import remains).
+const paymentMenuSnapshot=JSON.stringify(run('state'));
+run("paymentSelection='PayPay';switchTab('paidy')");
+const paymentMenuOptions=nodes.get('paidy').querySelectorAll('select').find(e=>e.id==='paymentLedgerService').options.map(e=>e.value);
+assert.deepEqual(paymentMenuOptions.slice(0,5),['PayPay','Amazon','Paidy','メルペイ','楽天ペイ']);
+assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
+assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
+assert(!html.includes('documentImportPanel'));
+assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
+assert.match(html,/アプリ本体 Ver\.1\.0\.38/);
+run("switchTab('data')");
+assert.equal(nodes.get('data').hidden,false);
+assert.equal(run('typeof showDelta'),'function');
+console.log('PASS: Merpay before Rakuten Pay, payment shortcut removed, Data page and state preserved');
