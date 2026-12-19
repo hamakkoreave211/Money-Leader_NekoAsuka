@@ -1025,6 +1025,8 @@ function accountingDate(date){const parts=date.split('-');return Number(parts[1]
 function accountingMemo(e){const names=e.items?.length?e.items.map(x=>x.name):String(e.memo||'').split(/\r?\n/),clean=names.map(x=>String(x||'').replace(/\s*\r?\n\s*/g,' ').trim()).filter(Boolean);return e.kind==='expense'&&e.store? (clean.length?clean:['商品名未確認']).map(x=>LedgerPayPay.productLabel(x,e.store)).join(' ／ '):(e.items?.length?clean:clean.map(LedgerPayPay.displayStoreSuffix)).join('\n')}
 let accountingMonth=today().slice(0,7),accountingYear=accountingMonth.slice(0,4),accountingMode='month';
 function generalLedgerMemo(memo){return String(memo??'').replace(/(商品(?:名)?未確認)[ 　]*(?=【)/g,'$1\n')}
+// The landscape report has enough room for the compact store suffix; keep the in-app layout separate.
+function generalLedgerPdfMemo(memo){return String(memo??'').replace(/商品(?:名)?未確認[ \t　]*(?:\r?\n[ \t　]*)?(?=【)/g,'商品未確認')}
 function generalLedgerRows(rows){
  return chronological(rows).flatMap(e=>{
   const make=(category,memo,amount)=>({kind:e.reward?'reward':e.kind,values:[category,accountingDate(e.date),e.account,generalLedgerMemo(memo),e.kind==='income'?yen(amount):'',e.kind==='expense'?yen(amount):'']});
@@ -1056,7 +1058,7 @@ function statementBooks(s,month,a){
   rows.push(row('total',['','','入出金合計',yen(period.income),yen(period.expense),'','']),row('net',['','','期間収支（入金－出金）','',netYen(period.net),'','']));
   add('預金出納帳 — '+bank.name,['日付','勘定科目','内訳','入金','出金','台帳残高','通帳残高'],rows,'前月繰越：'+yen(period.opening)+' ／ 月末台帳残高：'+yen(period.closing)+'。確認済み通帳残高との相違は元帳を参照してください。');
  }
- const ledger=generalLedgerRows(a.rows).map(r=>row(r.kind,r.values)),lt=ledgerPeriodTotals(a.rows);
+ const ledger=generalLedgerRows(a.rows).map(r=>row(r.kind,r.values.map((v,i)=>i===3?generalLedgerPdfMemo(v):v))),lt=ledgerPeriodTotals(a.rows);
  ledger.push(row('total',['','','','入出金合計',yen(lt.income),yen(lt.expense)]),row('net',['','','','元帳差額（振替等を含む）','',netYen(lt.net)]));
  add('総勘定元帳',['科目','日付','口座','内訳','入金','出金'],ledger,'振替・還元等を含む元帳の内訳です。会計上の収支とは区別します。');
  let serviceCount=0;

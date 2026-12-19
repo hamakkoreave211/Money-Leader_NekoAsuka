@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 import android.content.res.AssetManager;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.pdf.PdfDocument;
@@ -30,7 +31,7 @@ final class ReportPdf {
     }
     private static final Brand[] BRANDS={
         new Brand("PayPay","P",0xffe50038,0xffffffff,0xffe50038),
-        new Brand("Amazon","a",0xfffff0d7,0xff232f3e,0xffff9900),
+        new Brand("Amazon","",0xfffff0d7,0xff232f3e,0xffff9900),
         new Brand("Paidy","p",0xfffde7f3,0xffcf0878,0xffe6007e),
         new Brand("Uber Eats","U",0xffe1f4e8,0xff14552c,0xff237c42),
         new Brand("メルペイ","m",0xffe4f4f7,0xff17667b,0xfff34b57),
@@ -143,22 +144,60 @@ final class ReportPdf {
         return null;
     }
     private String brandWord(Brand b){return b.name.equals("Amazon")?"amazon":b.name;}
-    private float badgeWidth(Brand b,float size){return measure(brandWord(b),size)+size+9;}
+    private boolean amazonBrand(Brand b){return b.name.equals("Amazon");}
+    private float badgeWidth(Brand b,float size){
+        if(amazonBrand(b))return Math.max(size*4.0f,measure(brandWord(b),size*1.05f)+size*.8f);
+        return measure(brandWord(b),size)+size+9;
+    }
     private float labelWidth(String value,float size){
-        Brand b=brandOf(value);return b==null?measure(value,size):badgeWidth(b,size)+measure(value.substring(b.name.length()),size)+3;
+        Brand b=brandOf(value);
+        if(b==null)return measure(value,size);
+        String suffix=value.substring(b.name.length());
+        return badgeWidth(b,size)+(suffix.isEmpty()?0:measure(suffix,size)+2);
+    }
+    private float brandFitSize(String value,float size,float available){
+        float full=labelWidth(value,size);
+        if(full>available){size=Math.max(.5f,size*available/full);while(size>.5f&&labelWidth(value,size)>available)size=Math.max(.5f,size-.1f);}
+        return size;
+    }
+    // Match the in-app Amazon badge: lowercase wordmark, cream field and orange smile,
+    // with no separate letter icon. The local handwriting font is also used in the app.
+    private void drawAmazonWordmark(Canvas c,Brand b,float x,float baseline,float badgeW,float size){
+        float cx=x+badgeW/2, wordSize=size*1.05f,wordW=measure("amazon",wordSize);
+        float wordBaseline=baseline-size*.18f;
+        text(c,"amazon",cx,wordBaseline,wordSize,b.ink,true,Paint.Align.CENTER);
+        float left=cx-wordW*.36f,right=cx+wordW*.39f;
+        float y=baseline-size*.09f, endY=baseline-size*.16f;
+        Path smile=new Path();smile.moveTo(left,y);
+        smile.cubicTo(cx-wordW*.11f,baseline+size*.25f,cx+wordW*.22f,baseline+size*.18f,right,endY);
+        paint.setColor(b.mark);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(size*.115f);
+        paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+        c.drawPath(smile,paint);
+        Path arrow=new Path();
+        arrow.moveTo(right-size*.24f,endY-size*.035f);arrow.lineTo(right,endY);
+        arrow.lineTo(right-size*.045f,endY+size*.225f);
+        c.drawPath(arrow,paint);
+        paint.setStrokeCap(Paint.Cap.BUTT);paint.setStrokeJoin(Paint.Join.MITER);paint.setStyle(Paint.Style.FILL);
     }
     private void brandLabel(Canvas c,String value,float x,float baseline,float size,float available,int color){
-        Brand b=brandOf(value);if(b==null){fitted(c,value,x,baseline,size,available,color,true,Paint.Align.LEFT);return;}
+        brandLabel(c,value,x,baseline,size,available,color,false);
+    }
+    private void brandLabel(Canvas c,String value,float x,float baseline,float size,float available,int color,boolean centered){
+        Brand b=brandOf(value);
+        if(b==null){fitted(c,value,centered?x+available/2:x,baseline,size,available,color,true,centered?Paint.Align.CENTER:Paint.Align.LEFT);return;}
         String suffix=value.substring(b.name.length());
-        float full=labelWidth(value,size);
-        if(full>available) { size=Math.max(1f,size*available/full); while(size>1f&&labelWidth(value,size)>available)size=Math.max(1f,size-.2f); }
+        size=brandFitSize(value,size,available);
+        if(centered)x+=Math.max(0,(available-labelWidth(value,size))/2);
         float badgeW=badgeWidth(b,size),top=baseline-size-1,bottom=baseline+2;
         paint.setStyle(Paint.Style.FILL);paint.setColor(b.bg);c.drawRoundRect(new RectF(x,top,x+badgeW,bottom),3,3,paint);
-        float gx=x+3,gw=size;
-        paint.setColor(b.mark);c.drawRoundRect(new RectF(gx,top+1,gx+gw,bottom-1),2.5f,2.5f,paint);
-        if(b.name.equals("PayPay")){paint.setColor(Color.WHITE);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.7f);c.drawRoundRect(new RectF(gx,top+1,gx+gw,bottom-1),2.5f,2.5f,paint);paint.setStyle(Paint.Style.FILL);}
-        fitted(c,b.glyph,gx+gw/2,baseline-.4f,size*.85f,gw-1,Color.WHITE,true,Paint.Align.CENTER);
-        text(c,brandWord(b),gx+gw+3,baseline,size,b.ink,true,Paint.Align.LEFT);
+        if(amazonBrand(b))drawAmazonWordmark(c,b,x,baseline,badgeW,size);
+        else{
+            float gx=x+3,gw=size;
+            paint.setColor(b.mark);c.drawRoundRect(new RectF(gx,top+1,gx+gw,bottom-1),2.5f,2.5f,paint);
+            if(b.name.equals("PayPay")){paint.setColor(Color.WHITE);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.7f);c.drawRoundRect(new RectF(gx,top+1,gx+gw,bottom-1),2.5f,2.5f,paint);paint.setStyle(Paint.Style.FILL);}
+            fitted(c,b.glyph,gx+gw/2,baseline-.4f,size*.85f,Math.max(.5f,gw-1),Color.WHITE,true,Paint.Align.CENTER);
+            text(c,brandWord(b),gx+gw+3,baseline,size,b.ink,true,Paint.Align.LEFT);
+        }
         if(!suffix.isEmpty())text(c,suffix,x+badgeW+2,baseline,size,color,true,Paint.Align.LEFT);
     }
     private String shortened(String label,float width,float size){
@@ -343,7 +382,7 @@ final class ReportPdf {
                     int color=bookColor(kind,headers[i],original[i]);
                     for(int j=0;j<take&&offset+j<l.size();j++){
                         String value=l.get(offset+j);float baseline=y+13+j*BOOK_LINE;
-                        if(serviceHeader(headers[i])&&brandOf(value)!=null)brandLabel(c,value,tx,baseline,BOOK_SIZE,widths[i]-2*CELL_PAD,color);
+                        if(serviceHeader(headers[i])&&brandOf(value)!=null)brandLabel(c,value,x+CELL_PAD,baseline,BOOK_SIZE,widths[i]-2*CELL_PAD,color,true);
                         else fitted(c,value,tx,baseline,BOOK_SIZE,widths[i]-2*CELL_PAD,color,true,align);
                     }
                     line(c,x,y,x,y+height,RULE,.4f);x+=widths[i];

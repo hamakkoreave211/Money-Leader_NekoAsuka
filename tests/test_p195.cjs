@@ -457,3 +457,23 @@ assert.ok(nodes.get('paidy').textContent.includes('Uber Eats帳簿'));
 const brandsNative=fs.readFileSync(path.join(__dirname,'../app/src/main/java/jp/neko/moneyocr/ReportPdf.java'),'utf8');
 for (const n of run('Object.keys(paymentBrands)')) assert.ok(brandsNative.includes('"'+n+'"'),'PDF badge missing: '+n);
 console.log('PASS: Uber Eats source, no inferred wallet, general ledger line breaks, all PDF brand names');
+
+// Ver.1.0.41: only report presentation changes; in-app general ledger and stored names remain intact.
+assert.equal(run("generalLedgerPdfMemo(generalLedgerMemo('商品名未確認【セブンイレブン　南海天下茶屋駅】'))"),'商品未確認【セブンイレブン　南海天下茶屋駅】');
+assert.equal(run("generalLedgerPdfMemo('商品未確認\\n【Yahooショッピング】')"),'商品未確認【Yahooショッピング】');
+assert.equal(run("generalLedgerPdfMemo('たばこ\\nライター【店名】')"),'たばこ\nライター【店名】');
+const beforeReport41=JSON.stringify(run('state'));
+const reportLedger41=run("statementData(state,'2026-12').books.find(b=>b.title==='総勘定元帳')");
+const appLedger41=run("generalLedgerRows(accounting(state,'2026-12').rows)");
+assert.equal(reportLedger41.rows.length,appLedger41.length+2);
+for(let i=0;i<appLedger41.length;i++){
+ const expected=Array.from(appLedger41[i].values);
+ if(/商品(?:名)?未確認[ \t　]*(?:\r?\n[ \t　]*)?【/.test(expected[3])) expected[3]=expected[3].replace(/商品(?:名)?未確認[ \t　]*(?:\r?\n[ \t　]*)?(?=【)/g,'商品未確認');
+ assert.deepEqual(Array.from(reportLedger41.rows[i].values),expected);
+}
+assert.equal(JSON.stringify(run('state')),beforeReport41);
+assert.match(brandsNative,/new Brand\("Amazon","",/);
+assert.match(brandsNative,/drawAmazonWordmark\(c,b,x,baseline,badgeW,size\)/);
+assert.match(brandsNative,/if\(centered\)x\+=Math\.max\(0,\(available-labelWidth\(value,size\)\)\/2\)/);
+assert.match(brandsNative,/brandLabel\(c,value,x\+CELL_PAD,baseline,BOOK_SIZE,widths\[i\]-2\*CELL_PAD,color,true\)/);
+console.log('PASS: compact PDF memo, original app memo and transactions preserved, centered service badges, Amazon smile mark');
