@@ -328,7 +328,9 @@ final class ReportPdf {
     private static boolean numeric(String h){return h.equals("収入")||h.equals("入金")||h.equals("支出")||h.equals("出金")||h.equals("合計")||h.contains("残高")||h.contains("注文額");}
     private static boolean inflow(String h){return h.equals("収入")||h.equals("入金");}
     private static boolean outflow(String h){return h.equals("支出")||h.equals("出金")||h.contains("注文額");}
-    private int bookColor(String kind,String header,String value){
+    private int bookColor(String kind,String header,String value,boolean excluded){
+        if(header.contains("残高")&&value.startsWith("−"))return RED;
+        if(excluded)return GREEN;
         if(kind.equals("net"))return numeric(header)?(value.startsWith("▲")||value.startsWith("−")||outflow(header)?RED:BLUE):INK;
         if(kind.equals("total"))return header.equals("合計")?(value.startsWith("▲")?RED:BLUE):inflow(header)?BLUE:outflow(header)?RED:INK;
         if(kind.equals("reward"))return GREEN;
@@ -382,6 +384,7 @@ final class ReportPdf {
     }
     private List<String> cellLines(String header,String value,float width){
         if(serviceHeader(header))value=displayLabel(value);
+        if(header.contains("残高")&&value.startsWith("−"))value=value.substring(1);
         if(header.equals("日付"))return java.util.Arrays.asList(value.split("\\r?\\n",-1));
         if(serviceHeader(header)&&brandOf(value)!=null)return java.util.Collections.singletonList(value);
         if(header.equals("店名")||header.equals("購入サイト")){
@@ -407,6 +410,7 @@ final class ReportPdf {
             else if(j==0&&(header.equals("店名")||header.equals("購入サイト"))&&!retailerName(original).isEmpty())plainBadge(c,retailerName(original),x+CELL_PAD,yy,BOOK_SIZE,width-2*CELL_PAD,true);
             else if(header.equals("内訳")&&v.endsWith("】")&&v.lastIndexOf("【")>=0){
                 int q=v.lastIndexOf("【");String shop=v.substring(q+1,v.length()-1),name=retailerName(shop);
+                int sep=shop.lastIndexOf(" ／ ");if(sep>=0){q+=sep+3;shop=shop.substring(sep+3);name=retailerName(shop);}
                 Bitmap im=logos.get(name);
                 if(im!=null){
                     String prefix=v.substring(0,q+1),suffix=retailerBranch(shop,name)+"】";float available=width-2*CELL_PAD;
@@ -501,7 +505,7 @@ final class ReportPdf {
                     for(int i=0;i<span;i++){w+=widths[i];String v=vals.getString(i);if(!v.isEmpty()){if(label.length()>0)label.append(" ");label.append(v);}}
                     drawCell(c,"内訳",label.toString(),java.util.Collections.singletonList(label.toString()),x,top,w,bt-top,INK);
                     line(c,x,top,x,bt,RULE,.4f);x+=w;
-                    for(int i=span;i<n;i++){drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],bt-top,bookColor(kind,headers[i],vals.getString(i)));line(c,x,top,x,bt,RULE,.4f);x+=widths[i];}
+                    for(int i=span;i<n;i++){drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],bt-top,bookColor(kind,headers[i],vals.getString(i),row.optBoolean("excluded",false)));line(c,x,top,x,bt,RULE,.4f);x+=widths[i];}
                     line(c,H-M,top,H-M,bt,RULE,.4f);line(c,M,bt,H-M,bt,RULE,.6f);
                     if(r==0||!meta.get(r-1).getString("kind").matches("total|net")){line(c,M,top,H-M,top,GOLD,.8f);line(c,M,top+1.8f,H-M,top+1.8f,GOLD,.8f);}
                     continue;
@@ -511,7 +515,7 @@ final class ReportPdf {
                     line(c,x,top,x,bt,RULE,.4f);
                     if(!continuation){
                         int last=r+1;while(last<end&&sameGroup(row,meta.get(last),key))last++;
-                        float cellBottom=ys[last-start];drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],cellBottom-top,bookColor(kind,headers[i],vals.getString(i)));
+                        float cellBottom=ys[last-start];drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],cellBottom-top,bookColor(kind,headers[i],vals.getString(i),row.optBoolean("excluded",false)));
                         line(c,x,cellBottom,x+widths[i],cellBottom,RULE,.6f);
                     }
                     x+=widths[i];

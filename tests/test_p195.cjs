@@ -139,8 +139,8 @@ const ar=nodes.get('accounts').querySelectorAll('tr').find(x=>x.parentNode?.clas
 assert.equal(ar.className,'entry-expense');
 assert(ar.children.every(x=>x.className.includes('account-red')));
 nodes.get('month').value='2026-12';run("switchTab('paidy')");
-const pp=nodes.get('paidy').querySelectorAll('tr');assert(pp.some(x=>x.className==='entry-income'&&x.textContent.includes('チャージ【')));
-assert(pp.some(x=>x.className==='entry-reward'&&x.textContent.includes('ポイント還元')));
+const pp=nodes.get('paidy').querySelectorAll('tr');assert(pp.some(x=>x.className==='entry-excluded'&&x.textContent.includes('チャージ\n【')));
+assert(pp.some(x=>x.className==='entry-excluded'&&x.textContent.includes('ポイント還元')));
 assert(pp.some(x=>x.className==='entry-expense'&&x.textContent.includes('商品名未確認')));
 assert.equal(run('dataP(state)'),'P195');
 console.log('PASS: unified directional colors, red PayPay expense cells, blue charge, green reward, store separators and product code preservation');
@@ -245,7 +245,7 @@ const br=nodes.get('bank').querySelectorAll('tr').find(r=>r.textContent.includes
 const bi=nodes.get('bank').querySelectorAll('tr').find(r=>r.textContent.includes('預金テスト'));assert.equal(bi.children[3].textContent,'¥345');
 run("switchTab('summary')");
 const summaryRows=nodes.get('summary').querySelectorAll('tr').filter(r=>r.children[2]?.tagName==='TD'&&r.children[2].textContent);
-assert(summaryRows.every(r=>r.children[2].textContent.startsWith('¥')&&r.children[2].className==='num account-red'));
+assert(summaryRows.every(r=>r.children[2].textContent.startsWith('¥')&&r.children[2].className===(r.className==='entry-excluded'?'num account-green':'num account-red')));
 run("accountingMode='month';accountingMonth='2026-12';switchTab('accounts')");
 const gt=nodes.get('accounts').querySelectorAll('table').find(t=>t.className==='ledger-table general-ledger');
 for(const row of gt.children.filter(r=>r.className==='entry-expense')){assert.match(row.children[5].textContent,/^¥/);assert.match(row.children[5].className,/account-red/);assert.equal(row.children[4].textContent,'')}
@@ -262,12 +262,12 @@ const savedNetState=JSON.stringify(run('state'));
 run("switchTab('bank')");
 const positiveBankNet=nodes.get('bank').querySelectorAll('tr').find(r=>r.className==='account-net');
 assert.equal(positiveBankNet.children[1].textContent,'¥123');assert.match(positiveBankNet.children[1].className,/account-blue/);
-assert.equal(run("balanceCard('負残高',-100).textContent"),'負残高−¥100');
+assert.equal(run("balanceCard('負残高',-100).textContent"),'負残高¥100');
 assert.equal(run("balanceCard('期間収支',-100,true).textContent"),'期間収支▲¥100');
 run("state={...state,bankEntries:[...state.bankEntries,{id:'net-negative',accountId:'logo-bank',date:'2026-12-16',kind:'expense',category:'日用品',memo:'赤字テスト',amount:1500}]}");
 run("renderBank()");
 const negBankNet=nodes.get('bank').querySelectorAll('tr').find(r=>r.className==='account-net');assert.equal(negBankNet.children[1].textContent,'▲¥1,377');assert.match(negBankNet.children[1].className,/account-red/);
-const negBalance=nodes.get('bank').querySelectorAll('tr').find(r=>r.className==='account-total');assert.equal(negBalance.children[3].textContent,'−¥377');
+const negBalance=nodes.get('bank').querySelectorAll('tr').find(r=>r.className==='account-total');assert.equal(negBalance.children[3].textContent,'¥377');
 assert(!negBalance.textContent.includes('▲'));
 const beforeNetRender=JSON.stringify(run('state'));run("switchTab('accounts')");
 for(const row of nodes.get('accounts').querySelectorAll('tr')){
@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.45/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.46/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -463,16 +463,16 @@ for (const n of run('Object.keys(paymentBrands)')) assert.ok(brandsNative.includ
 console.log('PASS: Uber Eats source, no inferred wallet, compact general ledger, all PDF brand names');
 
 // Ver.1.0.41: only report presentation changes; in-app general ledger and stored names remain intact.
-assert.equal(run("generalLedgerPdfMemo(generalLedgerMemo('商品名未確認【セブンイレブン　南海天下茶屋駅】'))"),'商品名未確認【セブンイレブン　南海天下茶屋駅】');
-assert.equal(run("generalLedgerPdfMemo('商品未確認\\n【Yahooショッピング】')"),'商品未確認【Yahooショッピング】');
-assert.equal(run("generalLedgerPdfMemo('たばこ\\nライター【店名】')"),'たばこ\nライター【店名】');
+assert.equal(run("generalLedgerPdfMemo(generalLedgerMemo('商品名未確認【セブンイレブン　南海天下茶屋駅】'))"),'商品名未確認\n【セブンイレブン　南海天下茶屋駅】');
+assert.equal(run("generalLedgerPdfMemo('商品未確認\\n【Yahooショッピング】')"),'商品未確認\n【Yahooショッピング】');
+assert.equal(run("generalLedgerPdfMemo('たばこ\\nライター【店名】')"),'たばこ\nライター\n【店名】');
 const beforeReport41=JSON.stringify(run('state'));
 const reportLedger41=run("statementData(state,'2026-12').books.find(b=>b.title==='総勘定元帳')");
 const appLedger41=run("generalLedgerRows(accounting(state,'2026-12').rows)");
 assert.equal(reportLedger41.rows.length,appLedger41.length+2);
 for(let i=0;i<appLedger41.length;i++){
  const expected=Array.from(appLedger41[i].values);
- if(/商品(?:名)?未確認[ \t　]*(?:\r?\n[ \t　]*)?【/.test(expected[3])) expected[3]=expected[3].replace(/商品(?:名)?未確認[ \t　]*(?:\r?\n[ \t　]*)?(?=【)/g,expected[3].includes('商品名未確認')?'商品名未確認':'商品未確認');
+ c.memo41=expected[3];expected[3]=run('ledgerDetailLayout(memo41)');
  assert.deepEqual(Array.from(reportLedger41.rows[i].values),expected);
 }
 assert.equal(JSON.stringify(run('state')),beforeReport41);
@@ -549,7 +549,7 @@ assert.equal(run("generalLedgerMemo('倍ビッグマック（ポテトL・ファ
 assert.equal(run("JSON.stringify(flowNetCells(0))"),'["¥0",""]');
 assert.equal(run("JSON.stringify(flowNetCells(123))"),'["¥123",""]');
 assert.equal(run("JSON.stringify(flowNetCells(-123))"),'["","▲¥123"]');
-assert.equal(run("JSON.stringify(flowNetCells(-123,false))"),'["","−¥123"]');
+assert.equal(run("JSON.stringify(flowNetCells(-123,false))"),'["","¥123"]');
 const history45=run("purchaseHistoryBook(group44,'2026-12')");
 assert(history45.rows.slice(0,-1).every(r=>!r.values.at(-1).includes('▲')));
 assert.match(history45.rows.at(-1).values.at(-1),/^▲/);
@@ -565,3 +565,26 @@ assert.equal(table45.children.at(-1).children[2].textContent,'');
 assert.equal(JSON.stringify(run('state')),before45);
 assert.match(brandsNative,/summaryGrid/);assert.match(brandsNative,/Paint.Align.CENTER/);
 console.log('PASS: 1.0.45 label-only cleanup, explicit SP line break, fee and meal display simplification, column-specific net, final triangle/color and unchanged state');
+
+// 1.0.46: display-only styling and complete report footers.
+const snapshot46=JSON.stringify(run('state'));
+assert.equal(run("balanceCard('現金残高',-100).textContent"),'現金残高▲¥100');
+assert.equal(run("balanceCard('現金・預金合計',-100).textContent"),'現金・預金合計▲¥100');
+assert.equal(run("ledgerYen(-100)"),'¥100');
+assert.equal(run("displayPaymentLabel('Paidy未照合予定（参考）')"),'Paidy');
+for(const memo of ['チャージ【りそな銀行➡PayPay】','ポイント還元【Yahooショッピング】','鉄道模型（Nゲージ鉄道模型用貫通幌「SP幌」\n（グレー／6ケ入・M））【ショップ】','商品名未確認【店】']){
+ c.memo46=memo;const formatted=run('ledgerDetailLayout(memo46)');assert(formatted.includes('\n【'));assert(!formatted.includes('\n\n'));c.memo46=formatted;assert.equal(run('ledgerDetailLayout(memo46)'),formatted);
+}
+assert.deepEqual(Array.from(run('completeFlowNetCells(0)')),['¥0','¥0']);
+assert.deepEqual(Array.from(run('completeFlowNetCells(-100,false)')),['¥0','¥100']);
+assert.deepEqual(Array.from(run('completeFlowNetCells(-100,true)')),['¥0','▲¥100']);
+const books46=run("statementData(group44,'2026-12').books");
+for(const b of books46.filter(x=>x.title.startsWith('電子決済帳')&&x.rows.length)){
+ const footer=b.rows.filter(r=>r.kind==='net'||r.kind==='total');
+ assert(footer.every(r=>r.values.slice(3,6).every(v=>/^▲?¥/.test(v))));
+ assert(footer.slice(0,-1).every(r=>!r.values.some(v=>v.includes('▲'))));
+}
+assert.match(html,/#accounts \.general-ledger td\.num/);
+assert.match(brandsNative,/if\(excluded\)return GREEN/);
+assert.equal(JSON.stringify(run('state')),snapshot46);
+console.log('PASS: 1.0.46 home triangles, unsigned red ledger amounts, excluded-flow color, idempotent memo layout, complete distinct electronic totals, unchanged state');
