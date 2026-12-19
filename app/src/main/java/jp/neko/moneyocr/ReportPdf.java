@@ -99,7 +99,7 @@ final class ReportPdf {
         }
     }
     private String retailer(String input){
-        String value=input.replaceFirst("(?i)^ABC[ 　-]*MART","ABC-MART").replaceFirst("(?i)^Yahoo[!！]?\\s*ショッピング|^ヤフーショッピング","Yahooショッピング").replaceFirst("(?i)^Yahoo[!！]?\\s*フリマ|^ヤフーフリマ","Yahoo!フリマ").replaceFirst("^セブン[－-]イレブン","セブンイレブン");
+        String value=input.replaceFirst("(?i)^ABC[ 　-]*MART","ABC-MART").replaceFirst("(?i)^Yahoo[!！]?\\s*ショッピング|^ヤフーショッピング","Yahooショッピング").replaceFirst("(?i)^Yahoo[!！]?\\s*フリマ|^ヤフーフリマ","Yahoo!フリマ").replaceFirst("^セブン[－-]イレブン","セブンイレブン").replaceFirst("(?i)^BOOK[ 　-]*OFF","ブックオフ").replaceFirst("(?i)^エヴァンゲリオン[ 　]*ストア|^EVANGELION[ 　]+STORE","EVANGELION STORE").replaceFirst("(?i)^Joshin[ 　]+web","Joshin web");
         return value;
     }
     private String retailerName(String value){String v=retailer(value);for(String b:RETAILERS)if(v.startsWith(b))return b;return "";}

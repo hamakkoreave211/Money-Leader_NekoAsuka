@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.55/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.56/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -694,9 +694,9 @@ assert.throws(()=>api.prepare(correctionBase,{...correctionPacket,rows:[{...corr
 assert.equal(correctionBase.entries[0].items[1].name,'差額未確認');
 console.log('PASS: atomic description correction only, preserved values and links, old-snapshot validation and idempotence');
 
-// Ver.1.0.55: adopted local artwork; all visual changes preserve persisted accounting.
+// Ver.1.0.56: adopted local artwork; all visual changes preserve persisted accounting.
 const manifest53=require('../app/src/main/assets/logos/manifest.json');
-assert.equal(Object.keys(manifest53).length,30);
+assert.equal(Object.keys(manifest53).length,36);
 assert.equal(manifest53['メルカリ'],'mercari');
 assert.equal(manifest53['メルペイ'],'merpay');
 assert.deepEqual(Object.keys(manifest53).sort(),Array.from(run('Object.keys(builtinLogoFiles)')).sort());
@@ -725,10 +725,19 @@ assert.equal(run("merchantPlate('Yahoo!ショッピング').querySelector('img')
 assert.equal(run("purchaseBadge('Yahoo！フリマ').querySelector('img').src"),'logos/yahooflea.webp');
 assert.equal(run("merchantPlate('セブン-イレブン 南海天下茶屋駅').textContent"),'南海天下茶屋駅店');
 assert.equal(run("merchantPlate('セブン-イレブン 南海天下茶屋駅').querySelector('img').src"),'logos/seveneleven.webp');
-assert.equal(run("merchantPlate('駿河屋').querySelector('img')"),null);
-assert.equal(run("merchantPlate('駿河屋').textContent"),'駿河屋');
+assert.equal(run("merchantPlate('駿河屋').querySelector('img').src"),'logos/surugaya.webp');
+assert.equal(run("merchantPlate('駿河屋').textContent"),'');
+assert.equal(run("merchantPlate('BOOKOFF オンライン').querySelector('img').src"),'logos/bookoff.webp');
+assert.equal(run("merchantPlate('BOOKOFF オンライン').textContent"),'オンライン');
+assert.equal(run("merchantPlate('ブックオフオンライン').querySelector('img').src"),'logos/bookoff.webp');
+assert.equal(run("merchantPlate('エヴァンゲリオンストア').querySelector('img').src"),'logos/evangelion.webp');
+assert.equal(run("purchaseBadge('Joshin Web').querySelector('img').src"),'logos/joshin.webp');
+assert.equal(run("merchantPlate('東豊精工Yahoo!ショップ').textContent"),'Yahoo!ショップ');
+assert.equal(run("merchantPlate('未登録店舗').querySelector('img')"),null);
+assert.equal(run("merchantPlate('未登録店舗').textContent"),'未登録店舗');
+assert.match(brandsNative,/BOOK\[ 　-\]\*OFF/);
 assert.equal(run("merchantCell('ABC MARTオンラインストア').querySelector('img').src"),'logos/abcmart.webp');
 assert.equal(run("merchantCell('マクドナルド 北野田駅東口店').textContent"),'北野田駅東口店');
 assert.match(brandsNative,/plainBadgeAt\(c,retailerName\(original\)/);
 assert.match(brandsNative,/Bitmap im=logos.get\(value\)/);
-console.log('PASS: Ver.1.0.55 all 30 shared WebP marks, storefront aliases and branches, user overrides, unadopted shops unchanged, native manifest and drawing path, unchanged P199 and data');
+console.log('PASS: Ver.1.0.56 all 36 shared WebP marks, storefront aliases and branches, user overrides, unadopted shops unchanged, native manifest and drawing path, unchanged P199 and data');
