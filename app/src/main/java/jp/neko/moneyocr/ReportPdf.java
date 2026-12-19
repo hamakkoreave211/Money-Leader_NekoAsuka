@@ -266,12 +266,12 @@ final class ReportPdf {
         fitted(c,currency(r.amount),r.income?412:W-M-5,y+15,12,118,r.income?BLUE:RED,true,Paint.Align.RIGHT);
         line(c,M,y+labels.size()*14+7,W-M,y+labels.size()*14+7,RULE,.55f);
     }
-    private static boolean numeric(String h){return h.equals("収入")||h.equals("入金")||h.equals("支出")||h.equals("出金")||h.contains("残高")||h.contains("注文額");}
+    private static boolean numeric(String h){return h.equals("収入")||h.equals("入金")||h.equals("支出")||h.equals("出金")||h.equals("合計")||h.contains("残高")||h.contains("注文額");}
     private static boolean inflow(String h){return h.equals("収入")||h.equals("入金");}
     private static boolean outflow(String h){return h.equals("支出")||h.equals("出金")||h.contains("注文額");}
     private int bookColor(String kind,String header,String value){
         if(kind.equals("net"))return numeric(header)?(value.startsWith("▲")?RED:BLUE):INK;
-        if(kind.equals("total"))return inflow(header)?BLUE:outflow(header)?RED:INK;
+        if(kind.equals("total"))return header.equals("合計")?(value.startsWith("▲")?RED:BLUE):inflow(header)?BLUE:outflow(header)?RED:INK;
         if(kind.equals("reward"))return GREEN;
         if(kind.equals("income"))return BLUE;
         if(kind.equals("expense"))return RED;
@@ -322,7 +322,7 @@ final class ReportPdf {
         return widths;
     }
     private List<String> cellLines(String header,String value,float width){
-        if(header.equals("日付"))return java.util.Collections.singletonList(value);
+        if(header.equals("日付")&&!value.contains("\n"))return java.util.Collections.singletonList(value);
         if(serviceHeader(header)&&brandOf(value)!=null)return java.util.Collections.singletonList(value);
         if(numeric(header)&&!value.contains("（")&&!value.contains("\n"))return java.util.Collections.singletonList(value);
         // Balance annotations may be long; preserve full amounts and all annotations.
@@ -377,7 +377,7 @@ final class ReportPdf {
                 int take=Math.min(count-offset,remaining);float x=M,height=take*BOOK_LINE+rowPad;
                 if(kind.equals("total")||kind.equals("net")){paint.setColor(0xfff2ede3);paint.setStyle(Paint.Style.FILL);c.drawRect(M,y,H-M,y+height,paint);}
                 for(int i=0;i<n;i++){
-                    boolean num=numeric(headers[i]),center=headers[i].equals("日付")||headers[i].equals("科目")||headers[i].equals("勘定科目")||headers[i].equals("店名");Paint.Align align=num?Paint.Align.RIGHT:center?Paint.Align.CENTER:Paint.Align.LEFT;
+                    boolean num=numeric(headers[i]),center=headers[i].equals("日付")||headers[i].equals("科目")||headers[i].equals("勘定科目")||headers[i].equals("店名")||headers[i].equals("購入サイト");Paint.Align align=num?Paint.Align.RIGHT:center?Paint.Align.CENTER:Paint.Align.LEFT;
                     float tx=num?x+widths[i]-CELL_PAD:center?x+widths[i]/2:x+CELL_PAD;List<String> l=lines.get(i);
                     int color=bookColor(kind,headers[i],original[i]);
                     for(int j=0;j<take&&offset+j<l.size();j++){

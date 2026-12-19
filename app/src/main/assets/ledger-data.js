@@ -10,9 +10,16 @@ const amount=v=>Number.isSafeInteger(v)&&v>0&&v<=999999999;
 const str=(v,n=500)=>typeof v==='string'&&v.length<=n;
 const fail=m=>{throw Error(m)};
 const stable=o=>JSON.stringify(o, function(k,v){return obj(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v});
+const purchaseValid=v=>obj(v)&&key(v.id)&&date(v.date)&&['注文日','購入日','支払日','返金日','振込予定日'].includes(v.dateBasis)&&str(v.site,160)&&!!v.site.trim()&&str(v.memo,2000)&&!!v.memo.trim()&&['income','expense'].includes(v.kind)&&(v.amount===null||amount(v.amount))&&str(v.status,200)&&Array.isArray(v.sources)&&v.sources.length>0&&v.sources.length<=12&&v.sources.every(x=>str(x,100)&&x.trim())&&Array.isArray(v.links)&&v.links.length<=20&&v.links.every(x=>str(x,300)&&x.trim())&&new Set(v.links).size===v.links.length;
+const validPurchases=rows=>rows===undefined||Array.isArray(rows)&&rows.length<=20000&&rows.every(purchaseValid)&&new Set(rows.map(r=>r.id)).size===rows.length&&new Set(rows.flatMap(r=>r.links)).size===rows.reduce((n,r)=>n+r.links.length,0);
 const typed=(r,batch)=>{
- if(!obj(r)||!key(r.id)||!['cash','bank','order','support','paypay'].includes(r.type))fail('明細IDまたは種類が不正です。');
+ if(!obj(r)||!key(r.id)||!['cash','bank','order','support','paypay','purchase'].includes(r.type))fail('明細IDまたは種類が不正です。');
  const id='delta:'+batch+':'+r.id;
+ if(r.type==='purchase'){
+  const value={id:r.id,date:r.date,dateBasis:r.dateBasis,site:r.site,memo:r.memo,kind:r.kind,amount:r.amount,status:r.status,sources:r.sources,links:r.links};
+  if(!purchaseValid(value))fail('購入履歴の形式が不正です。');
+  return {table:'purchaseRecords',id:r.id,value};
+ }
  if(r.type==='paypay'){
   const x=r.record;
   if(!PayPay.valid([x]))fail('PayPay明細の形式が不正です。');
@@ -50,6 +57,8 @@ function prepare(state,packet){
  const ids=new Set,stage={...state},lines=[];
  for(const k of ['entries','bankEntries','orders','supportPlans'])stage[k]=[...(state[k]||[])];
  if(!PayPay.valid(state.paypayTransactions))fail('既存PayPay明細が不正です。');
+ if(!validPurchases(state.purchaseRecords))fail('既存購入履歴が不正です。');
+ if(state.purchaseRecords||packet.rows.some(r=>r?.type==='purchase'))stage.purchaseRecords=[...(state.purchaseRecords||[])];
  if(state.paypayTransactions||packet.rows.some(r=>r?.type==='paypay'))stage.paypayTransactions=[...(state.paypayTransactions||[])];
  const batches=state.ledgerDataImports||{};
  if(!obj(batches))fail('差分登録履歴が不正です。');
@@ -88,10 +97,12 @@ function prepare(state,packet){
   }else a.push(v);
   lines.push({table:t.table,value:v,result,candidate});
  }
+ if(!validPurchases(stage.purchaseRecords))fail('購入履歴の保存形式が不正です。');
+ const refs=new Set();for(const r of stage.purchaseRecords||[])for(const ref of r.links){if(refs.has(ref))fail('購入履歴と取引の照合先が重複しています。');refs.add(ref)}
  if(!PayPay.valid(stage.paypayTransactions))fail('PayPayの保存件数が上限を超えています。');
  const changes=lines.filter(x=>x.result==='追加'||x.result==='不足情報を追加').length;
  if(changes){stage.ledgerDataImports={...batches,[packet.batchId]:true};}
  return {next:changes?stage:state,lines,changes,repeat:false};
 }
-return {schema,prepare};
+return {schema,prepare,validPurchases};
 });

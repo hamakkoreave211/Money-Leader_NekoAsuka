@@ -10,7 +10,7 @@ const nodes=new Map(),store=new Map([['neko_money_master_v1',JSON.stringify(old)
 const c=vm.createContext({console,Blob,document:doc,window:{},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},alert:console.log,confirm:()=>true,prompt:()=>null,crypto:require('node:crypto').webcrypto,LedgerPayPay:require('../app/src/main/assets/ledger-paypay.js'),LedgerData:require('../app/src/main/assets/ledger-data.js')});
 const run=s=>vm.runInContext(s,c);run(script);assert.equal(run('recoveryRequired'),false);assert.equal(run('valid(state)'),true);
 for(const tab of ['home','ledger','summary','bank','accounts','paidy','data','settings','report'])run('switchTab('+JSON.stringify(tab)+')');
-assert.equal(run('Object.keys(tabs).length'),9);assert.equal(run('KEY'),'neko_money_master_v1');assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
+assert.equal(run('Object.keys(tabs).length'),10);assert.equal(run('KEY'),'neko_money_master_v1');assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
 assert.equal(run('commit({...state,opening:11000})'),true);assert.equal(run('dataP(state)'),'P194');assert.equal(run('commit({...state,opening:10000})'),true);assert.equal(run('dataP(state)'),'P194');
 run("switchTab('ledger');openEdit();");assert.equal(nodes.get('editor').open,true);
 const packet={schema:'neko-money-delta-v1',batchId:'test1',rows:[{id:'c',type:'cash',date:'2026-12-05',kind:'expense',category:'日用品',memo:'用品テスト',amount:320},{id:'d',type:'bank',date:'2026-12-06',kind:'income',accountId:'a',category:'その他',memo:'入金テスト',amount:500},{id:'e',type:'support',date:'2026-12-07',life:5000,hair:0,total:5000},{id:'f',type:'order',orderId:'123-1234567-1234567',date:'2026-12-01',amount:1000,summary:'テスト用品',sources:['amazon'],schedule:[]}]};
@@ -44,7 +44,7 @@ const restoredContent={...restored};delete restoredContent.dataRevision;
 assert.deepEqual(restoredContent,old);
 assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
 assert.match(html,/Ver\.1\.0\.36/);
-console.log('PASS: startup, old data, 9 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
+console.log('PASS: startup, old data, 10 tabs, 4 delta types, no duplicate, invalid input rejection, order supplement, existing evidence preserved, delta-only version increments, backup restore and fresh-install migration');
 
 assert.equal(run('dataP(state)'),'P194');
 assert(!run('pageIds.includes("capture")'));
@@ -348,7 +348,7 @@ console.log('PASS: explicit colored incoming/outgoing totals in cash, bank, cate
 const notebookBefore=JSON.stringify(run('state'));
 run("switchTab('home')");
 assert.equal(nodes.get('pageTitle').textContent,'Home');
-assert.equal(nodes.get('pageNumber').textContent,'1 / 9');
+assert.equal(nodes.get('pageNumber').textContent,'1 / 10');
 assert.equal(nodes.get('prevPage').disabled,true);
 nodes.get('nextPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Cash Book');
@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.40/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.43/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -417,26 +417,30 @@ console.log('PASS: Merpay before Rakuten Pay, payment shortcut removed, Data pag
 
 const priorToNav=JSON.stringify(run('state'));
 run("switchTab('paidy')");
-assert.equal(nodes.get('pageNumber').textContent,'6 / 9');
+assert.equal(nodes.get('pageNumber').textContent,'6 / 10');
+nodes.get('nextPage').onclick();
+assert.equal(nodes.get('pageTitle').textContent,'Purchase History');
+assert.equal(nodes.get('pageNumber').textContent,'7 / 10');
+assert.equal(nodes.get('purchases').hidden,false);
 nodes.get('nextPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Import');
-assert.equal(nodes.get('pageNumber').textContent,'7 / 9');
+assert.equal(nodes.get('pageNumber').textContent,'8 / 10');
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(typeof nodes.get('chooseDelta').onclick,'function');
 nodes.get('nextPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Settings');
-assert.equal(nodes.get('pageNumber').textContent,'8 / 9');
+assert.equal(nodes.get('pageNumber').textContent,'9 / 10');
 nodes.get('nextPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Monthly Statement');
-assert.equal(nodes.get('pageNumber').textContent,'9 / 9');
+assert.equal(nodes.get('pageNumber').textContent,'10 / 10');
 assert.equal(nodes.get('nextPage').disabled,true);
-nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();
+nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Payments');
-assert.equal(nodes.get('nav').children.length,9);
+assert.equal(nodes.get('nav').children.length,10);
 assert(!nodes.get('nav').children.some(b=>b.textContent==='Reconcile'));
 assert(!/#capture|#toData|const reconcileStatus/.test(html));
 assert.equal(JSON.stringify(run('state')),priorToNav);
-console.log('PASS: 9-page navigation, direct Payments -> Import, backup and data preserved');
+console.log('PASS: 10-page navigation, Payments -> Purchase History -> Import, backup and data preserved');
 
 // Ver.1.0.40: payment source and presentation-only general ledger line break.
 const beforeUber=JSON.stringify(run('state'));
@@ -497,3 +501,17 @@ assert.equal(run("accounting(cashSettlementNext,'2026-11').totals.expense.get('�
 assert.equal(run('walletData(cashSettlementNext).purchases.size'),0);
 assert.equal(api.prepare(cashSettlementNext,cashSettlementPacket).changes,0);
 console.log('PASS: 1.0.42 branch display, one grouped store suffix, marketplace shop, cash settlement without double counting');
+
+const histBase={version:1,opening:10000,entries:[{id:'ptest',kind:'expense',date:'2026-11-28',category:'趣味',memo:'模型',amount:1200,store:'テスト店'}],bankEntries:[],orders:[]};
+const histRow={type:'purchase',id:'ptest-order',date:'2026-11-20',dateBasis:'注文日',site:'テスト店',memo:'模型',kind:'expense',amount:1200,status:'注文・支払照合',sources:['架空注文メール','帳簿'],links:['entry:ptest']};
+const histPacket={schema:api.schema,batchId:'ptest-order',rows:[histRow]};
+const histNext=api.prepare(histBase,histPacket).next;c.histBase=histBase;c.histNext=histNext;
+assert.equal(run('valid(histNext)'),true);
+assert.equal(run("purchaseRowsForPeriod(histNext,'2026-11').length"),1);
+assert.equal(run("purchaseRowsForPeriod(histNext,'2026-11')[0].date"),'2026-11-20');
+assert.equal(run("cashBalance(histNext)"),run("cashBalance(histBase)"));
+assert.equal(run("accounting(histNext,'2026-11').totals.expense.get('趣味')"),1200);
+assert.equal(api.prepare(histNext,histPacket).changes,0);
+assert.throws(()=>api.prepare(histNext,{...histPacket,batchId:'different',rows:[{...histRow,id:'duplicate'}]}),/重複|不正/);
+assert.equal(run("statementBooks(histNext,'2026-11',accounting(histNext,'2026-11')).at(-1).title"),'購入履歴（参考）');
+console.log('PASS: reference-only purchase history, purchase date, duplicate link protection, PDF projection, unchanged accounting');
