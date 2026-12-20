@@ -17,9 +17,9 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
  (async()=>{
   const result=document.createElement('pre');result.id='statement-ui-result';document.body.append(result);
   try{
-   const check=(condition,msg)=>{if(!condition)throw Error(msg)};
+   const check=(condition,msg)=>{if(!condition)throw Error(msg)};window.alert=msg=>{throw Error(msg)};
    window.ledgerFiles={available:()=>true,statement:async()=>({kind:'csv',data:${JSON.stringify(bank)}}),officialGuide:async()=>true};
-   switchTab('data');const before=JSON.stringify(state);
+   switchTab('data');state={...state,bankAccounts:[{id:'y',name:'ゆうちょ銀行',opening:10000,manager:'自己管理'},{id:'r',name:'りそな銀行',opening:10000,manager:'自己管理'}],bankEntries:[]};const before=JSON.stringify(state);
    const select=$('statementSource');select.value='resona';select.onchange();
    await chooseStatement('csv');
    check($('statementPreview').querySelectorAll('tr').length===30,'bank page length');
@@ -29,24 +29,36 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(JSON.stringify(state)===before,'bank mutated state');
    check(typeof window.LedgerBankImport==='object','bank parser not loaded');
    select.value='yucho';select.onchange();
-   window.ledgerFiles.statement=async kind=>{check(kind==='csv','Yucho route');return {kind:'csv',data:${JSON.stringify(yucho)}}};
+   window.ledgerFiles.statement=async kind=>{check(kind==='csv','Yucho route');return [{kind:'csv',data:${JSON.stringify(yucho)}},{kind:'csv',data:${JSON.stringify(yucho)}}]};
    await chooseStatement('csv');
    check($('statementPreview').textContent.includes('ゆうちょ銀行 公式明細'),'Yucho dedicated preview');
    check($('statementPreview').textContent.includes('取引後残高の連続性：一致'),'Yucho balance check');
-   check($('statementPreview').querySelectorAll('tr').length===3,'Yucho row count');
+   check($('statementPreview').textContent.includes('重複除外 2件'),'Yucho overlap');
    check(JSON.stringify(state)===before,'Yucho preview mutated state');
    select.value='resona';select.onchange();
    window.ledgerFiles.statement=async kind=>{check(kind==='bankpdf','Resona native bank PDF route');return {kind:'bankpdf',pages:${JSON.stringify([page,p2])}}};
    await chooseStatement('pdf');
    check($('statementPreview').textContent.includes('りそな銀行 公式明細'),'Resona dedicated preview');
    check($('statementPreview').textContent.includes('取引後残高の連続性：一致'),'Resona balance check');
-   check($('statementPreview').querySelectorAll('tr').length===3,'Resona row count');
+   check($('statementPreview').querySelectorAll('select').length===3,'Resona row count');
    check(JSON.stringify(state)===before,'Resona preview mutated state');
    let p=LedgerImport.packet;LedgerImport.packet=async()=>(${JSON.stringify(packet)});
    window.ledgerFiles.statement=async()=>({kind:'csv',data:${JSON.stringify(Buffer.from(pp).toString('base64'))}});
    select.value='paypay';select.onchange();await chooseStatement('csv');LedgerImport.packet=p;
    check($('deltaPreview').textContent.includes('1件追加'),'PayPay delta preview');
    check(JSON.stringify(state)===before,'PayPay preview mutated state');
+   select.value='yucho';select.onchange();window.ledgerFiles.statement=async()=>[{kind:'csv',data:${JSON.stringify(yucho)}},{kind:'csv',data:${JSON.stringify(yucho)}}];
+   await chooseStatement('csv');
+   const selects=[...$('statementPreview').querySelectorAll('select')].slice(1);
+   check(selects.length===2,'two distinct rows');
+   selects[0].value=[...selects[0].options].find(x=>x.textContent==='新規：給与').value;selects[0].onchange();
+   selects[1].value=[...selects[1].options].find(x=>x.textContent==='新規：現金振替').value;selects[1].onchange();
+   const oldRevision=dataRevision(state);window.confirm=()=>true;
+   [...$('statementPreview').querySelectorAll('button')].find(x=>x.textContent==='確認した銀行明細を台帳に登録').click();
+   check(state.bankEntries.length===2,'rows committed');check(dataRevision(state)===oldRevision+1,'one P revision');
+   check(bankBalances(state,'2026-12-31').get('y')===10500,'bank balance');const acc=accounting(state,'2026-12');
+   check(acc.totals.income.get('給与')===1000,'income reflected');check(!acc.totals.expense.get('現金振替'),'cash withdrawal not expense');check(acc.rows.some(x=>x.transfer&&x.kind==='income'&&x.amount===500),'cash mirror');check(statementData(state,'2026-12').income===1000,'PDF data reflected');
+   await chooseStatement('csv');check([...$('statementPreview').querySelectorAll('select')].slice(1).every(x=>x.options.length===1),'duplicate cannot be re-added');check(dataRevision(state)===oldRevision+1,'reimport preview P unchanged');
    switchTab('home');check(!$('statementPreview').children.length&&!$('deltaPreview').children.length,'preview not cleared');
    result.textContent='PASS';
   }catch(e){result.textContent='ERROR:'+e.message}
@@ -58,6 +70,6 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
   assert.equal(r.status,0,r.stderr?.slice(-300));
   const payload=r.stdout.match(/<pre id="statement-ui-result">([^<]*)<\/pre>/)?.[1];
   assert.equal(payload,'PASS','Browser result: '+payload+'; DOM tail: '+r.stdout.slice(-600)+'; Chrome: '+r.stderr?.slice(-400));
-  console.log('PASS: browser statement selection, dedicated Yucho CSV and Resona PDF previews, read-only bank pagination, PayPay delta preview, no data mutation and preview discard');
+  console.log('PASS: browser statement selection, multi-file Yucho/Resona previews, PayPay delta preview, explicit registration, all-ledger/PDF reflection, P once, duplicate protection and preview discard');
  }finally{fs.rmSync(temp,{force:true});fs.rmSync(profile,{recursive:true,force:true})}
 })().catch(e=>{console.error(e.message);process.exit(1)})

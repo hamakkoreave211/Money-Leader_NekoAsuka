@@ -18,6 +18,7 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
 import org.json.JSONObject;
+import org.json.JSONArray;
 import org.json.JSONException;
 
 import java.io.ByteArrayInputStream;
@@ -26,6 +27,8 @@ import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 
 /** Local-only ledger host. Only its top-level trusted origin can request native operations. */
 public final class LedgerActivity extends Activity {
@@ -175,7 +178,7 @@ public final class LedgerActivity extends Activity {
     private void startStatement(String id,String type,JavaScriptReplyProxy reply){
         if(busy()||!("csv".equals(type)||"pdf".equals(type)||"bankpdf".equals(type))){error(reply,id,"明細の種類が不正か、別の処理中です。");return;}
         statementId=id;statementType=type;statementReply=reply;
-        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         if("csv".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/csv","text/comma-separated-values","text/plain","application/vnd.ms-excel","application/octet-stream"});
         else pick.setType("application/pdf");
         try{startActivityForResult(pick,LOAD_STATEMENT);}
@@ -244,15 +247,33 @@ public final class LedgerActivity extends Activity {
         if(request==LOAD_STATEMENT){
             String id=statementId,type=statementType;JavaScriptReplyProxy reply=statementReply;clearStatement();
             if(id==null)return;
-            if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"明細の選択を中止しました。");return;}
-            Uri source=data.getData();writing=true;
+            if(result!=RESULT_OK||data==null){error(reply,id,"明細の選択を中止しました。");return;}
+            LinkedHashSet<Uri> selected=new LinkedHashSet<>();
+            if(data.getClipData()!=null)for(int i=0;i<data.getClipData().getItemCount();i++){
+                Uri u=data.getClipData().getItemAt(i).getUri();if(u!=null)selected.add(u);
+            }
+            if(data.getData()!=null)selected.add(data.getData());
+            if(selected.isEmpty()){error(reply,id,"明細の選択を中止しました。");return;}
+            if(selected.size()>10){error(reply,id,"一度に選択できる公式明細は10ファイルまでです。");return;}
+            final ArrayList<Uri> sources=new ArrayList<>(selected);
+            writing=true;
             new Thread(()->{
-                JSONObject value=null;
-                try{value=readStatement(source,type);value.put("id",id);}catch(Exception|LinkageError ignored){}
-                final JSONObject output=value;
+                JSONObject value=null;int failed=0;
+                try{
+                    JSONArray files=new JSONArray();long total=0;
+                    for(Uri source:sources){
+                        failed++;
+                        JSONObject file=readStatement(source,type);
+                        total+=file.toString().length();
+                        if(total>12L*1024*1024)throw new java.io.IOException("batch size");
+                        files.put(file);
+                    }
+                    value=new JSONObject().put("id",id).put("kind","batch").put("files",files);
+                }catch(Exception|LinkageError ignored){}
+                final JSONObject output=value;final int failedIndex=failed;
                 runOnUiThread(()->{
                     writing=false;
-                    if(output==null){error(reply,id,"明細を読み込めませんでした。CSVは5MB以下、PDFは20MB以下の端末に保存済みの公式明細を選択してください。暗号化PDFは未対応です。");return;}
+                    if(output==null){error(reply,id,failedIndex+"番目の明細を読み込めませんでした。一括取込は中止しました。ファイル形式・容量（CSV5MB、PDF20MB、一括解析結果12MBまで）を確認してください。");return;}
                     send(reply,output.toString());
                 });
             },"ledger-statement").start();

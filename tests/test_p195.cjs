@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.60/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.61/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -755,3 +755,19 @@ assert.match(brandsNative,/left\+\(fitted-w\)\/2,cy-h\/2,left\+\(fitted\+w\)\/2,
 assert.match(brandsNative,/firstCenter=y\+height\/2-\(lines.size\(\)-1\)\*BOOK_LINE\/2/);
 assert.match(brandsNative,/l.add\(b.name\);l.addAll\(wrap\(suffix.trim\(\),width,BOOK_SIZE\)\)/);
 console.log('PASS: uniform 4:1 logo treatment, centered badge/branch in cells, PDF fixed rectangle and non-clipping suffix flow');
+// Bank CSV/PDF registration uses the actual shared accounting, cash and report state.
+c.B61=require('../app/src/main/assets/ledger-bank-import.js');
+c.bankImportBase={version:1,opening:1000,entries:[],bankAccounts:[{id:'a',name:'ゆうちょ銀行',opening:10000,manager:'自己管理'}],bankEntries:[],dataRevision:199};
+c.bankImportBatch=c.B61.combine([{source:'yucho',rows:[{date:'2026-12-01',kind:'income',amount:1000,balance:11000,memo:'給与'},{date:'2026-12-02',kind:'expense',amount:500,balance:10500,memo:'ATM'}]}]);
+run("commit(bankImportBase,true);switchTab('data')");
+const register61=run("(()=>{const r=bankImportBatch.rows,c={[r[0].key]:{action:'add',category:'給与'},[r[1].key]:{action:'add',category:'現金振替'}};return B61.prepareRegistration(bankImportBatch,state,'a',c,{income:['給与'],expense:['現金振替']},()=>crypto.randomUUID())})()");
+assert.equal(run('dataRevision(state)'),199);
+c.register61=register61;assert.equal(run('commit(register61.next,false,true)'),true);
+assert.equal(run('dataRevision(state)'),200);assert.equal(run("bankBalances(state,'2026-12-31').get('a')"),10500);
+assert.equal(run("cashBalance(state,undefined,undefined,'2026-12-31')"),1500);
+assert.equal(run("accounting(state,'2026-12').totals.income.get('給与')"),1000);
+assert.equal(run("accounting(state,'2026-12').totals.expense.get('現金振替')"),undefined);
+assert.equal(run("statementData(state,'2026-12').income"),1000);
+assert.equal(run("statementData(state,'2026-12').expense"),0);
+assert.equal(run("B61.candidates(bankImportBatch,state,'a').filter(x=>x.canAdd).length"),0);
+console.log('PASS: bank statement registration updates bank, cash transfers, general ledger, monthly report and one P revision; repeated file cannot add rows');

@@ -25,6 +25,8 @@ const encode=rows=>rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').
  // A real format quirk: a payment and its near-simultaneous points award can share one transaction ID.
  const reward=['2026/12/20 09:01:03','-','6','ポイント、残高の獲得','テスト店','PayPayポイント',x[6],'test-private-user'];
  const paired=await I.packet(encode([H,x,reward]),webcrypto);
+ const multi=await I.packet(I.combineCsv([encode([H,reward]),encode([H,x,x])]),webcrypto);
+ assert.deepEqual(multi,paired);assert.throws(()=>I.combineCsv([encode([H,x]),bank]),/見出し/);
  assert.equal(paired.rows.length,2);
  const payment=paired.rows.find(r=>r.record.type==='支払い'),points=paired.rows.find(r=>r.record.type==='ポイント、残高の獲得');
  const expected=require('node:crypto').createHash('sha256').update('paypay:related-event:v1:'+payment.id+'|'+points.record.type+'|'+points.record.date+'T'+points.record.time).digest('hex');

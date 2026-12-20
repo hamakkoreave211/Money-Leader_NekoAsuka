@@ -1,4 +1,4 @@
-/* Bank statement normalization for the two verified official formats. Read-only; no bank or cash writes. */
+/* Bank statement normalization for the two verified official formats. Pure parsing and explicit, non-mutating registration planning. */
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./ledger-import.js'):root.LedgerImport);if(typeof module==='object'&&module.exports)module.exports=api;else root.LedgerBankImport=api})(globalThis,I=>{
 'use strict';
 const fail=m=>{throw Error(m)};
@@ -91,5 +91,64 @@ function compare(result,state,accountId){
   return {...r,status:!accountId?'口座未選択':exact.length===1&&same.length===1?'登録済み候補':same.length?'重複候補':related?'関連取引候補':'未照合',matchCount:same.length};
  });
 }
-return {yucho,resona,compare};
+// A row with matching date, direction, amount AND statement balance is not added twice.
+// Each file already passed a separate continuity check; gaps between files are not inferred.
+const rowKey=r=>JSON.stringify([r.date,r.kind,r.amount,r.balance,r.memo]);
+const balanceKey=r=>JSON.stringify([r.date,r.kind,r.amount,r.balance]);
+function combine(results){
+ if(!Array.isArray(results)||!results.length||results.length>10||results.some(r=>r.source!==results[0].source))fail('同じ銀行の公式明細を選択してください。');
+ const seen=new Map(),byBalance=new Map(),rows=[];
+ let duplicates=0;
+ for(const result of results){
+  const within=new Set();
+  for(const r of result.rows){
+   const key=rowKey(r),bk=balanceKey(r);
+   if(within.has(bk))fail('同じファイル内に日付・金額・残高が同じ明細があります。個別照合が必要です。');
+   within.add(bk);
+   if(byBalance.has(bk)&&byBalance.get(bk)!==key)fail('ファイル間の同日・同額・同残高の摘要が異なります。個別照合が必要です。');
+   byBalance.set(bk,key);
+   if(seen.has(key)){duplicates++;continue}
+   seen.set(key,true);rows.push({...r,key});
+  }
+ }
+ if(rows.length>2000)fail('重複を除いた登録候補は一度に2,000件までです。');
+ rows.sort((a,b)=>a.date.localeCompare(b.date));
+ return {source:results[0].source,rows,files:results.length,duplicates,results};
+}
+function candidates(combined,state,accountId){
+ const bank=state.bankEntries||[],cash=state.entries||[],paypay=state.paypayTransactions||[];
+ const recorded=x=>x.passbookBalance??x.balance,identity=(x,r)=>x.date===r.date&&x.kind===r.kind&&x.amount===r.amount;
+ return combined.rows.map(r=>{
+  const same=bank.filter(x=>x.accountId===accountId&&identity(x,r));
+  const split=bank.some(x=>x.accountId===accountId&&x.reconcileOriginal&&identity(x.reconcileOriginal,r));
+  const exact=same.filter(x=>recorded(x)===r.balance);
+  const match=same.filter(x=>recorded(x)==null&&!x.reconcileOriginal&&!x.supportSource&&!x.noteSource);
+  const other=[...cash.filter(x=>x.amount===r.amount&&Math.abs(Date.parse(x.date)-Date.parse(r.date))<=3*86400000).map(x=>({...x,account:'現金・電子決済'})),...bank.filter(x=>x.accountId!==accountId&&x.amount===r.amount&&Math.abs(Date.parse(x.date)-Date.parse(r.date))<=3*86400000).map(x=>({...x,account:(state.bankAccounts||[]).find(a=>a.id===x.accountId)?.name||'別口座'})),...paypay.filter(x=>(x.inc===r.amount||x.out===r.amount)&&Math.abs(Date.parse(x.date)-Date.parse(r.date))<=3*86400000).map(x=>({...x,account:'PayPay',memo:x.type+' '+(x.merchant||'')}))];
+  return {...r,same,exact,match,split,other,canAdd:!!accountId&&!split&&!exact.length&&!match.length&&!same.some(x=>recorded(x)==null),status:!accountId?'口座未選択':split?'内訳照合済み候補（保留）':exact.length===1?'登録済み候補（追加しない）':exact.length>1?'複数の登録済み候補（保留）':same.length?'同日・同額候補あり':other.length?'関連取引候補あり':'新規候補'};
+ });
+}
+function prepareRegistration(combined,state,accountId,choices,categories,makeId,normalizeMemo=x=>x){
+ if(!(state.bankAccounts||[]).some(a=>a.id===accountId))fail('登録先の銀行口座を選択してください。');
+ const rows=candidates(combined,state,accountId),next=[...(state.bankEntries||[])],used=new Set(),added=[],matched=[];
+ for(const r of rows){
+  const c=choices[r.key];
+  if(!c||c.action==='hold')continue;
+  if(c.action==='match'){
+   if(r.split||r.exact.length||!r.match.some(x=>x.id===c.id)||used.has(c.id))fail('照合対象が一意ではありません。');
+   const i=next.findIndex(x=>x.id===c.id);if(i<0)fail('照合対象がありません。');
+   const old=next[i],evidence={source:'bankApp',date:r.date,kind:r.kind,amount:r.amount,memo:r.memo,balance:r.balance};
+   next[i]={...old,passbookBalance:r.balance,documentEvidence:[...(old.documentEvidence||[]),evidence]};
+   used.add(c.id);matched.push(next[i]);continue;
+  }
+  if(c.action!=='add'||!r.canAdd||!categories[r.kind]?.includes(c.category))fail('登録方法・勘定科目を確認してください。');
+  if(r.other.length&&!c.reviewed)fail('関連取引候補を確認してください。');
+  const id=makeId();
+  if(typeof id!=='string'||!id||next.some(x=>x.id===id))fail('明細IDの重複を検出しました。');
+  const value={id,accountId,date:r.date,kind:r.kind,amount:r.amount,passbookBalance:r.balance,category:c.category,memo:normalizeMemo(r.memo,r.kind),documentEvidence:[{source:'bankApp',date:r.date,kind:r.kind,amount:r.amount,memo:r.memo,balance:r.balance}]};
+  next.push(value);added.push(value);
+ }
+ return {next:added.length+matched.length?{...state,bankEntries:next}:state,changes:added.length+matched.length,added,matched};
+}
+return {yucho,resona,compare,combine,candidates,prepareRegistration};
+
 });

@@ -135,5 +135,22 @@ async function packet(text,cryptoApi=globalThis.crypto,existing=[]){
  const hash=Array.from(new Uint8Array(await cryptoApi.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(ordered)))),b=>b.toString(16).padStart(2,'0')).join('');
  return {schema:'neko-money-delta-v1',batchId:'paypay_csv_'+hash,rows};
 }
-return {parse,csv,decode,decodeBase64,packet};
+// Combine PayPay files before normalizing IDs, including related payment/reward
+// events that might be split between files. Do not silently omit invalid inputs.
+function combineCsv(texts){
+ if(!Array.isArray(texts)||!texts.length||texts.length>10)fail('CSVは1〜10ファイルを選択してください。');
+ const parts=texts.map(csv),header=parts[0][0];
+ if(!header||!headers.every(h=>header.includes(h))||new Set(header).size!==header.length)fail('PayPay公式CSVの見出しが不正です。');
+ const body=[];
+ for(const rows of parts){
+  const cols=rows[0];
+  if(!cols||rows.length<2||cols.length!==header.length||new Set(cols).size!==cols.length||header.some(h=>!cols.includes(h)))fail('CSV間で見出しが一致しません。');
+  const order=header.map(h=>cols.indexOf(h));
+  for(const r of rows.slice(1)){if(r.length!==cols.length)fail('CSVの列数が一致しません。');body.push(order.map(i=>r[i]));}
+ }
+ const escape=x=>'"'+String(x).replaceAll('"','""')+'"';
+ return [header,...body].map(r=>r.map(escape).join(',')).join('\n');
+}
+return {parse,csv,decode,decodeBase64,packet,combineCsv};
+
 });
