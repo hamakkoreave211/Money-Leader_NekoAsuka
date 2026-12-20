@@ -40,6 +40,11 @@ final class ReceiptInbox {
             if(candidate.transactionHash!=null)row.put("proof",new JSONObject()
                 .put("id",candidate.transactionHash).put("date",candidate.transactionDate)
                 .put("time",candidate.transactionTime).put("merchant",candidate.merchant).put("method",candidate.method));
+            JSONObject details=new JSONObject();
+            if(candidate.detailDate!=null)details.put("date",candidate.detailDate).put("dateBasis",candidate.dateBasis);
+            if(candidate.productName!=null)details.put("productName",candidate.productName);
+            if(candidate.detailMerchant!=null)details.put("merchant",candidate.detailMerchant);
+            if(details.length()>0)row.put("details",details);
             items.put(row);
             return p.edit().putString(ITEMS,items.toString()).commit()?Result.SAVED:Result.ERROR;
         }catch(JSONException|RuntimeException e){return Result.ERROR;}

@@ -40,6 +40,10 @@ public final class ReceiptCandidateTest {
         check(ReceiptCandidate.fromNotification(paypay,"お支払い完了","200円 200円").amount==200,"repeated identical amount");
         check(ReceiptCandidate.fromNotification(paypay,"お支払い完了","200円").fingerprint.equals(ReceiptCandidate.fromNotification(paypay,"お支払い完了","２００円").fingerprint),"normalized hash");
         check(ReceiptCandidate.SOURCES.size()==10,"fixed allow list");
+        x=ReceiptCandidate.fromNotification(gmail,"Amazon","ご注文の確認\n注文日：2026年12月19日\n商品名：鉄道模型 Nゲージ\n購入店舗：テスト店\n注文合計：2,500円\n送料：500円");
+        check(x!=null&&x.amount==2500&&"2026-12-19".equals(x.detailDate)&&"注文日".equals(x.dateBasis)&&"鉄道模型 Nゲージ".equals(x.productName)&&"テスト店".equals(x.detailMerchant),"explicit receipt fields");
+        x=ReceiptCandidate.fromNotification(gmail,"Amazon","ご注文の確認\n注文日：2026年2月30日\n商品名：https://example.com\n注文合計：500円\n注文金額：800円");
+        check(x!=null&&x.detailDate==null&&x.productName==null&&x.amount==null,"invalid and conflicting fields");
         System.out.println("PASS: "+count+" receipt metadata and privacy cases");
     }
 }

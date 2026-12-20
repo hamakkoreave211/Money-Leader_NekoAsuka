@@ -101,11 +101,22 @@ final class ReportPdf {
         }
     }
     private String retailer(String input){
-        String value=input.replaceFirst("(?i)^ABC[ 　-]*MART","ABC-MART").replaceFirst("(?i)^Yahoo[!！]?\\s*ショッピング|^ヤフーショッピング","Yahooショッピング").replaceFirst("(?i)^Yahoo[!！]?\\s*フリマ|^ヤフーフリマ","Yahoo!フリマ").replaceFirst("^セブン[－-]イレブン","セブンイレブン").replaceFirst("(?i)^BOOK[ 　-]*OFF","ブックオフ").replaceFirst("(?i)^エヴァンゲリオン[ 　]*ストア|^EVANGELION[ 　]+STORE","EVANGELION STORE").replaceFirst("(?i)^Joshin[ 　]+web","Joshin web");
+        String value=input.replaceFirst("(?i)^KATO(?=[ 　（(]*オンライン)","ホビーセンターカトー").replaceFirst("(?i)^ABC[ 　-]*MART","ABC-MART").replaceFirst("(?i)^Yahoo[!！]?\\s*ショッピング|^ヤフーショッピング","Yahooショッピング").replaceFirst("(?i)^Yahoo[!！]?\\s*フリマ|^ヤフーフリマ","Yahoo!フリマ").replaceFirst("^セブン[－-]イレブン","セブンイレブン").replaceFirst("(?i)^BOOK[ 　-]*OFF","ブックオフ").replaceFirst("(?i)^エヴァンゲリオン[ 　]*ストア|^EVANGELION[ 　]+STORE","EVANGELION STORE").replaceFirst("(?i)^Joshin[ 　]+web","Joshin web");
         return value;
     }
     private String retailerName(String value){String v=retailer(value);for(String b:RETAILERS)if(v.startsWith(b))return b;return "";}
     private String retailerBranch(String value,String name){String v=retailer(value);String branch=v.substring(name.length()).trim();return branch.equals("南海天下茶屋駅")?branch+"店":branch;}
+    private boolean katoOnline(String value,String name){return name.equals("ホビーセンターカトー")&&retailerBranch(value,name).matches("[（(]?オンライン[）)]?");}
+    private void katoOnlineAt(Canvas c,String name,float x,float cy,float width){
+        Bitmap im=logos.get(name);if(im==null){plainBadgeAt(c,name+"（オンライン）",x,cy,BOOK_SIZE,width,true);return;}
+        float w=Math.min(LOGO_WIDTH,Math.max(.5f,width-4)),h=w*LOGO_HEIGHT/LOGO_WIDTH,cx=x+width/2,top=cy-h/2;
+        RectF bounds=new RectF(cx-w/2,top,cx+w/2,top+h);
+        paint.setColor(0xff075908);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,h*.16f,h*.16f,paint);
+        paint.setColor(Color.WHITE);paint.setFilterBitmap(true);
+        c.drawBitmap(im,null,new RectF(bounds.left,top,bounds.right,top+h*.72f),paint);
+        String label="（オンライン）";float size=h*.25f;
+        text(c,label,cx,inkBaseline(label,top+h*.86f,size,BOLD),size,Color.WHITE,true,Paint.Align.CENTER);
+    }
     private float imageWidth(Bitmap im,float size){return Math.min(size*8f, size*1.12f*im.getWidth()/im.getHeight());}
     private void imageLabel(Canvas c,Bitmap im,float x,float baseline,float size,float width){
         float w=Math.min(width,imageWidth(im,size)),h=w*im.getHeight()/im.getWidth();
@@ -178,7 +189,7 @@ final class ReportPdf {
     private void text(Canvas c,String value,float x,float y,float size,int color,boolean bold,Paint.Align align){
         paint.setStyle(Paint.Style.FILL);paint.setColor(color);paint.setTypeface(bold?BOLD:ITALIC);
         paint.setTextSkewX(0);paint.setTextScaleX(1f);paint.setSubpixelText(true);
-        paint.setTextSize(size);paint.setTextAlign(align);c.drawText(value,x,y,paint);
+        paint.setTextSize(size);paint.setTextAlign(align);c.drawText(value.replace('\u2192','➡'),x,y,paint);
     }
     // Fractional outline bounds, rather than integer-rounded text bounds.
     private RectF inkBounds(String value,float size,Typeface font){
@@ -234,7 +245,7 @@ final class ReportPdf {
     }
     private void title(Canvas c,String value,float x,float y,float size){
         paint.setStyle(Paint.Style.FILL);paint.setColor(WINE);paint.setTypeface(Typeface.create("serif",Typeface.BOLD_ITALIC));
-        paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);c.drawText(value,x,y,paint);
+        paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);c.drawText(value.replace('\u2192','➡'),x,y,paint);
     }
     private void line(Canvas c,float x,float y,float to,float yy,int color,float width){paint.setColor(color);paint.setStrokeWidth(width);paint.setStyle(Paint.Style.STROKE);c.drawLine(x,y,to,yy,paint);paint.setStyle(Paint.Style.FILL);}
     private void panel(Canvas c,float x,float y,float w,float h){panel(c,x,y,w,h,PAPER);}
@@ -266,7 +277,7 @@ final class ReportPdf {
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.9f);paint.setColor(GOLD);c.drawCircle(cx,cy,radius,paint);c.drawCircle(cx,cy,radius*.49f,paint);paint.setStyle(Paint.Style.FILL);
     }
     private float measure(String value,float size){
-        paint.setTypeface(ITALIC);paint.setTextSize(size);return paint.measureText(value);
+        paint.setTypeface(ITALIC);paint.setTextSize(size);return paint.measureText(value.replace('\u2192','➡'));
     }
     private float fitSize(String value,float size,float width){
         float measured=measure(value,size);return measured<=width||measured==0?size:Math.max(1f,size*width/measured);
@@ -480,6 +491,7 @@ final class ReportPdf {
         return widths;
     }
     private List<String> cellLines(String header,String value,float width){
+        value=value.replace('\u2192','➡');
         if(serviceHeader(header))value=displayLabel(value);
         if(header.contains("残高")&&value.startsWith("−"))value=value.substring(1);
         if(header.equals("日付"))return java.util.Arrays.asList(value.split("\\r?\\n",-1));
@@ -492,7 +504,7 @@ final class ReportPdf {
         }
         if(header.equals("店名")||header.equals("購入サイト")){
             String name=retailerName(value);if(!name.isEmpty()){
-                List<String> l=new ArrayList<>();l.add(name);String branch=retailerBranch(value,name);if(!branch.isEmpty())l.addAll(wrap(branch,width,BOOK_SIZE));return l;
+                List<String> l=new ArrayList<>();l.add(name);String branch=retailerBranch(value,name);if(!branch.isEmpty()&&!katoOnline(value,name))l.addAll(wrap(branch,width,BOOK_SIZE));return l;
             }
         }
         if(numeric(header)&&!value.contains("（")&&!value.contains("\n"))return java.util.Collections.singletonList(value);
@@ -512,7 +524,11 @@ final class ReportPdf {
             String v=lines.get(j);float cy=firstCenter+j*BOOK_LINE;
             float yy=inkBaseline(v,cy,BOOK_SIZE,BOLD);
             if(serviceHeader(header)&&brandOf(v)!=null)brandLabelAt(c,v,x+CELL_PAD,cy,BOOK_SIZE,width-2*CELL_PAD,color,true);
-            else if(j==0&&(header.equals("店名")||header.equals("購入サイト"))&&!retailerName(original).isEmpty())plainBadgeAt(c,retailerName(original),x+CELL_PAD,cy,BOOK_SIZE,width-2*CELL_PAD,true);
+            else if(j==0&&(header.equals("店名")||header.equals("購入サイト"))&&!retailerName(original).isEmpty()){
+                String name=retailerName(original);
+                if(katoOnline(original,name))katoOnlineAt(c,name,x+CELL_PAD,cy,width-2*CELL_PAD);
+                else plainBadgeAt(c,name,x+CELL_PAD,cy,BOOK_SIZE,width-2*CELL_PAD,true);
+            }
             else if(header.equals("内訳")&&v.endsWith("】")&&v.lastIndexOf("【")>=0){
                 int q=v.lastIndexOf("【");String shop=v.substring(q+1,v.length()-1),name=retailerName(shop);
                 int sep=shop.lastIndexOf(" ／ ");if(sep>=0){q+=sep+3;shop=shop.substring(sep+3);name=retailerName(shop);}

@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.66/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.67/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -710,7 +710,7 @@ for(const [name,slug] of Object.entries(manifest53)){
  if(!retail){assert.equal(tag.textContent,name);assert.equal(tag['data-logo'],'true')}
 }
 assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img').src"),'logos/kato.webp');
-assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'オンライン');
+assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'（オンライン）');
 assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon（未確認）');
 assert.equal(run("ledgerServiceCell('ゆうちょ銀行（社協管理）').querySelector('img').src"),'logos/yucho.webp');
 store.set('aurelia_authorized_logos_v1',JSON.stringify({'PayPay':'data:image/png;base64,AAAA'}));
@@ -738,7 +738,7 @@ assert.equal(run("merchantPlate('未登録店舗').textContent"),'未登録店�
 assert.match(brandsNative,/BOOK\[ 　-\]\*OFF/);
 assert.equal(run("merchantCell('ABC MARTオンラインストア').querySelector('img').src"),'logos/abcmart.webp');
 assert.equal(run("merchantCell('マクドナルド 北野田駅東口店').textContent"),'北野田駅東口店');
-assert.match(brandsNative,/plainBadgeAt\(c,retailerName\(original\)/);
+assert.match(brandsNative,/plainBadgeAt\(c,name,x\+CELL_PAD/);
 assert.match(brandsNative,/Bitmap im=logos.get\(value\)/);
 console.log('PASS: Ver.1.0.57 all 36 shared WebP marks, storefront aliases and branches, user overrides, unadopted shops unchanged, native manifest and drawing path, unchanged P199 and data');
 
@@ -748,7 +748,7 @@ assert.match(html,/\.merchant-plate \.merchant-image\[data-builtin\],\.pay-tag\[
 assert.match(html,/\.merchant-plate\{display:flex;width:max-content;max-width:none;margin:0 auto;flex-direction:column;align-items:center;justify-content:center;text-align:center/);
 assert.match(html,/\.ledger-table td\.merchant-cell,[^}]*text-align:center!important;vertical-align:middle!important/);
 assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img')")['data-builtin'],'true');
-assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'オンライン');
+assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'（オンライン）');
 assert.match(brandsNative,/LOGO_WIDTH=52f, LOGO_HEIGHT=13f/);
 assert.match(brandsNative,/h=w\*LOGO_HEIGHT\/LOGO_WIDTH/);
 assert.match(brandsNative,/left\+\(fitted-w\)\/2,cy-h\/2,left\+\(fitted\+w\)\/2,cy\+h\/2/);
@@ -831,7 +831,7 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
 // a complete PayPay receipt alters accounting only once, P and cash stay unchanged.
 (async()=>{
  const crypto=require('node:crypto'),hash=v=>crypto.createHash('sha256').update(v).digest('hex');
- const receipt={id:hash('ui-notice-1'),service:'Amazon',origin:'Gmail（領収・注文通知のみ）',event:'注文',amount:1234,receivedAt:Date.parse('2026-12-20T15:00:00+09:00')};
+ const receipt={details:{date:'2026-12-19',dateBasis:'注文日',productName:'鉄道模型 Nゲージ',merchant:'ホビーセンターカトー オンライン'},id:hash('ui-notice-1'),service:'Amazon',origin:'Gmail（領収・注文通知のみ）',event:'注文',amount:1234,receivedAt:Date.parse('2026-12-20T15:00:00+09:00')};
  const proof={id:hash('ui-notice-2'),service:'PayPay',origin:'PayPay',event:'支払い',amount:321,receivedAt:Date.parse('2026-12-20T15:11:00+09:00'),proof:{id:hash('paypay:TEST123456'),date:'2026-12-20',time:'15:10:00',merchant:'テスト店',method:'PayPay残高'}};
  c.receipts=[receipt,proof];c.acked=[];
  run('state={version:1,opening:1000,entries:[],dataRevision:201}; recoveryRequired=false; switchTab("home"); window.ledgerFiles={available:()=>true,receiptPoll:async()=>({allowed:true,connected:true,rows:receipts,full:false}),receiptAck:async ids=>acked.push(...ids)};');
@@ -839,7 +839,8 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('state.notificationRecords.length'),2);assert.equal(run('state.paypayTransactions.length'),1);
  assert.equal(run('dataP(state)'), 'P201');assert.equal(run('cashBalance()'),1000);assert.equal(c.acked.length,2);
  assert.equal(run('electronicRows(state,"2026-12","Amazon").payments'),0);
- assert.match(run('electronicRows(state,"2026-12","Amazon").rows[0].memo'),/参考/);
+ assert.match(run('electronicRows(state,"2026-12","Amazon").rows[0].memo'),/趣味（自動判定）/);
+ assert.equal(run('electronicRows(state,"2026-12","Amazon").rows[0].date'),'2026-12-19');
  assert.equal(run('purchaseHistoryBook(state,"2026-12").rows.filter(r=>r.values[2].includes("通知参考")).length'),1);
  assert.equal(run('statementData(state,"2026-12").expense'),321);
  await run('syncReceipts()');assert.equal(run('state.paypayTransactions.length'),1);assert.equal(run('state.notificationRecords.length'),2);

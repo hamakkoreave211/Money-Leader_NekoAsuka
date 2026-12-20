@@ -9,9 +9,49 @@ const LIMIT=20000,hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v),
  money=v=>v===null||Number.isSafeInteger(v)&&v>0&&v<=999999999,
  validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v,
  validTime=v=>typeof v==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(v);
+const safeText=v=>typeof v==='string'&&v.length>0&&v.length<=160&&v===v.trim()&&!/[\x00-\x1f\x7f@＠]|https?:\/\/|www\.|[0-9]{8,}|認証|パスワード|住所|電話番号|口座番号|カード番号/i.test(v);
+const detailKeys=['date','dateBasis','productName','merchant','category','categoryBasis'];
+const validDetails=d=>d===undefined||d&&typeof d==='object'&&!Array.isArray(d)&&Object.keys(d).every(k=>detailKeys.includes(k))&&
+ (d.date===undefined?d.dateBasis===undefined:validDate(d.date)&&['注文日','取引日','返金日'].includes(d.dateBasis))&&
+ ['productName','merchant'].every(k=>d[k]===undefined||safeText(d[k]))&&
+ (d.category===undefined?d.categoryBasis===undefined:safeText(d.category)&&['登録済み商品','品名ルール'].includes(d.categoryBasis));
+const RULES=[
+ ['ジュース',/ジュース|炭酸飲料|コーラ|サイダー|緑茶|ウーロン茶|ミネラルウォーター|缶コーヒー/],
+ ['食料品',/弁当|おにぎり|食パン|牛乳|ヨーグルト|卵|惣菜|ハンバーガー|ラーメン|米飯/],
+ ['交通費',/乗車券|交通定期券|特急券|運賃/],
+ ['日用品',/洗剤|歯ブラシ|歯磨き粉|トイレットペーパー|ティッシュ|シャンプー/],
+ ['医療費',/診療費|処方薬|調剤料/],
+ ['衣服',/シャツ|ズボン|靴下|ジャケット/],
+ ['書籍',/参考書|問題集|単行本|電子書籍|辞典/],
+ ['趣味',/鉄道模型|Nゲージ|プラモデル/],
+ ['通信費',/携帯電話料金|通信料金|インターネット利用料/],
+ ['水道光熱費',/電気料金|ガス料金|水道料金/],
+ ['家賃',/家賃|賃貸住宅賃料/]
+];
+function inferCategory(s,productName){
+ if(!safeText(productName))return {};
+ const allowed=new Set(s.categories?.expense||RULES.map(r=>r[0]));
+ const normalize=v=>String(v||'').normalize('NFKC').replace(/\s+/g,' ').trim();
+ const name=normalize(productName),past=new Set((s.entries||[]).filter(e=>e.kind==='expense'&&allowed.has(e.category)&&e.category!=='その他'&&[e.memo,...(e.items||[]).map(i=>i.name)].some(x=>normalize(x)===name)).map(e=>e.category));
+ if(past.size===1)return {category:[...past][0],categoryBasis:'登録済み商品'};
+ if(past.size>1)return {};
+ const matches=RULES.filter(([c,re])=>allowed.has(c)&&re.test(name));
+ return matches.length===1?{category:matches[0][0],categoryBasis:'品名ルール'}:{};
+}
+function classify(s,r){
+ const d=r.details||{},result={};
+ if(validDate(d.date)&&['注文日','取引日','返金日'].includes(d.dateBasis)&&d.date<=receiptDate(r.receivedAt))Object.assign(result,{date:d.date,dateBasis:d.dateBasis});
+ if(safeText(d.productName))result.productName=d.productName;
+ if(safeText(d.merchant))result.merchant=d.merchant;
+ if(['支払い','注文'].includes(r.event))Object.assign(result,inferCategory(s,result.productName));
+ return result;
+}
+function displayDate(r){return r.details?.date||receiptDate(r.receivedAt)}
+function dateBasis(r){return r.details?.dateBasis||'通知受信日'}
+function displayMemo(r,format){const d=r.details||{};return [r.event,d.productName||'商品名未確認',d.merchant?'【'+d.merchant+'】':'','金額：'+(r.amount===null?'未確認':format(r.amount)),'科目：'+(d.category?d.category+'（自動判定）':'未確認')].filter(Boolean).join(' ／ ')}
 const validBase=r=>r&&hash(r.id)&&services.has(r.service)&&origins.has(r.origin)&&events.has(r.event)&&money(r.amount)
  &&Number.isSafeInteger(r.receivedAt)&&r.receivedAt>=946684800000&&r.receivedAt<=4102444800000;
-function validRecords(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=LIMIT&&rows.every(r=>validBase(r)&&dispositions.has(r.disposition)&&(r.transactionHash===undefined||hash(r.transactionHash))&&Object.keys(r).every(k=>['id','service','origin','event','amount','receivedAt','disposition','transactionHash'].includes(k)))&&new Set(rows.map(r=>r.id)).size===rows.length}
+function validRecords(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=LIMIT&&rows.every(r=>validBase(r)&&dispositions.has(r.disposition)&&(r.transactionHash===undefined||hash(r.transactionHash))&&validDetails(r.details)&&Object.keys(r).every(k=>['id','service','origin','event','amount','receivedAt','disposition','transactionHash','details'].includes(k)))&&new Set(rows.map(r=>r.id)).size===rows.length}
 function receiptDate(t){return new Date(t+9*3600000).toISOString().slice(0,10)}
 function dateDiff(a,b){return Math.abs(Date.parse(a)-Date.parse(b))}
 function proofRow(r){
@@ -41,7 +81,9 @@ function plan(s,rows){
   if(seen.has(r.id)){ids.push(r.id);continue;}
   if(records.length>=LIMIT)break;
   let disposition='reference',transactionHash;
+  const details=classify(s,r);
   const proof=proofRow(r);
+  if(proof&&details.productName)proof.productName=details.productName;
   if(proof){
    transactionHash=proof.id;
    const previous=byId.get(proof.id);
@@ -50,15 +92,15 @@ function plan(s,rows){
    else{pp.push(proof);byId.set(proof.id,proof);posted++;disposition='posted';}
   }
   if(disposition==='reference'||disposition==='conflict')held++;
-  records.push({id:r.id,service:r.service,event:r.event,origin:r.origin,amount:r.amount,receivedAt:r.receivedAt,disposition,...(transactionHash?{transactionHash}:{})});seen.add(r.id);ids.push(r.id);added++;
+  records.push({id:r.id,service:r.service,event:r.event,origin:r.origin,amount:r.amount,receivedAt:r.receivedAt,disposition,...(Object.keys(details).length?{details}:{}),...(transactionHash?{transactionHash}:{})});seen.add(r.id);ids.push(r.id);added++;
  }
  return {next:added?{...s,notificationRecords:records,...(posted?{paypayTransactions:pp}:{})}:s,ids,added,posted,held,remaining:rows.length-ids.length};
 }
 function visibleRecords(s,period,service){
  // References have never been included in accounting totals. Exact tracked
  // transaction IDs disappear from the reference list once a completed row exists.
- return (s.notificationRecords||[]).filter(r=>receiptDate(r.receivedAt).startsWith(period)&&(!service||r.service===service)&&
+ return (s.notificationRecords||[]).filter(r=>displayDate(r).startsWith(period)&&(!service||r.service===service)&&
   !(r.transactionHash&&(r.disposition==='posted'||r.disposition==='existing')&&(s.paypayTransactions||[]).some(x=>x.id===r.transactionHash)));
 }
-return {validRecords,plan,receiptDate,visibleRecords};
+return {validRecords,plan,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,inferCategory};
 });

@@ -53,8 +53,10 @@ final class ReceiptCandidate {
     final String service,event,origin, fingerprint;
     final Long amount;
     final String transactionHash, transactionDate, transactionTime, merchant, method;
+    String detailDate, dateBasis, productName, detailMerchant;
     private ReceiptCandidate withProof(String id,String date,String time,String merchant,String method){
-        return new ReceiptCandidate(service,event,origin,amount,fingerprint,id,date,time,merchant,method);
+        ReceiptCandidate result=new ReceiptCandidate(service,event,origin,amount,fingerprint,id,date,time,merchant,method);
+        result.detailDate=detailDate;result.dateBasis=dateBasis;result.productName=productName;result.detailMerchant=detailMerchant;return result;
     }
     private ReceiptCandidate(String service,String event,String origin,Long amount,String fingerprint){
         this(service,event,origin,amount,fingerprint,null,null,null,null,null);
@@ -96,7 +98,7 @@ final class ReceiptCandidate {
         String method=field(text,"支払い方法|取引方法","PayPay残高|PayPayポイント");
         String shop=field(text,"取引先|支払い先","[^\\r\\n]{1,160}");
         String paid=field(text,"支払い金額|お支払い金額|決済金額","(?:[¥￥] ?[0-9,]+|[0-9,]+ ?円)");
-        if(number==null||stamp==null||method==null||shop==null||paid==null||!candidate.amount.equals(amount(paid))||!matches(Pattern.compile("支払(?:い)?(?:が)?(?:完了|しました|されました|を完了)|決済(?:が)?(?:完了|しました|されました)|お支払い完了"),text))return candidate;
+        if(number==null||stamp==null||method==null||shop==null||paid==null||!candidate.amount.equals(amount(paid))||!candidate.amount.equals(amount(text))||!matches(Pattern.compile("支払(?:い)?(?:が)?(?:完了|しました|されました|を完了)|決済(?:が)?(?:完了|しました|されました)|お支払い完了"),text))return candidate;
         String date=stamp.substring(0,10).replace('/','-'),time=stamp.substring(11);
         try{java.time.LocalDate.parse(date);java.time.LocalTime.parse(time);}catch(java.time.DateTimeException bad){return candidate;}
         if(!shop.matches("[^\\p{Cc}\\p{Cf}]+")||shop.contains("＠")||shop.contains("@")||shop.matches(".*[0-9]{8,}.*"))return candidate;
@@ -105,6 +107,35 @@ final class ReceiptCandidate {
     private static String field(String text,String label,String value){
         Matcher m=Pattern.compile("(?m)^\\s*(?:"+label+")\\s*[:：]\\s*("+value+")[ \\t]*$").matcher(text);
         if(!m.find())return null;String v=m.group(1).trim();return m.find()||v.isEmpty()?null:v;
+    }
+    // Only exact, bounded labels; never retain arbitrary text or guess from a sender name.
+    private static String safeDetail(String v){
+        if(v==null||v.isEmpty()||v.length()>160||matches(BLOCK,v)||v.matches(".*(?:https?://|www\\.|[@＠]|[0-9]{8,}|郵便番号|住所|電話番号|口座番号|カード番号).*")||!v.matches("[^\\p{Cc}\\p{Cf}]+"))return null;
+        return v;
+    }
+    private static void details(ReceiptCandidate r,String text){
+        r.productName=safeDetail(field(text,"商品名|購入商品|注文商品|品名","[^\\r\\n]{1,160}"));
+        r.detailMerchant=safeDetail(field(text,"取引先|支払い先|購入店舗|店舗名|販売店","[^\\r\\n]{1,160}"));
+        String label=r.event.equals("注文")?"注文日|注文日時|購入日|購入日時":r.event.equals("支払い")?"取引日|取引日時|支払日|支払い日|決済日|決済日時":r.event.equals("返金")?"返金日|返金日時":null;
+        if(label==null)return;
+        String stamp=field(text,label,"[0-9]{4}(?:[-/]|年)[0-9]{1,2}(?:[-/]|月)[0-9]{1,2}日?(?: [0-9]{2}:[0-9]{2}(?::[0-9]{2})?)?");
+        if(stamp==null)return;
+        try{
+            String[] parts=stamp.split(" ")[0].replace('年','-').replace('月','-').replace("日","").replace('/','-').split("-");
+            java.time.LocalDate d=java.time.LocalDate.of(Integer.parseInt(parts[0]),Integer.parseInt(parts[1]),Integer.parseInt(parts[2]));
+            if(d.getYear()<2000||d.getYear()>2100)return;
+            r.detailDate=d.toString();r.dateBasis=r.event.equals("注文")?"注文日":r.event.equals("返金")?"返金日":"取引日";
+        }catch(RuntimeException ignored){}
+    }
+    private static Long referenceAmount(String event,String text){
+        String label=event.equals("注文")?"注文合計|注文金額|合計金額|合計":event.equals("支払い")?"支払い金額|お支払い金額|決済金額|支払金額":event.equals("返金")?"返金金額|返金額":null;
+        if(label==null)return amount(text);
+        Matcher m=Pattern.compile("(?m)^[ \\t]*(?:"+label+")[ \\t]*[:：][ \\t]*(.*)$").matcher(text);
+        Set<Long> values=new LinkedHashSet<>();boolean found=false;
+        while(m.find()){
+            found=true;Long v=amount(m.group(1));if(v==null||!m.group(1).trim().matches("(?:[¥￥] ?[0-9,]+|[0-9,]+ ?円)"))return null;values.add(v);
+        }
+        return found?(values.size()==1?values.iterator().next():null):amount(text);
     }
     private static ReceiptCandidate parse(String service,String origin,String text){
         if(text.trim().isEmpty()||matches(BLOCK,text))return null;
@@ -122,7 +153,8 @@ final class ReceiptCandidate {
         }
         if(events.isEmpty())return null;
         String event=events.size()==1?events.iterator().next():"要確認";
-        return new ReceiptCandidate(service,event,origin,amount(text),hash(text));
+        ReceiptCandidate r=new ReceiptCandidate(service,event,origin,referenceAmount(event,text),hash(text));
+        details(r,text);return r;
     }
     private static Long amount(String text){
         Set<Long> values=new LinkedHashSet<>();

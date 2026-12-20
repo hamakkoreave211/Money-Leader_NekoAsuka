@@ -10,7 +10,7 @@ const types=new Set(['支払い','チャージ','ポイント、残高の獲得'
 const idPattern=/^[0-9a-f]{64}$/;
 const same=(a,b)=>['id','date','time','type','out','inc','merchant','method','balanceIn','pointsIn','balanceOut','pointsOut'].every(k=>a[k]===b[k]);
 function storeName(s){const n=String(s||'').trim().replace(/^セブン[-－]イレブン(?=\s*[-－]|[ 　]|$)/,'セブンイレブン');return /^(?:Yahoo[!！]?\s*ショッピング|ヤフーショッピング)$/i.test(n)?'Yahooショッピング':n.replace(/\s*[-－]\s*/g,'　')}
-function displayStoreSuffix(value){return String(value||'').replace(/【([^】]+)】$/,(all,store)=>store.includes('➡')||/^(?:型番|型式|品番|規格|サイズ|色|製品番号)/.test(store)||/^[A-Za-z0-9]+(?:[-－][A-Za-z0-9]+)+$/.test(store)?all:'【'+storeName(store)+'】')}
+function displayStoreSuffix(value){return String(value||'').replace(/【([^】]+)】$/,(all,store)=>/[➡\u2192]/.test(store)||/^(?:型番|型式|品番|規格|サイズ|色|製品番号)/.test(store)||/^[A-Za-z0-9]+(?:[-－][A-Za-z0-9]+)+$/.test(store)?all:'【'+storeName(store)+'】')}
 function productLabel(name,store){const raw=String(name||'').trim(),m=storeName(store);if(!m)return displayStoreSuffix(raw);const marketplaceShop=m==='Yahooショッピング'&&raw.match(/^(.*)／(東豊精工Yahoo[!！]ショップ)[）)]$/);if(marketplaceShop)return marketplaceShop[1]+'）【'+marketplaceShop[2]+'】';const n=raw;if(n.endsWith('【'+m+'】'))return n;const suffix=n.match(/^(.*)【([^】]+)】$/);if(suffix&&storeName(suffix[2])===m)return suffix[1]+'【'+m+'】';return ((n&&storeName(n)!==m)?n:'商品名未確認')+'【'+m+'】'}
 function chargeLabel(source,service){const from=String(source||'').trim(),to=String(service||'').trim();return 'チャージ【'+(!from||from==='未確認'?'チャージ元未確認':from)+'➡'+(to||'決済サービス未確認')+'】'}
 function memo(row,category=row.type){if(row.type==='チャージ')return chargeLabel(row.method,'PayPay');if(row.type==='支払い')return productLabel(row.productName||'商品名未確認',row.merchant);if(row.type==='ポイント、残高の獲得'||row.type==='返金')return productLabel(category,row.merchant);return [category,row.merchant,row.method].filter(Boolean).join(' ／ ')}
@@ -69,7 +69,8 @@ function postings(state,period){
    for(const [category,amount] of parts)if(amount>0)rows.push({id:'paypay:'+r.id+':'+category,date:r.date,time:r.time,kind:'income',amount,account:'PayPay（生計費）',category,memo:memo(r,category),flowExcluded:true,reward:true});
    continue;
   }
-  const category=r.type==='チャージ'?'口座間振替':r.type==='返金'?'PayPay返金':'PayPay（生計費）';
+  const inferred=r.type==='支払い'?(state.notificationRecords||[]).find(n=>n.transactionHash===r.id&&n.disposition==='posted'&&n.details?.productName===r.productName)?.details?.category:null;
+  const category=inferred|| (r.type==='チャージ'?'口座間振替':r.type==='返金'?'PayPay返金':'PayPay（生計費）');
   rows.push({id:'paypay:'+r.id,date:r.date,time:r.time,kind:r.out?'expense':'income',amount:r.out||r.inc,account:'PayPay（生計費）',category,memo:memo(r),flowExcluded:r.type==='チャージ'});
  }
  return {rows,held,matchedBank,totals:totals(records)};

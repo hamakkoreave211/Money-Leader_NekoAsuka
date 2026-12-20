@@ -7,6 +7,19 @@ const r={id:hash('notification1'),service:'PayPay',origin:'PayPay',event:'支払
 const reference={id:hash('notification2'),service:'Amazon',origin:'Gmail（領収・注文通知のみ）',event:'注文',amount:2000,receivedAt};
 (async()=>{
 const a=N.plan(state,[r,reference]);
+const detail=N.plan(state,[{...reference,details:{date:'2026-11-30',dateBasis:'注文日',productName:'鉄道模型 Nゲージ',merchant:'テスト店'}}]);
+assert.equal(detail.next.notificationRecords[0].details.category,'趣味');
+assert.equal(N.visibleRecords(detail.next,'2026-11').length,1);
+assert.equal(N.visibleRecords(detail.next,'2026-12').length,0);
+assert.equal(detail.posted,0);
+assert.equal(N.inferCategory(state,'鉄道模型と参考書').category,undefined);
+assert.equal(N.inferCategory({entries:[{kind:'expense',category:'趣味',memo:'商品A'}]},'商品A').category,'趣味');
+const enriched=N.plan(state,[{...r,details:{productName:'コーラ'}}]);
+assert.equal(enriched.next.paypayTransactions[0].productName,'コーラ');
+assert.equal(P.postings(enriched.next,'2026-12').rows[0].category,'ジュース');
+assert.equal(P.postings(enriched.next,'2026-12').rows[0].amount,500);
+assert(N.validRecords(enriched.next.notificationRecords));
+assert(!N.validRecords([{...enriched.next.notificationRecords[0],details:{body:'secret'}}]));
 assert.equal(a.posted,1);assert.equal(a.held,1);assert.equal(a.added,2);assert.equal(a.next.dataRevision,200);
 assert.equal(a.next.entries.length,0);assert.equal(a.next.opening,1000);assert.equal(P.postings(a.next,'2026-12').rows[0].amount,500);
 assert(N.validRecords(a.next.notificationRecords));
