@@ -3,6 +3,18 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Local-only ledger. No Internet permission. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Package visibility is limited to official apps with verified identifiers. -->
+    <queries>
+        <package android:name="jp.ne.paypay.android.app"/>
+        <package android:name="com.kouzoh.mercari"/>
+        <package android:name="jp.co.rakuten.pay"/>
+        <package android:name="com.nttdocomo.keitai.payment"/>
+        <package android:name="jp.co.westjr.android.icocaapp"/>
+        <package android:name="com.ubercab.eats"/>
+        <package android:name="com.google.android.gm"/>
+        <package android:name="jp.co.yahoo.android.ymail"/>
+    </queries>
     <application android:label="Aurelia Ledger" android:allowBackup="false"
         android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true" android:icon="@drawable/ic_ledger">
@@ -21,6 +33,8 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/pdf_preview_paths"/>
         </provider>
+        <service android:name=".LedgerSyncJobService" android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service android:name=".ReceiptNotificationService" android:label="Aurelia Ledger（取引通知）"
             android:exported="false" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

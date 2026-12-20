@@ -26,6 +26,8 @@ if(available())native.onmessage=e=>{
  else if(p.type==='backup'&&v.saved===true)p.resolve(true);
  else if(p.type==='pdf'&&v.saved===true&&typeof v.preview==='boolean')p.resolve({saved:true,preview:v.preview});
  else if((p.type==='officialGuide'||p.type==='openPdf')&&v.opened===true)p.resolve(true);
+ else if(p.type==='officialSite'&&v.opened===true&&['app','browser'].includes(v.mode))p.resolve(v.mode);
+ else if(['connectionStatus','syncConfigure'].includes(p.type)&&[0,15,30,60,1440].includes(v.minutes)&&typeof v.scheduled==='boolean'&&typeof v.allowed==='boolean'&&typeof v.listenerConnected==='boolean'&&Number.isSafeInteger(v.lastHealthCheck)&&v.lastHealthCheck>=0&&Number.isSafeInteger(v.authorizedApiCount)&&v.authorizedApiCount===0&&Array.isArray(v.sites)&&v.sites.length<=60&&v.sites.every(s=>s&&/^[a-z0-9]{1,32}$/.test(s.id)&&typeof s.name==='string'&&typeof s.kind==='string'&&['web','app','guide','none'].includes(s.mode)&&typeof s.host==='string'&&typeof s.api==='string'&&typeof s.openable==='boolean'))p.resolve(v);
  else if(p.type==='receiptPoll'&&typeof v.allowed==='boolean'&&typeof v.connected==='boolean'&&typeof v.full==='boolean'&&Array.isArray(v.rows)&&v.rows.length<=500)p.resolve(v);
  else if(p.type==='receiptAck'&&v.saved===true)p.resolve(true);
  else if(p.type==='statement'&&v.kind==='batch'&&Array.isArray(v.files)&&v.files.length>0&&v.files.length<=10&&v.files.every(validStatement))p.resolve(v.files);
@@ -34,5 +36,5 @@ if(available())native.onmessage=e=>{
  else if(p.type==='restore'&&typeof v.data==='string'&&v.data.length<=5*1024*1024)p.resolve(v.data);
  else p.reject(Error('ファイル処理結果が不正です。'));
 };
-root.ledgerFiles={available,backup:data=>request('backup',data),restore:()=>request('restore'),pdf:data=>request('pdf',data),openPdf:()=>request('openPdf'),logo:()=>request('logo'),statement:kind=>request('statement',kind),officialGuide:service=>request('officialGuide',service),receiptPoll:()=>request('receiptPoll'),receiptAck:ids=>request('receiptAck',ids)};
+root.ledgerFiles={available,backup:data=>request('backup',data),restore:()=>request('restore'),pdf:data=>request('pdf',data),openPdf:()=>request('openPdf'),logo:()=>request('logo'),statement:kind=>request('statement',kind),officialGuide:service=>request('officialGuide',service),officialSite:service=>request('officialSite',service),connectionStatus:()=>request('connectionStatus'),syncConfigure:minutes=>request('syncConfigure',String(minutes)),receiptPoll:()=>request('receiptPoll'),receiptAck:ids=>request('receiptAck',ids)};
 })(window);

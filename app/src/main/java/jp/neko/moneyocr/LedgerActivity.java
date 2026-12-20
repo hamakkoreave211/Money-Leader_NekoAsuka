@@ -104,6 +104,29 @@ public final class LedgerActivity extends Activity {
             });
         web.loadUrl(PAGE);
     }
+    @Override protected void onResume(){
+        super.onResume();
+        AutoSyncCoordinator.ensureScheduled(this);
+        AutoSyncCoordinator.checkNotification(this,false);
+    }
+    private void openOfficialSite(String id,String service,JavaScriptReplyProxy reply){
+        if(busy()){error(reply,id,"別の処理が実行中です。");return;}
+        OfficialConnections.Site site=OfficialConnections.find(service);
+        if(!OfficialConnections.openable(site)){error(reply,id,"公式ログイン先は未確認です。");return;}
+        try{
+            if("app".equals(site.mode)&&!site.pkg.isEmpty()){
+                Intent official=getPackageManager().getLaunchIntentForPackage(site.pkg);
+                if(official!=null){
+                    startActivity(official);send(reply,new JSONObject().put("id",id).put("opened",true).put("mode","app").toString());return;
+                }
+            }
+            // Browser owns TLS, page contents, credentials, cookies and authentication.
+            // No remote page is ever loaded in the trusted ledger WebView.
+            Uri uri=Uri.parse(site.url);
+            new androidx.browser.customtabs.CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this,uri);
+            send(reply,new JSONObject().put("id",id).put("opened",true).put("mode","browser").toString());
+        }catch(JSONException|RuntimeException e){error(reply,id,"公式サイト・アプリを開けませんでした。");}
+    }
     private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||openPdfId!=null||logoId!=null||statementId!=null||writing; }
     private void handle(String raw, JavaScriptReplyProxy reply) {
         String id = null;
@@ -131,6 +154,13 @@ public final class LedgerActivity extends Activity {
                     send(reply,new JSONObject().put("id",id).put("saved",true).toString());
                     break;
                 case "officialGuide": openOfficialGuide(id,msg.optString("data"),reply);break;
+                case "officialSite": openOfficialSite(id,msg.optString("data"),reply);break;
+                case "connectionStatus": send(reply,AutoSyncCoordinator.snapshot(this).put("id",id).toString());break;
+                case "syncConfigure":
+                    if(!AutoSyncCoordinator.configure(this,msg.optString("data"))){error(reply,id,"定期実行間隔を保存できませんでした。");break;}
+                    AutoSyncCoordinator.checkNotification(this,false);
+                    send(reply,AutoSyncCoordinator.snapshot(this).put("id",id).toString());
+                    break;
                 default: error(reply,id,"未対応の操作です。");
             }
         } catch (JSONException | IllegalArgumentException e) {
