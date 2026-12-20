@@ -39,7 +39,7 @@ public final class ReceiptCandidateTest {
         check(ReceiptCandidate.fromNotification(paypay,"お支払い完了","-500円").amount==null,"negative amount not guessed");
         check(ReceiptCandidate.fromNotification(paypay,"お支払い完了","200円 200円").amount==200,"repeated identical amount");
         check(ReceiptCandidate.fromNotification(paypay,"お支払い完了","200円").fingerprint.equals(ReceiptCandidate.fromNotification(paypay,"お支払い完了","２００円").fingerprint),"normalized hash");
-        check(ReceiptCandidate.SOURCES.size()==10,"fixed allow list");
+        check(ReceiptCandidate.SOURCES.size()==27,"fixed allow list");
         x=ReceiptCandidate.fromNotification(gmail,"Amazon","ご注文の確認\n注文日：2026年12月19日\n商品名：鉄道模型 Nゲージ\n購入店舗：テスト店\n注文合計：2,500円\n送料：500円");
         check(x!=null&&x.amount==2500&&"2026-12-19".equals(x.detailDate)&&"注文日".equals(x.dateBasis)&&"鉄道模型 Nゲージ".equals(x.productName)&&"テスト店".equals(x.detailMerchant),"explicit receipt fields");
         x=ReceiptCandidate.fromNotification(gmail,"Amazon","ご注文の確認\n注文日：2026年2月30日\n商品名：https://example.com\n注文合計：500円\n注文金額：800円");
@@ -59,6 +59,26 @@ public final class ReceiptCandidateTest {
         check(x!=null&&x.transactionHash==null,"unknown extra amount not ignored");
         x=ReceiptCandidate.fromNotification("com.android.vending","返金完了","返金額：100円\n返金番号：REFUND12345\n返金日時：2026/12/20 15:10:11\n返金先：Google Play残高\n取引先：テスト店");
         check(x!=null&&x.transactionHash!=null&&x.event.equals("返金"),"proven wallet refund");
+        String purchase="注文の確認\n注文番号：ORDER-EXAMPLE123\n注文金額：1234円\n注文日：2026年12月20日\n商品名：鉄道模型";
+        x=ReceiptCandidate.fromNotification("jp.co.yahoo.android.yshopping","ご注文の確認",purchase);
+        check(x!=null&&"Yahoo!ショッピング".equals(x.service)&&"注文".equals(x.event)&&x.transactionHash==null&&x.purchaseHash.equals(ReceiptCandidate.hash("purchase:Yahoo!ショッピング:ORDER-EXAMPLE123")),"new shop order hash, never payment");
+        ReceiptCandidate mail=ReceiptCandidate.fromNotification(gmail,"Yahoo!ショッピング",purchase);
+        check(mail!=null&&x.purchaseHash.equals(mail.purchaseHash)&&mail.transactionHash==null,"cross channel order hash");
+        check(ReceiptCandidate.fromNotification("jp.co.yahoo.android.paypayfleamarket","値下げおすすめ","ご注文の確認 1234円")==null,"shopping promotion excluded");
+        check(ReceiptCandidate.fromNotification("jp.co.yahoo.android.paypayfleamarket","購入されました","注文確認 1234円")==null,"seller notice excluded");
+        check(ReceiptCandidate.fromNotification("com.monotaro.monotarobasket","ご注文の確認",purchase).service.equals("モノタロウ"),"Monotaro reference");
+        check(ReceiptCandidate.fromNotification(gmail,"ホビーセンターカトー（オンライン）",purchase).service.equals("ホビーセンターカトー（オンライン）"),"Kato email reference");
+        check(ReceiptCandidate.fromNotification("com.kouzoh.mercari","購入完了",purchase).service.equals("メルカリ"),"Mercari purchase separate");
+        check(ReceiptCandidate.fromNotification("jp.co.rakuten.pay","楽天Edy 支払い完了","決済金額：100円").service.equals("楽天Edy"),"Edy reference distinct from Rakuten cash");
+        check(ReceiptCandidate.fromNotification("jp.co.westjr.android.icocaapp","チャージ完了","1000円").transactionHash==null,"ICOCA charge reference only");
+        check(ReceiptCandidate.fromNotification("com.mobilesuica.msb.android","セキュリティ確認","支払い完了 100円")==null,"sensitive notification excluded");
+        String au="支払い金額：500円\n取引番号：AU-TEST123456\n取引日時：2026/12/20 15:10:11\n支払い方法：au PAY 残高\n取引先：テスト店\n取引後残高：1500円";
+        x=ReceiptCandidate.fromNotification("jp.auone.wallet","支払い完了",au);
+        check(x!=null&&"au PAY残高".equals(x.method)&&x.transactionHash.equals(ReceiptCandidate.hash("wallet:au PAY:AU-TEST123456"))&&x.afterBalance==1500L,"explicit complete au wallet proof");
+        check(ReceiptCandidate.fromNotification("jp.auone.wallet","支払い完了",au.replace("au PAY 残高","クレジット")).transactionHash==null,"au wallet funding unknown");
+        check(ReceiptCandidate.fromNotification(gmail,"au PAY 支払い完了",au).transactionHash==null,"au email reference only");
+        check(ReceiptCandidate.fromNotification(gmail,"au PAY ご利用内容のお知らせ","ご利用金額：500円").amount==500L,"au usage mail reference");
+        check(ReceiptCandidate.fromNotification(gmail,"au PAY ご利用内容のお知らせ","残高：500円")==null,"balance is not payment");
         System.out.println("PASS: "+count+" receipt metadata and privacy cases");
     }
 }

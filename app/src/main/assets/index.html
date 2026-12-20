@@ -1125,7 +1125,7 @@ function paidySettlementPanel(period){
 let paymentSelection='PayPay',paymentRange='month',paymentYear=today().slice(0,4);
 function electronicServiceName(name){return String(name||'その他電子決済').replace(/（未確認）$/,'')}
 function electronicServiceOptions(s){
- return [...new Set(['PayPay','Amazon','Paidy',...Object.keys(paymentBrands),'その他電子決済',...(s.notificationRecords||[]).map(r=>r.service),...s.entries.map(paymentOf).filter(Boolean).map(electronicServiceName)])];
+ return [...new Set(['PayPay','Amazon','Paidy',...Object.keys(paymentBrands),'その他電子決済',...(s.notificationRecords||[]).filter(r=>!LedgerNotifications.isPurchaseService(r.service)).map(r=>r.service),...s.entries.map(paymentOf).filter(Boolean).map(electronicServiceName)])];
 }
 function orderMemo(g){return knownOrderSummary(g).replace(/\s*【Amazon】\s*$/i,'').trim()||'商品未確認'}
 function electronicRows(s,period,service){
@@ -1336,7 +1336,7 @@ function purchaseHistoryBook(s,period){
   const display=purchaseHistoryDisplay(r,s);return {kind:r.kind,editRef:r.editRef||r.links?.[0],values:[ledgerDate(r.date,display.time,r.dateBasis),display.site,ledgerDetailLayout(display.memo),r.kind==='income'?(r.amount===null?'未確認':yen(r.amount)):'',r.kind==='expense'?(r.amount===null?'未確認':yen(r.amount)):'',r.amount===null?'未確認':yen(r.amount)]};
  });
  for(const r of LedgerNotifications.visibleRecords(s,period).filter(r=>['注文','支払い','返金'].includes(r.event))){
-  rows.push({kind:'expense',values:[ledgerDate(LedgerNotifications.displayDate(r),'',LedgerNotifications.dateBasis(r)),r.details?.merchant||r.service,LedgerNotifications.displayMemo(r,yen)+'（通知参考・集計外）','','','']});
+  rows.push({kind:'expense',values:[ledgerDate(LedgerNotifications.displayDate(r),'',LedgerNotifications.dateBasis(r)),LedgerNotifications.isPurchaseService(r.service)?r.service:r.details?.merchant||r.service,LedgerNotifications.displayMemo(r,yen)+'（通知参考・集計外）','','','']});
  }
  rows.push({kind:'total',values:['','','入出金合計（参考）',yen(totals.income),yen(totals.expense),netYen(totals.income-totals.expense)]});
  return {title:'購入履歴（参考）',headers:purchaseHistoryHeaders,rows,note:purchaseHistoryNote};

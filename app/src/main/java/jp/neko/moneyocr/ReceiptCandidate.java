@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.Normalizer;
 import java.util.Collections;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
@@ -22,7 +23,9 @@ final class ReceiptCandidate {
         }
     }
     static final Map<String,Source> SOURCES;
-    static final String[] SERVICES={"PayPay","Amazon","Paidy","Uber Eats","メルペイ","楽天ペイ","d払い","Google Play","Yahoo!ショッピング","その他"};
+    static final String[] SERVICES={"PayPay","Amazon","Paidy","Uber Eats","メルペイ","楽天ペイ","d払い","Google Play","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","ICOCA","PASMO","WAON","nanaco","FamiPay","楽天Edy","QUICPay","iD","その他"};
+    private static final Set<String> PURCHASE_SERVICES=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工")));
+    private static final Set<String> EXPANDED_SERVICES=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","ICOCA","PASMO","WAON","nanaco","FamiPay","楽天Edy","QUICPay","iD")));
     static {
         Map<String,Source> m=new LinkedHashMap<>();
         add(m,"jp.ne.paypay.android.app","PayPay","PayPay",false);
@@ -35,6 +38,24 @@ final class ReceiptCandidate {
         add(m,"com.android.vending","Google Play","Google Play",false);
         add(m,"com.google.android.gm","Gmail（領収・注文通知のみ）","",true);
         add(m,"jp.co.yahoo.android.ymail","Yahoo!メール（領収・注文通知のみ）","",true);
+        // Exact package IDs verified against the official developers’ Google Play listings.
+        add(m,"jp.auone.wallet","au PAY","au PAY",false);
+        add(m,"com.mobilesuica.msb.android","Suica","Suica",false);
+        add(m,"jp.co.westjr.android.icocaapp","ICOCA","ICOCA",false);
+        add(m,"com.mobilepasmo.android","PASMO","PASMO",false);
+        add(m,"waon.app","WAON","WAON",false);
+        add(m,"jp.nanaco.android","nanaco","nanaco",false);
+        add(m,"jp.co.family.familymart_app","FamiPay","FamiPay",false);
+        add(m,"jp.co.yahoo.android.yshopping","Yahoo!ショッピング","Yahoo!ショッピング",false);
+        add(m,"jp.co.yahoo.android.paypayfleamarket","Yahoo!フリマ","Yahoo!フリマ",false);
+        add(m,"com.monotaro.monotarobasket","モノタロウ","モノタロウ",false);
+        add(m,"jp.surugaya.android","駿河屋","駿河屋",false);
+        add(m,"jp.co.joshin.Joshin","Joshin web","Joshin web",false);
+        add(m,"mobi.abcmart.app","ABC-MART","ABC-MART",false);
+        add(m,"jp.co.bookoff.bookoffapp","ブックオフ","ブックオフ",false);
+        add(m,"jp.co.mcdonalds.android","マクドナルド","マクドナルド",false);
+        add(m,"jp.co.sej.app","セブンイレブン","セブンイレブン",false);
+        add(m,"jp.dreambrain.adiorama","ケンタッキーフライドチキン","ケンタッキーフライドチキン",false);
         SOURCES=Collections.unmodifiableMap(m);
     }
     private static void add(Map<String,Source> m,String pkg,String label,String service,boolean mail){
@@ -42,22 +63,25 @@ final class ReceiptCandidate {
     }
     // Reject auth, security and sales/marketing messages even if they contain amounts.
     private static final Pattern BLOCK=Pattern.compile("認証|確認コード|承認コード|ワンタイム|ログイン|パスワード|セキュリティ|不正利用|本人確認|暗証|クーポン|キャンペーン|広告|ポイント最大|お得情報|verification|passcode|password|one.time|sign.in|security|otp|coupon|campaign",Pattern.CASE_INSENSITIVE);
-    private static final Pattern COMPLETED_PAYMENT=Pattern.compile("支払(?:い)?(?:が)?(?:完了|しました|されました|を完了)|決済(?:が)?(?:完了|しました|されました)|お支払い(?:完了|のお知らせ)|ご利用(?:のお知らせ|がありました|通知)|領収書|receipt|payment (?:complete|successful|received)|paid successfully",Pattern.CASE_INSENSITIVE);
-    private static final Pattern ORDER=Pattern.compile("注文(?:確認|完了|確定|受付|を受け付け|を承り|しました)|ご注文(?:ありがとう|を確認|の確認|内容)|購入(?:完了|しました)|ご購入(?:ありがとう|の確認)|purchase (?:complete|confirmation)|order (?:confirmed|confirmation|received|placed)|thank you for your order",Pattern.CASE_INSENSITIVE);
+    private static final Pattern COMPLETED_PAYMENT=Pattern.compile("支払(?:い)?(?:が)?(?:完了|しました|されました|を完了)|決済(?:が)?(?:完了|しました|されました)|お支払い(?:完了|のお知らせ)|ご利用(?:内容)?(?:のお知らせ|がありました|通知)|領収書|receipt|payment (?:complete|successful|received)|paid successfully",Pattern.CASE_INSENSITIVE);
+    private static final Pattern ORDER=Pattern.compile("注文(?:の確認|確認|完了|確定|受付|を受け付け|を承り|しました)|ご注文(?:ありがとう|を確認|の確認|内容)|購入(?:完了|しました)|ご購入(?:ありがとう|の確認)|purchase (?:complete|confirmation)|order (?:confirmed|confirmation|received|placed)|thank you for your order",Pattern.CASE_INSENSITIVE);
     private static final Pattern REFUND=Pattern.compile("返金(?:が)?(?:完了|されました|しました)|払い戻し(?:が)?(?:完了|されました)|refund(?:ed| complete| processed)",Pattern.CASE_INSENSITIVE);
     private static final Pattern CHARGE=Pattern.compile("チャージ(?:が)?(?:完了|しました|されました)|top.?up (?:complete|successful)|charged successfully",Pattern.CASE_INSENSITIVE);
     private static final Pattern POINTS=Pattern.compile("ポイント(?:が)?(?:付与|獲得|還元)(?:されました|しました|完了)?|points (?:earned|awarded)",Pattern.CASE_INSENSITIVE);
     private static final Pattern BILL=Pattern.compile("請求(?:額|金額|確定|のお知らせ)|お支払い(?:期限|予定)|請求書|invoice|bill(?:ing)? statement|payment due",Pattern.CASE_INSENSITIVE);
     private static final Pattern CANCEL=Pattern.compile("キャンセル|取消|取り消し|失敗|未完了|未払い|支払(?:い)?予定|payment failed|payment pending|declined|cancelled|canceled",Pattern.CASE_INSENSITIVE);
     private static final Pattern MONEY=Pattern.compile("(?<![0-9.,-])(?:[¥￥]\\s*([0-9][0-9,]{0,12})(?![0-9,.])|([0-9][0-9,]{0,12})\\s*円)(?![0-9])");
+    // Expanded shopping apps also send many seller, advertising and delivery messages.
+    private static final Pattern NON_PURCHASE=Pattern.compile("おすすめ|セール|特価|値下げ|発売|予約受付開始|販売開始|抽選|発送通知|配達予定|配送状況|売れました|購入されました|売上|買取|査定|出品|落札されました|sale ends|listing|your item sold",Pattern.CASE_INSENSITIVE);
+    private static final Pattern EXPLICIT_PAYMENT=Pattern.compile("支払(?:い)?(?:が)?(?:完了|しました|されました|を完了)|決済(?:が)?(?:完了|しました|されました)|お支払い完了|payment (?:complete|successful)|paid successfully",Pattern.CASE_INSENSITIVE);
     final String service,event,origin, fingerprint;
     final Long amount;
     final String transactionHash, transactionDate, transactionTime, merchant, method;
-    String detailDate, dateBasis, productName, detailMerchant, referenceHash, orderId;
+    String detailDate, dateBasis, productName, detailMerchant, referenceHash, orderId, purchaseHash;
     Long afterBalance;
     private ReceiptCandidate withProof(String id,String date,String time,String merchant,String method){
         ReceiptCandidate result=new ReceiptCandidate(service,event,origin,amount,fingerprint,id,date,time,merchant,method);
-        result.detailDate=detailDate;result.dateBasis=dateBasis;result.productName=productName;result.detailMerchant=detailMerchant;result.referenceHash=referenceHash;result.orderId=orderId;result.afterBalance=afterBalance;return result;
+        result.detailDate=detailDate;result.dateBasis=dateBasis;result.productName=productName;result.detailMerchant=detailMerchant;result.referenceHash=referenceHash;result.orderId=orderId;result.purchaseHash=purchaseHash;result.afterBalance=afterBalance;return result;
     }
     private ReceiptCandidate(String service,String event,String origin,Long amount,String fingerprint){
         this(service,event,origin,amount,fingerprint,null,null,null,null,null);
@@ -76,8 +100,8 @@ final class ReceiptCandidate {
     /** Mail sender display names are not authenticated. Require a recognizable label in the visible title. */
     private static String mailService(String title){
         String t=title.trim().toLowerCase(Locale.ROOT);
-        String[] names={"amazon.co.jp","amazon","paypay","ペイペイ","paidy","ペイディ","uber eats","ウーバーイーツ","メルペイ","メルカリ","楽天ペイ","d払い","google play","yahoo!ショッピング","yahoo! japan ショッピング"};
-        String[] out={"Amazon","Amazon","PayPay","PayPay","Paidy","Paidy","Uber Eats","Uber Eats","メルペイ","メルペイ","楽天ペイ","d払い","Google Play","Yahoo!ショッピング","Yahoo!ショッピング"};
+        String[] names={"amazon.co.jp","amazon","paypay","ペイペイ","paidy","ペイディ","uber eats","ウーバーイーツ","メルペイ","メルカリ","楽天ペイ","d払い","google play","yahoo!ショッピング","yahoo! japan ショッピング","yahooショッピング","yahoo!フリマ","paypayフリマ","モノタロウ","monotaro","駿河屋","joshin web","abc-mart","ブックオフ","bookoff","マクドナルド","セブンイレブン","セブン-イレブン","ケンタッキーフライドチキン","kfc","ホビーセンターカトー(オンライン)","ホビーセンターカトーオンラインショップ","ホビーセンターカトー","katoオンライン","evangelion store","エヴァンゲリオンストア","タグアーツ","東豊精工","au pay","モバイルsuica","suica","モバイルicoca","icoca","モバイルpasmo","pasmo","waon","nanaco","ファミペイ","famipay","楽天edy","quicpay","id決済"};
+        String[] out={"Amazon","Amazon","PayPay","PayPay","Paidy","Paidy","Uber Eats","Uber Eats","メルペイ","メルカリ","楽天ペイ","d払い","Google Play","Yahoo!ショッピング","Yahoo!ショッピング","Yahoo!ショッピング","Yahoo!フリマ","Yahoo!フリマ","モノタロウ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","ブックオフ","マクドナルド","セブンイレブン","セブンイレブン","ケンタッキーフライドチキン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","ホビーセンターカトー（オンライン）","ホビーセンターカトー（オンライン）","ホビーセンターカトー（オンライン）","EVANGELION STORE","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","Suica","ICOCA","ICOCA","PASMO","PASMO","WAON","nanaco","FamiPay","FamiPay","楽天Edy","QUICPay","iD"};
         for(int i=0;i<names.length;i++){
             String name=names[i];
             if(t.equals(name)||t.startsWith(name+" ")||t.startsWith(name+":")||t.startsWith(name+"：")||t.startsWith(name+"【")||t.startsWith("【"+name+"】"))return out[i];
@@ -89,9 +113,28 @@ final class ReceiptCandidate {
         String t=normalized(title),b=normalized(body);
         String service=source.mail?mailService(t):source.service;
         if(service==null)return null;
-        String text=t+"\n"+b;
-        ReceiptCandidate candidate=parse(service,source.label,text);
+        String text=t+"\n"+b, origin=source.label;
+        // Mercari purchase and Rakuten Edy are separate from wallet funding.
+        if(!source.mail&&service.equals("メルペイ")&&matches(ORDER,text)&&!matches(COMPLETED_PAYMENT,text)){
+            service="メルカリ";origin="メルカリ（購入通知）";
+        }
+        if(!source.mail&&service.equals("楽天ペイ")&&t.toLowerCase(Locale.ROOT).matches(".*楽天edy.*")){
+            service="楽天Edy";origin="楽天ペイ（楽天Edy）";
+        }
+        // Reference-only new services: require an explicit completed event or
+        // a completed order/charge/refund; "usage notice" alone is not enough.
+        boolean auUsage=service.equals("au PAY")&&matches(COMPLETED_PAYMENT,text)&&field(text,"ご利用金額|利用金額","(?:[¥￥] ?[0-9,]+|[0-9,]+ ?円)")!=null;
+        if(EXPANDED_SERVICES.contains(service)&&(!matches(EXPLICIT_PAYMENT,text)&&!matches(ORDER,text)&&!matches(REFUND,text)&&!matches(CHARGE,text)&&!auUsage||matches(NON_PURCHASE,text)))return null;
+        ReceiptCandidate candidate=parse(service,origin,text);
         if(candidate==null)return null;
+        if(PURCHASE_SERVICES.contains(service)){
+            if(!candidate.event.equals("注文")&&!candidate.event.equals("支払い")&&!candidate.event.equals("返金")&&!candidate.event.equals("要確認"))return null;
+            if(candidate.event.equals("注文")){
+                String order=field(text,"注文番号|注文ID|購入ID|注文識別番号","[A-Za-z0-9][A-Za-z0-9._-]{5,127}");
+                if(order!=null)candidate.purchaseHash=hash("purchase:"+service+":"+order);
+            }
+            return candidate; // order/payment notice is never wallet proof
+        }
         // Explicit receipt identifiers are reference-only unless the existing
         // complete direct-app proof below succeeds. Never treat a mail as payment proof.
         if(service.equals("PayPay")&&candidate.event.equals("支払い")){
@@ -110,6 +153,7 @@ final class ReceiptCandidate {
             case "楽天ペイ":methods="楽天キャッシュ";break;
             case "d払い":methods="d払い残高";break;
             case "Google Play":methods="Google Play残高";break;
+            case "au PAY":methods="au PAY 残高|au PAY残高";break;
             default:return candidate;
         }
         boolean refund=candidate.event.equals("返金");
@@ -128,6 +172,7 @@ final class ReceiptCandidate {
             !(refund?matches(REFUND,text):matches(Pattern.compile("支払(?:い)?(?:が)?(?:完了|しました|されました|を完了)|決済(?:が)?(?:完了|しました|されました)|お支払い完了"),text)))return candidate;
         String date=stamp.substring(0,10).replace('/','-'),time=stamp.substring(11);
         try{java.time.LocalDate.parse(date);java.time.LocalTime.parse(time);}catch(java.time.DateTimeException bad){return candidate;}
+        if(service.equals("au PAY"))method="au PAY残高";
         candidate.afterBalance=method.equals("PayPayポイント")?null:after;
         String id=hash((service.equals("PayPay")?"paypay:":"wallet:"+service+":")+number);
         if(service.equals("PayPay"))candidate.referenceHash=id;
@@ -163,7 +208,7 @@ final class ReceiptCandidate {
         }catch(RuntimeException ignored){}
     }
     private static Long referenceAmount(String event,String text){
-        String label=event.equals("注文")?"注文合計|注文金額|合計金額|合計":event.equals("支払い")?"支払い金額|お支払い金額|決済金額|支払金額":event.equals("返金")?"返金金額|返金額":null;
+        String label=event.equals("注文")?"注文合計|注文金額|合計金額|合計":event.equals("支払い")?"支払い金額|お支払い金額|決済金額|支払金額|ご利用金額|利用金額":event.equals("返金")?"返金金額|返金額":null;
         if(label==null)return amount(text);
         Matcher m=Pattern.compile("(?m)^[ \\t]*(?:"+label+")[ \\t]*[:：][ \\t]*(.*)$").matcher(text);
         Set<Long> values=new LinkedHashSet<>();boolean found=false;
