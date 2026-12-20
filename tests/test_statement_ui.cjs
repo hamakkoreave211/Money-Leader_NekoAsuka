@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
 const I=require('../app/src/main/assets/ledger-import.js'),crypto=require('node:crypto').webcrypto;
 const os=require('node:os');
-const chrome=process.env.CHROME_BIN||['google-chrome','google-chrome-stable'].map(x=>cp.spawnSync('which',[x],{encoding:'utf8'}).stdout?.trim()).find(Boolean);
+const chrome=process.env.CHROME_BIN||['google-chrome','google-chrome-stable','chromium'].map(x=>cp.spawnSync('which',[x],{encoding:'utf8'}).stdout?.trim()).find(Boolean);
 if(!chrome){if(process.env.CI)throw Error('Chrome is required for bank statement UI regression in CI');console.log('SKIP: Chrome binary not available for statement UI check');process.exit(0)}
 const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.statement-ui-test-'+process.pid+'.html');
 (async()=>{
@@ -56,19 +56,45 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(state.bankEntries.length===2,'rows committed');check(dataRevision(state)===oldRevision+1,'one P revision');
    check(state.bankEntries.every(x=>x.category==='その他'&&x.bankImportUnclassified),'fallback category');
    check(bankBalances(state,'2026-12-31').get('y')===10500,'bank balance');
+   const beforeClassify=JSON.stringify(state.bankAccounts),originalFacts=state.bankEntries.map(x=>[x.id,x.date,x.kind,x.amount,x.accountId,x.passbookBalance,x.documentEvidence]);
    const acc=accounting(state,'2026-12');
    check(acc.totals.income.get('その他')===1000&&acc.totals.expense.get('その他')===500,'other income and expense');
    check(statementData(state,'2026-12').income===1000&&statementData(state,'2026-12').expense===500,'PDF data reflected');
    switchTab('bank');bankSelected='y';bankMonth='2026-12';renderBank();
    $('bank').querySelector('tr[aria-label="取引を編集"] td').click();
    let d=document.querySelector('dialog[open]');check(!!d,'bank cell editor');
-   d.querySelectorAll('select')[2].value='給与';[...d.querySelectorAll('button')].find(b=>b.textContent==='保存').click();
+   check(d.querySelectorAll('select')[2].value==='その他（未確認）','unconfirmed default');
+   const save=()=>[...document.querySelector('dialog[open]').querySelectorAll('button')].find(b=>b.textContent==='保存').click();
+   d.querySelector('input[type="text"]').value='仮の内訳';
+   save();
+   check(state.bankEntries.find(x=>x.kind==='income').bankImportUnclassified,'memo edit retains pending');
+   check(accounting(state,'2026').totals.income.get('その他')===1000,'annual provisional income');
+   const bankIncome=()=>editBankEntry(state.bankAccounts.find(x=>x.id==='y'),state.bankEntries.find(x=>x.kind==='income'));
+   const pickCategory=category=>{const sel=document.querySelector('dialog[open]').querySelectorAll('select')[2];sel.value=category;check(sel.value===category,'category available: '+category);save()};
+   bankIncome();pickCategory('その他');
+   check(!state.bankEntries.find(x=>x.kind==='income').bankImportUnclassified,'confirm other explicitly');
+   check(accounting(state,'2026-12').totals.income.get('その他')===1000,'confirmed other income unchanged');
+   bankIncome();pickCategory('給与');
    check(accounting(state,'2026-12').totals.income.get('給与')===1000,'bank cell classification propagated');
    switchTab('accounts');accountingMonth='2026-12';renderAccounts();
    const row=[...$('accounts').querySelectorAll('.general-ledger tr[aria-label="取引を編集"]')].find(x=>x.textContent.includes('¥500'));
    check(!!row,'general ledger row');row.querySelector('td').click();
    d=document.querySelector('dialog[open]');check(!!d,'general ledger cell editor');
-   d.querySelectorAll('select')[2].value='現金振替';[...d.querySelectorAll('button')].find(b=>b.textContent==='保存').click();
+   check(d.querySelectorAll('select')[2].value==='その他（未確認）','general ledger unconfirmed');
+   pickCategory('食料品');
+   const classified=state.bankEntries.find(e=>e.kind==='expense');
+   check(!classified.bankImportUnclassified,'formal expense category confirmed');
+   for(const period of ['2026-12','2026']){
+    const totals=accounting(state,period).totals;
+    check(totals.income.get('給与')===1000&&!totals.income.get('その他'),'income moved once '+period);
+    check(totals.expense.get('食料品')===500&&!totals.expense.get('その他'),'expense moved once '+period);
+   }
+   const report=statementData(state,'2026-12');check(report.net===500&&report.expenseRows.some(r=>r.name==='食料品'&&r.amount===500),'PDF expense classification and net');
+   check(JSON.stringify(state.bankAccounts)===beforeClassify,'account opening and official balances unchanged');
+   check(JSON.stringify(state.bankEntries.map(x=>[x.id,x.date,x.kind,x.amount,x.accountId,x.passbookBalance,x.documentEvidence]))===JSON.stringify(originalFacts),'original bank facts and ids unchanged');
+   const legacy={...state,bankEntries:state.bankEntries.map(e=>({...e,category:e.kind==='income'?'未分類（要確認）':'その他（未確認）'}))};
+   check(accounting(legacy,'2026-12').totals.income.get('その他')===1000&&accounting(legacy,'2026-12').totals.expense.get('その他')===500,'legacy pending labels aggregate other');
+   editBankEntry(state.bankAccounts.find(x=>x.id==='y'),classified);pickCategory('現金振替');
    check(accounting(state,'2026-12').rows.some(x=>x.transfer&&x.kind==='income'&&x.amount===500),'cash transfer mirror');
    check(statementData(state,'2026-12').expense===0,'report reclassified');
    check(dataRevision(state)===oldRevision+1,'edit does not increase P');

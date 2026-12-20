@@ -142,7 +142,7 @@ function suggestions(rows,state,accountId,categories){
  const claims=new Map();
  for(const r of rows)for(const m of r.match)claims.set(m.id,(claims.get(m.id)||0)+1);
  const available=(kind,category)=>(categories[kind]||[]).includes(category);
- const ordinary=c=>!['未分類（要確認）','現金振替','口座間振替','Paidy','ポイント還元','残高還元','還元（内訳未確認）','ポイント・残高獲得'].includes(c);
+ const ordinary=c=>!['未分類（要確認）','その他（未確認）','現金振替','口座間振替','Paidy','ポイント還元','残高還元','還元（内訳未確認）','ポイント・残高獲得'].includes(c);
  for(const r of rows){
   const key=memoKey(r.memo),match=r.match[0];
   if(r.split||r.exact.length||r.other.length)continue;
@@ -150,7 +150,7 @@ function suggestions(rows,state,accountId,categories){
    choices[r.key]={action:'match',id:match.id,reason:'日付・金額・摘要が一致する既存明細'};continue;
   }
   if(!r.canAdd||r.same.length||genericMemo(key)||specialMemo(key))continue;
-  const known=history.filter(x=>!x.bankImportUnclassified&&x.kind===r.kind&&priorMemoKeys(x).has(key)),seen=new Set(known.map(x=>x.category));
+  const known=history.filter(x=>!['未分類（要確認）','その他（未確認）'].includes(x.category)&&!(x.bankImportUnclassified&&x.category==='その他')&&x.kind===r.kind&&priorMemoKeys(x).has(key)),seen=new Set(known.map(x=>x.category));
   // A conflicting past classification deliberately blocks the keyword fallback.
   if(seen.size>1)continue;
   let category='',reason='';
