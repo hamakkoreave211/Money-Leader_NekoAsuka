@@ -58,3 +58,17 @@ let sequence=0;const autoPlan=B.prepareRegistration(autoCombined,autoBase,'a',su
 const reRows=B.candidates(autoCombined,autoPlan.next,'a');assert.equal(Object.keys(B.suggestions(reRows,autoPlan.next,'a',autoCats)).length,0);
 const duplicateClaims=[...as,{...as[11],key:'other-match',balance:999}];assert.equal(B.suggestions(duplicateClaims,autoBase,'a',autoCats)['11'],undefined);
 console.log('PASS: conservative category suggestions, learned memo and exact match, conflicting/related/unknown/settlement held, group classification and repeated import protection');
+const bulkState={bankAccounts:[{id:'a',opening:0,manager:'自己管理'}],bankEntries:[],entries:[],paypayTransactions:[]};
+const bulkBatch=B.combine([B.yucho(header+data)]);
+let seq=0;
+const bulk=B.prepareBulk(bulkBatch,bulkState,'a',autoCats,()=> 'bulk-'+(++seq));
+assert.equal(bulk.pending,2);assert(bulk.added.every(e=>e.category==='その他'&&e.bankImportUnclassified));assert.equal(bulk.added.length,2);assert.equal(bulk.observedCount,2);
+assert.deepEqual(bulk.next.bankAccounts[0].officialBalances,[{date:'2026-12-01',amount:11000},{date:'2026-12-02',amount:10500}]);
+assert.equal(bulk.next.bankAccounts[0].opening,0);
+assert.equal(B.prepareBulk(bulkBatch,bulk.next,'a',autoCats,()=> 'repeat').changes,0);
+const sameDayConflict={...bulkState,bankEntries:[{id:'r',accountId:'a',date:'2026-12-02',kind:'expense',amount:999,category:'趣味'}]};
+const conflictPlan=B.prepareBulk(bulkBatch,sameDayConflict,'a',autoCats,()=> 'conflict-'+(++seq));
+assert.equal(conflictPlan.referenceConflicts,1);assert.equal(conflictPlan.next.bankAccounts[0].officialBalances.length,1);
+const related={...bulkState,entries:[{date:'2026-12-02',amount:500}]};
+assert.equal(B.prepareBulk(bulkBatch,related,'a',autoCats,()=> 'rel-'+(++seq)).pending,2);
+console.log('PASS: bulk records ambiguous classification as other income/expense, official residuals, replay protection, conflicts hold and confirmed balances preserve original opening');

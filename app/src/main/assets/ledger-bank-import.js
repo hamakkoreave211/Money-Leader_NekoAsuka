@@ -128,7 +128,7 @@ function candidates(combined,state,accountId){
  });
 }
 
-// Only propose high-confidence classifications; all other rows stay pending.
+// Only propose high-confidence classifications; bulk import assigns the rest to その他.
 // A bank memo without a counterparty is not a repeatable learning signal.
 const memoKey=v=>norm(v).toUpperCase().replace(/[\s　／/()（）・:：]/g,'');
 const genericMemo=v=>!v||/^(?:入金|出金|収入|支出|摘要なし|銀行|他行|タコウ|振込|フリコミ|振替|フリカエ|口座振替|引落|引き落とし|振込入金|振込出金|入金銀行|出金銀行|入金タコウ|出金タコウ|入金他行|出金他行|テスト|明細)$/.test(v);
@@ -142,7 +142,7 @@ function suggestions(rows,state,accountId,categories){
  const claims=new Map();
  for(const r of rows)for(const m of r.match)claims.set(m.id,(claims.get(m.id)||0)+1);
  const available=(kind,category)=>(categories[kind]||[]).includes(category);
- const ordinary=c=>!['現金振替','口座間振替','Paidy','ポイント還元','残高還元','還元（内訳未確認）','ポイント・残高獲得'].includes(c);
+ const ordinary=c=>!['未分類（要確認）','現金振替','口座間振替','Paidy','ポイント還元','残高還元','還元（内訳未確認）','ポイント・残高獲得'].includes(c);
  for(const r of rows){
   const key=memoKey(r.memo),match=r.match[0];
   if(r.split||r.exact.length||r.other.length)continue;
@@ -150,7 +150,7 @@ function suggestions(rows,state,accountId,categories){
    choices[r.key]={action:'match',id:match.id,reason:'日付・金額・摘要が一致する既存明細'};continue;
   }
   if(!r.canAdd||r.same.length||genericMemo(key)||specialMemo(key))continue;
-  const known=history.filter(x=>x.kind===r.kind&&priorMemoKeys(x).has(key)),seen=new Set(known.map(x=>x.category));
+  const known=history.filter(x=>!x.bankImportUnclassified&&x.kind===r.kind&&priorMemoKeys(x).has(key)),seen=new Set(known.map(x=>x.category));
   // A conflicting past classification deliberately blocks the keyword fallback.
   if(seen.size>1)continue;
   let category='',reason='';
@@ -195,14 +195,58 @@ function prepareRegistration(combined,state,accountId,choices,categories,makeId,
    used.add(c.id);matched.push(next[i]);continue;
   }
   if(c.action!=='add'||!r.canAdd||!categories[r.kind]?.includes(c.category))fail('登録方法・勘定科目を確認してください。');
-  if(r.other.length&&!c.reviewed)fail('関連取引候補を確認してください。');
+  if(r.other.length&&!c.reviewed&&!c.bulkUnclassified)fail('関連取引候補を確認してください。');
   const id=makeId();
   if(typeof id!=='string'||!id||next.some(x=>x.id===id))fail('明細IDの重複を検出しました。');
-  const value={id,accountId,date:r.date,kind:r.kind,amount:r.amount,passbookBalance:r.balance,category:c.category,memo:normalizeMemo(r.memo,r.kind),documentEvidence:[{source:'bankApp',date:r.date,kind:r.kind,amount:r.amount,memo:r.memo,balance:r.balance}]};
+  const value={id,accountId,date:r.date,kind:r.kind,amount:r.amount,passbookBalance:r.balance,category:c.category,...(c.bulkUnclassified?{bankImportUnclassified:true}:{}),memo:normalizeMemo(r.memo,r.kind),documentEvidence:[{source:'bankApp',date:r.date,kind:r.kind,amount:r.amount,memo:r.memo,balance:r.balance}]};
   next.push(value);added.push(value);
  }
  return {next:added.length+matched.length?{...state,bankEntries:next}:state,changes:added.length+matched.length,added,matched};
 }
-return {yucho,resona,compare,combine,candidates,suggestions,sameMemoGroup,prepareRegistration};
+
+const pendingCategory='その他';
+// The user confirms the imported official statements as a batch. Unknown accounting
+// classification does not prevent recording a verified bank movement.
+function prepareBulk(combined,state,accountId,categories,makeId,normalizeMemo=x=>x){
+ const rows=candidates(combined,state,accountId),choices=suggestions(rows,state,accountId,categories);
+ let held=0,already=0;
+ for(const r of rows){
+  if(choices[r.key])continue;
+  if(r.exact.length===1&&!r.split){already++;continue;}
+  // Same-bank uncertain duplicates remain held. Unknown classifications go to その他
+  // by user request; cross-account candidates remain flagged for later review.
+  if(r.canAdd&&!r.same.length){choices[r.key]={action:'add',category:pendingCategory,reviewed:false,bulkUnclassified:true};}
+  else held++;
+ }
+ const cats={income:[...new Set([...(categories.income||[]),pendingCategory])],expense:[...new Set([...(categories.expense||[]),pendingCategory])]};
+ const plan=prepareRegistration(combined,state,accountId,choices,cats,makeId,normalizeMemo);
+ const next=plan.next,account=(state.bankAccounts||[]).find(a=>a.id===accountId),existing=account.officialBalances||[],observed=new Map(existing.map(x=>[x.date,x.amount])),days=new Map(),all=(next.bankEntries||[]).filter(e=>e.accountId===accountId);
+ for(const r of rows){if(!days.has(r.date))days.set(r.date,[]);days.get(r.date).push(r)}
+ let observedCount=0,referenceConflicts=0;
+ for(const [day,dayRows] of days){
+  // Prefer a single official file covering all imported rows of that day; never
+  // guess an order across partial overlapping files with conflicting terminal balances.
+  const keys=new Set(dayRows.map(rowKey)),ends=[];
+  for(const result of combined.results||[]){
+   const inDay=result.rows.filter(r=>r.date===day);
+   if(inDay.length===keys.size&&inDay.every(r=>keys.has(rowKey(r))))ends.push(inDay.at(-1).balance);
+  }
+  if(!ends.length||new Set(ends).size!==1){referenceConflicts++;continue}
+  const amount=ends[0];
+  // A local row absent from the statement may follow the last official record.
+  // Do not silently treat a partial-day statement as an end-of-day checkpoint.
+  const local=all.filter(e=>e.date===day);
+  if(local.some(e=>!dayRows.some(r=>e.kind===r.kind&&e.amount===r.amount&&((e.passbookBalance??e.balance)==null||(e.passbookBalance??e.balance)===r.balance)))||
+    account.lastVerifiedBalance?.date===day&&account.lastVerifiedBalance.amount!==amount||
+    observed.has(day)&&observed.get(day)!==amount){referenceConflicts++;continue}
+  if(!observed.has(day)){observed.set(day,amount);observedCount++}
+ }
+ if(observed.size>20000)fail('公式残高の保存件数が上限を超えています。');
+ const officialBalances=[...observed].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,amount])=>({date,amount}));
+ const final=observedCount?{...next,bankAccounts:next.bankAccounts.map(a=>a.id===accountId?{...a,officialBalances}:a)}:next;
+ return {...plan,next:final,changes:plan.changes+observedCount,held,already,pending:plan.added.filter(e=>e.bankImportUnclassified).length,observedCount,referenceConflicts,latest:officialBalances.at(-1)||null};
+}
+
+return {yucho,resona,compare,combine,candidates,suggestions,sameMemoGroup,prepareRegistration,prepareBulk,pendingCategory};
 
 });
