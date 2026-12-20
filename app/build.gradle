@@ -9,8 +9,8 @@ android {
         minSdk 28
         targetSdk 34
         testInstrumentationRunner 'jp.neko.moneyocr.PdfSmokeInstrumentation'
-        versionCode 76
-        versionName '1.0.76'
+        versionCode 77
+        versionName '1.0.77'
     }
     buildTypes {
         release {

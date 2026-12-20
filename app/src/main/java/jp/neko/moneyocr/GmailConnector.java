@@ -19,6 +19,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.IOException;
 import java.net.URL;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import javax.net.ssl.SSLException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -37,20 +40,31 @@ final class GmailConnector {
     private static long generation;
     private static long jobGeneration=-1;
     private static boolean awaitingConsent;
+    private static volatile String activeStage="auth";
     private static Runnable completion;
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("ledger_gmail_connection_v1",Context.MODE_PRIVATE);}
     private static AuthorizationRequest request(){return AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(new Scope(SCOPE))).build();}
     private static synchronized boolean current(long g){return generation==g&&running;}
-    private static synchronized long begin(){if(running)return -1;running=true;return ++generation;}
-    private static synchronized void finish(Context c,long g,String status,Runnable done){
+    private static synchronized long begin(){if(running)return -1;running=true;activeStage="auth";return ++generation;}
+    private static synchronized void progress(Context c,long g,String stage){
+        if(current(g)){activeStage=stage;prefs(c).edit().putString("diagnostic",GmailDiagnostics.stage(stage)+"：処理中").apply();}
+    }
+    private static synchronized void finish(Context c,long g,String status,String diagnostic,Runnable done){
         if(!current(g))return;
-        running=false;awaitingConsent=false;jobGeneration=-1;completion=null;prefs(c).edit().putString("status",status).apply();if(done!=null)done.run();
+        running=false;awaitingConsent=false;jobGeneration=-1;completion=null;
+        prefs(c).edit().putString("status",status).putString("diagnostic",diagnostic).putLong("lastAttempt",System.currentTimeMillis()).apply();
+        schedule(c);
+        if(done!=null)done.run();
+    }
+    private static void authFailed(Context c,long g,Exception e,Runnable done){
+        int code=e instanceof ApiException?((ApiException)e).getStatusCode():0;
+        finish(c,g,"reauth","Google認可：認可処理に失敗"+(code!=0?"（コード "+code+"）":"")+"。",done);
     }
     static synchronized boolean schedule(Context c){
         JobScheduler s=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if(s==null)return false;
         int minutes=AutoSyncCoordinator.minutes(c);
-        if(!prefs(c).getBoolean("enabled",false)||minutes==0){s.cancel(JOB);return false;}
+        if(!prefs(c).getBoolean("enabled",false)||minutes==0||blocked(prefs(c).getString("status","off"))){s.cancel(JOB);return false;}
         try{
             JobInfo old=s.getPendingJob(JOB);
             if(old!=null&&old.getIntervalMillis()==minutes*60000L)return true;
@@ -58,61 +72,84 @@ final class GmailConnector {
                 .setPersisted(true).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(true).build())==JobScheduler.RESULT_SUCCESS;
         }catch(RuntimeException e){return false;}
     }
+    private static boolean blocked(String status){return "reauth".equals(status)||"api_error".equals(status)||"account_mismatch".equals(status)||"storage_error".equals(status);}
     static synchronized JSONObject snapshot(Context c)throws JSONException{
         SharedPreferences p=prefs(c);boolean enabled=p.getBoolean("enabled",false);
+        String persisted=p.getString("status","off");
+        if(!running&&"syncing".equals(persisted))persisted="retry";
         return new JSONObject().put("enabled",enabled).put("linked",enabled&&!p.getString("accountHash","").isEmpty())
-            .put("status",running?"syncing":p.getString("status","off")).put("lastSuccess",p.getLong("lastSuccess",0))
+            .put("status",running?"syncing":persisted).put("lastSuccess",p.getLong("lastSuccess",0))
+            .put("diagnostic",p.getString("diagnostic","")).put("lastAttempt",p.getLong("lastAttempt",0))
             .put("scheduled",schedule(c)).put("rows",enabled?ReceiptInbox.gmailList(c):new JSONArray());
     }
     static void connect(Activity a){
         long g=begin();if(g<0)return;
         Context c=a.getApplicationContext();
+        progress(c,g,"auth");
         try{
             Identity.getAuthorizationClient(a).authorize(request()).addOnSuccessListener(r->{
                 if(!current(g))return;
                 if(r.hasResolution()){
                     try{synchronized(GmailConnector.class){if(!current(g))return;awaitingConsent=true;}a.startIntentSenderForResult(r.getPendingIntent().getIntentSender(),REQUEST,null,0,0,0);}
-                    catch(Exception e){finish(c,g,"reauth",null);}
+                    catch(Exception e){authFailed(c,g,e,null);}
                 }else receive(c,g,r,true,null);
-            }).addOnFailureListener(e->finish(c,g,"reauth",null));
-        }catch(RuntimeException e){finish(c,g,"reauth",null);}
+            }).addOnFailureListener(e->authFailed(c,g,e,null));
+        }catch(RuntimeException e){authFailed(c,g,e,null);}
     }
     static void activityResult(Activity a,int result,Intent data){
         long g; synchronized(GmailConnector.class){g=generation;if(!running||!awaitingConsent)return;awaitingConsent=false;}
-        if(result!=Activity.RESULT_OK||data==null){finish(a,g,"cancelled",null);return;}
+        if(result!=Activity.RESULT_OK||data==null){finish(a,g,"cancelled",GmailDiagnostics.failure("auth","cancel"),null);return;}
         try{receive(a.getApplicationContext(),g,Identity.getAuthorizationClient(a).getAuthorizationResultFromIntent(data),true,null);}
-        catch(ApiException|RuntimeException e){finish(a,g,"reauth",null);}
+        catch(ApiException|RuntimeException e){authFailed(a,g,e,null);}
     }
     static synchronized void disconnect(Context c){
         generation++;running=false;awaitingConsent=false;jobGeneration=-1;Runnable done=completion;completion=null;if(done!=null)done.run();
         // Retain the account pin and staged records so a different account cannot mix transactions.
-        prefs(c).edit().putBoolean("enabled",false).putString("status","off").commit();schedule(c);
+        prefs(c).edit().putBoolean("enabled",false).putString("status","off").remove("diagnostic").commit();schedule(c);
     }
-    static void stopJob(Context c){synchronized(GmailConnector.class){if(running&&jobGeneration==generation){generation++;running=false;jobGeneration=-1;completion=null;prefs(c).edit().putString("status","retry").apply();}}}
+    static void stopJob(Context c){synchronized(GmailConnector.class){if(running&&jobGeneration==generation){generation++;running=false;jobGeneration=-1;completion=null;prefs(c).edit().putString("status","retry").putString("diagnostic",GmailDiagnostics.failure("schedule","job")).apply();}}}
     static boolean silent(Context context,boolean force,Runnable done){
         Context c=context.getApplicationContext();SharedPreferences p=prefs(c);
-        if(!p.getBoolean("enabled",false)||AutoSyncCoordinator.minutes(c)==0||(!force&&System.currentTimeMillis()-p.getLong("lastAttempt",0)<5*60000L))return false;
+        if(!p.getBoolean("enabled",false)||AutoSyncCoordinator.minutes(c)==0||blocked(p.getString("status","off"))||(!force&&System.currentTimeMillis()-p.getLong("lastAttempt",0)<5*60000L))return false;
         long g=begin();if(g<0)return false;
         synchronized(GmailConnector.class){if(!current(g))return false;if(done!=null){jobGeneration=g;completion=done;}}
-        p.edit().putLong("lastAttempt",System.currentTimeMillis()).apply();
+        p.edit().putLong("lastAttempt",System.currentTimeMillis()).apply();progress(c,g,"auth");
         try{
             Identity.getAuthorizationClient(c).authorize(request()).addOnSuccessListener(r->{
                 if(!current(g))return;
-                if(r.hasResolution())finish(c,g,"reauth",done);
+                if(r.hasResolution())finish(c,g,"reauth","Google認可：本人による再認証が必要です。",done);
                 else receive(c,g,r,false,done);
-            }).addOnFailureListener(e->finish(c,g,"reauth",done));
-        }catch(RuntimeException e){finish(c,g,"retry",done);}
+            }).addOnFailureListener(e->authFailed(c,g,e,done));
+        }catch(RuntimeException e){authFailed(c,g,e,done);}
         return true;
     }
     private static void receive(Context c,long g,AuthorizationResult result,boolean interactive,Runnable done){
         String token=result.getAccessToken();
-        if(token==null||token.isEmpty()||!result.getGrantedScopes().contains(SCOPE)){finish(c,g,"reauth",done);return;}
+        if(token==null||token.isEmpty()||result.getGrantedScopes()==null||!result.getGrantedScopes().contains(SCOPE)){
+            finish(c,g,"reauth",GmailDiagnostics.failure("auth","scope"),done);return;
+        }
+        progress(c,g,"profile");
         new Thread(()->{
-            String status="retry";
-            try{status=fetch(c,g,token,interactive);}
-            catch(HttpFailure e){status=(e.code==401||e.code==403)?"reauth":"retry";}
-            catch(Exception ignored){}
-            finish(c,g,status,done);
+            String status="retry",diagnostic="";
+            try{
+                status=fetch(c,g,token,interactive);
+                if("ready".equals(status)||"more".equals(status))diagnostic="Google認可・Gmail API通信成功。"+("more".equals(status)?"検索の続きがあります。":"検索完了。");
+                else if("account_mismatch".equals(status))diagnostic="最初に連携したGoogleアカウントと異なります。";
+                else if("reauth".equals(status))diagnostic=GmailDiagnostics.failure(activeStage,"account");
+                else if("full".equals(status))diagnostic="未保存明細の受信上限に達しました。";
+                else if("storage_error".equals(status))diagnostic=GmailDiagnostics.failure(activeStage,"storage");
+                else if("cursor_retry".equals(status)){status="retry";diagnostic=GmailDiagnostics.failure(activeStage,"cursor");}
+                else if(!"off".equals(status))diagnostic=GmailDiagnostics.failure(activeStage,"json");
+            }catch(HttpFailure e){
+                status=GmailDiagnostics.outcome(e.code,e.reason);diagnostic=GmailDiagnostics.http(activeStage,e.code,e.reason);
+                if(e.code==401&&current(g))try{Identity.getAuthorizationClient(c).clearToken(com.google.android.gms.auth.api.identity.ClearTokenRequest.builder().setToken(token).build());}catch(RuntimeException ignored){}
+            }catch(UnknownHostException e){diagnostic=GmailDiagnostics.failure(activeStage,"dns");}
+            catch(SocketTimeoutException e){diagnostic=GmailDiagnostics.failure(activeStage,"timeout");}
+            catch(SSLException e){diagnostic=GmailDiagnostics.failure(activeStage,"tls");}
+            catch(JSONException e){diagnostic=GmailDiagnostics.failure(activeStage,"json");}
+            catch(IOException e){diagnostic=GmailDiagnostics.failure(activeStage,"network");}
+            catch(Exception e){diagnostic=GmailDiagnostics.failure(activeStage,"other");}
+            finish(c,g,status,diagnostic,done);
         },"ledger-gmail-read").start();
     }
     private static String fetch(Context c,long g,String token,boolean interactive)throws Exception{
@@ -125,26 +162,28 @@ final class GmailConnector {
             if(!current(g))return "off";
             String old=p.getString("accountHash","");
             if(!old.isEmpty()&&!old.equals(pin))return "account_mismatch";
-            if(interactive&&!p.edit().putBoolean("enabled",true).putString("accountHash",pin).putLong("lastAttempt",System.currentTimeMillis()).commit())return "retry";
+            if(interactive&&!p.edit().putBoolean("enabled",true).putString("accountHash",pin).putString("status","syncing").putLong("lastAttempt",System.currentTimeMillis()).commit())return "storage_error";
             if(!p.getBoolean("enabled",false))return "off";
             schedule(c);
             anchor=p.getLong("scanAnchor",0);start=p.getLong("scanStart",0);page=p.getString("page","");
             if(anchor<=0||start<=0){anchor=System.currentTimeMillis();long completed=p.getLong("completedAnchor",0);start=completed<=0?anchor-30*DAY:Math.max(anchor-30*DAY,completed-DAY);page="";}
-            if(!p.edit().putLong("scanAnchor",anchor).putLong("scanStart",start).putString("page",page).commit())return "retry";
+            if(!p.edit().putLong("scanAnchor",anchor).putLong("scanStart",start).putString("page",page).commit())return "storage_error";
         }
         // Process one bounded page per run; fixed window and persisted cursor avoid starving old messages.
         long after=start/1000;
         String query=GmailReceipt.QUERY+" after:"+after+" before:"+(anchor/1000+1);
-        JSONObject list;
-        try{list=get("messages?maxResults=25&fields=messages(id),nextPageToken&includeSpamTrash=false&q="+enc(query)+(page.isEmpty()?"":"&pageToken="+enc(page)),token);}
-        catch(HttpFailure e){if(e.code==400&&!page.isEmpty()){synchronized(GmailConnector.class){if(current(g))p.edit().putString("page","").commit();}return "retry";}throw e;}
+        JSONObject list;progress(c,g,"list");
+        // The list response contains only IDs; avoid optional partial-response field masks.
+        try{list=get("messages?maxResults=25&includeSpamTrash=false&q="+enc(query)+(page.isEmpty()?"":"&pageToken="+enc(page)),token);}
+        catch(HttpFailure e){if(e.code==400&&!page.isEmpty()){synchronized(GmailConnector.class){if(current(g))p.edit().putString("page","").commit();}return "cursor_retry";}throw e;}
         JSONArray rows=list.optJSONArray("messages");if(rows==null)rows=new JSONArray();
         if(rows.length()>25)return "retry";
         for(int i=0;i<rows.length();i++){
             if(!current(g))return "off";
             String id=rows.getJSONObject(i).getString("id");if(!id.matches("[A-Za-z0-9_-]{1,128}"))return "retry";
-            JSONObject msg;
-            try{msg=get("messages/"+id+"?format=metadata&metadataHeaders=From&metadataHeaders=Subject&fields=internalDate,snippet,payload(headers)",token);}
+            JSONObject msg;progress(c,g,"message");
+            // METADATA still restricts the response to headers and preview, no full body or attachments.
+            try{msg=get("messages/"+id+"?format=metadata&metadataHeaders=From&metadataHeaders=Subject",token);}
             catch(HttpFailure e){if(e.code==404)continue;throw e;}
             JSONObject payload=msg.optJSONObject("payload");if(payload==null)continue;
             JSONArray headers=payload.optJSONArray("headers");if(headers==null)continue;
@@ -157,7 +196,7 @@ final class GmailConnector {
                 if(!current(g))return "off";
                 ReceiptInbox.Result saved=ReceiptInbox.addGmail(c,r,"gmail:"+pin+":"+id,time);
                 if(saved==ReceiptInbox.Result.FULL)return "full";
-                if(saved!=ReceiptInbox.Result.SAVED&&saved!=ReceiptInbox.Result.DUPLICATE)return "retry";
+                if(saved!=ReceiptInbox.Result.SAVED&&saved!=ReceiptInbox.Result.DUPLICATE){progress(c,g,"save");return "storage_error";}
             }
         }
         String next=list.optString("nextPageToken","");
@@ -165,18 +204,41 @@ final class GmailConnector {
             if(!current(g))return "off";
             SharedPreferences.Editor edit=p.edit().putLong("scanAnchor",next.isEmpty()?0:anchor).putString("page",next).putLong("lastSuccess",System.currentTimeMillis());
             if(next.isEmpty())edit.putLong("completedAnchor",anchor).remove("scanStart");
-            if(next.length()>4096||!edit.commit())return "retry";
+            if(next.length()>4096)return "retry";
+            if(!edit.commit()){progress(c,g,"save");return "storage_error";}
         }
         return next.isEmpty()?"ready":"more";
     }
     private static String enc(String s)throws Exception{return URLEncoder.encode(s,"UTF-8");}
-    private static final class HttpFailure extends IOException {final int code;HttpFailure(int code){this.code=code;}}
+    private static final class HttpFailure extends IOException {
+        final int code;final String reason;
+        HttpFailure(int code,String reason){this.code=code;this.reason=reason;}
+    }
+    // Read only a bounded error response; keep only allowlisted machine reasons,
+    // never API error messages, email addresses, request URLs or access tokens.
+    private static String errorReason(InputStream stream){
+        if(stream==null)return "";
+        try(InputStream in=stream;ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] b=new byte[2048];int n;
+            while((n=in.read(b))!=-1){if(out.size()+n>32768)return "";out.write(b,0,n);}
+            JSONObject err=new JSONObject(out.toString("UTF-8")).optJSONObject("error");
+            if(err==null)return "";
+            for(String key:new String[]{"details","errors"}){
+                JSONArray list=err.optJSONArray(key);if(list==null)continue;
+                for(int i=0;i<Math.min(list.length(),32);i++){
+                    JSONObject item=list.optJSONObject(i);if(item==null)continue;
+                    String reason=GmailDiagnostics.reason(item.optString("reason"));if(!reason.isEmpty())return reason;
+                }
+            }
+            return GmailDiagnostics.reason(err.optString("status"));
+        }catch(Exception e){return "";}
+    }
     private static JSONObject get(String path,String token)throws Exception{
         HttpsURLConnection c=(HttpsURLConnection)new URL(ROOT+path).openConnection();
         try{
-            c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(12000);
+            c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(10000);c.setReadTimeout(12000);
             c.setRequestMethod("GET");c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Accept","application/json");
-            int code=c.getResponseCode();if(code!=200)throw new HttpFailure(code);
+            int code=c.getResponseCode();if(code!=200)throw new HttpFailure(code,errorReason(c.getErrorStream()));
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>1024*1024)throw new IOException();out.write(b,0,n);}
                 return new JSONObject(out.toString("UTF-8"));

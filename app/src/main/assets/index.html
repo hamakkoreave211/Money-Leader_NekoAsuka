@@ -1700,9 +1700,10 @@ function initOfficialConnectionPanel(){
  if(window.ledgerFiles.gmailStatus){
   const mail=el('p','Gmail連携：確認中','muted');
   mail.id='gmailConnectionStatus';
+  const detail=el('p','','muted');detail.id='gmailDiagnostic';detail.setAttribute('role','status');
   const connect=button('Gmail連携を許可・再認証',async()=>{try{await window.ledgerFiles.gmailConnect();mail.textContent='Googleの許可画面を確認してください。'}catch(e){status(String(e.message||e))}});
   const disconnect=button('Gmail自動取得を停止',async()=>{try{await window.ledgerFiles.gmailDisconnect();mail.textContent='Gmail連携：停止（保存済みデータは保持）'}catch(e){status(String(e.message||e))}});
-  root.append(el('h3','Gmail API連携'),mail,connect,disconnect,el('p','Amazonの注文・領収メールを読み取り専用で取得します。初回は過去30日間が対象で、支払い確定情報ではなく照合用の参考として保存します。停止後にGoogle側の許可も取り消す場合はGoogleアカウントの接続管理から解除してください。','muted'));
+  root.append(el('h3','Gmail API連携'),mail,detail,connect,disconnect,el('p','Amazonの注文・領収メールを読み取り専用で取得します。Googleの許可自体はメール全体の閲覧権限ですが、アプリはAmazonの取引メールに限定して検索します。初回は過去30日間が対象で、支払い確定情報ではなく照合用の参考として保存します。停止後にGoogle側の許可も取り消す場合はGoogleアカウントの接続管理から解除してください。','muted'));
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
  window.addEventListener('focus',refresh);
@@ -1720,8 +1721,9 @@ async function syncGmail(){
  if(!window.ledgerFiles?.gmailStatus)return;
  const v=await window.ledgerFiles.gmailStatus();
  const node=$('gmailConnectionStatus');
- const labels={off:'未連携・停止',syncing:'同期中',ready:'取得済み',more:'続きの取得待ち',retry:'次回再試行',reauth:'Googleの再認証が必要',cancelled:'認証を中止',full:'保留上限',account_mismatch:'最初に連携したGoogleアカウントで再認証してください'};
+ const labels={off:'未連携・停止',syncing:'同期中',ready:'取得済み',more:'続きの取得待ち',retry:'次回再試行',reauth:'Googleの再認証が必要',cancelled:'認証を中止',full:'保留上限',account_mismatch:'最初に連携したGoogleアカウントで再認証してください',api_error:'API設定・取得要求の確認が必要',storage_error:'端末保存の確認が必要'};
  if(node)node.textContent='Gmail連携：'+(labels[v.status]||'確認中')+(v.lastSuccess?' ／ '+new Date(v.lastSuccess).toLocaleString('ja-JP'):'');
+ const detail=$('gmailDiagnostic');if(detail)detail.textContent=(v.diagnostic||'')+((v.lastAttempt&&v.status!=='syncing')?' ／ 最終試行 '+new Date(v.lastAttempt).toLocaleString('ja-JP'):'');
  if(!v.enabled||!v.rows.length||recoveryRequired||nativeBackupBusy||document.hidden||document.querySelector?.('dialog[open]')||statementBusy)return;
  const plan=LedgerNotifications.planInbox(state,v.rows);
  if(plan.added&&!commit(plan.next,false,false))return;

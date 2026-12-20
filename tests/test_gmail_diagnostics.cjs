@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const base=path.join(__dirname,'../app/src/main'),read=p=>fs.readFileSync(path.join(base,p),'utf8');
+const c=read('java/jp/neko/moneyocr/GmailConnector.java'),bridge=read('assets/ledger-files.js'),page=read('assets/index.html');
+assert.match(c,/messages\?maxResults=25&includeSpamTrash=false&q=/);
+assert.match(c,/format=metadata&metadataHeaders=From&metadataHeaders=Subject/);
+assert.doesNotMatch(c,/format=full|format=raw|attachments\//);
+assert.match(c,/new HttpFailure\(code,errorReason\(c.getErrorStream\(\)\)\)/);
+assert.doesNotMatch(c,/getMessage\(|printStackTrace|Log\./);
+for(const key of ['profile','list','message','save'])assert(c.includes('"'+key+'"'));
+assert.match(c,/blocked\(p.getString\("status","off"\)\)/);
+assert.match(c,/gmail\.readonly/);
+assert.match(bridge,/typeof v\.diagnostic==='string'&&v\.diagnostic\.length<=180/);
+assert.match(page,/detail\.textContent=\(v\.diagnostic\|\|''\)/);
+assert.match(page,/if\(plan\.added&&!commit\(plan.next,false,false\)\)return;\s*if\(plan.ids.length\)await window.ledgerFiles.gmailAck/);
+console.log('PASS: bounded Gmail metadata-only calls, safe diagnostics, reauth stops, API detail UI, durable handoff');
