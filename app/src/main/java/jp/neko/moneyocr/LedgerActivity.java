@@ -115,6 +115,13 @@ public final class LedgerActivity extends Activity {
                 case "pdf": startPdf(id,msg.optString("data"),reply);break;
                 case "logo": startLogo(id,reply);break;
                 case "statement": startStatement(id,msg.optString("data"),reply);break;
+                case "receiptInbox":
+                    if(busy()){error(reply,id,"別のファイル処理が実行中です。");break;}
+                    try{
+                        startActivity(new Intent(this,ReceiptInboxActivity.class));
+                        send(reply,new JSONObject().put("id",id).put("opened",true).toString());
+                    }catch(RuntimeException e){error(reply,id,"通知・領収メール画面を開けませんでした。");}
+                    break;
                 case "officialGuide": openOfficialGuide(id,msg.optString("data"),reply);break;
                 default: error(reply,id,"未対応の操作です。");
             }
