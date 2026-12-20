@@ -40,10 +40,11 @@ final class AutoSyncCoordinator {
         SharedPreferences p=prefs(c);long now=System.currentTimeMillis();
         if(!AutoSyncPolicy.due(now,p.getLong("lastHealthCheck",0L),force))return;
         boolean connected=ReceiptNotificationService.connected,requested=false;
-        if(!connected){
+        boolean scanned=connected&&ReceiptNotificationService.rescanActive(c);
+        if(!scanned){
             try{NotificationListenerService.requestRebind(new ComponentName(c,ReceiptNotificationService.class));requested=true;}catch(RuntimeException ignored){}
         }
-        p.edit().putLong("lastHealthCheck",now).putString("lastHealthResult",connected?"connected":requested?"rebind_requested":"not_connected").apply();
+        p.edit().putLong("lastHealthCheck",now).putString("lastHealthResult",scanned?"active_scanned":requested?"rebind_requested":"not_connected").apply();
     }
     static JSONObject snapshot(Context c) throws JSONException{
         JSONObject result=new JSONObject().put("minutes",minutes(c)).put("scheduled",ensureScheduled(c))

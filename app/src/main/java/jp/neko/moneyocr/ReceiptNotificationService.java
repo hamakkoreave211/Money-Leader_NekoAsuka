@@ -11,23 +11,39 @@ import android.service.notification.StatusBarNotification;
 public final class ReceiptNotificationService extends NotificationListenerService {
     private long since=Long.MAX_VALUE;
     static volatile boolean connected;
+    // Android invokes listener, activity and JobService callbacks on the main thread.
+    private static ReceiptNotificationService current;
+    static boolean rescanActive(android.content.Context c){
+        ReceiptNotificationService listener=current;
+        return listener!=null&&connected&&allowed(c)&&listener.scanActive();
+    }
+    private boolean scanActive(){
+        if(!connected||!allowed(this))return false;
+        try{
+            StatusBarNotification[] active=getActiveNotifications();
+            if(active==null)return false;
+            for(StatusBarNotification sbn:active)capture(sbn);
+            return true;
+        }catch(RuntimeException ignored){return false;}
+    }
     static boolean allowed(android.content.Context c){
         NotificationManager m=(NotificationManager)c.getSystemService(NOTIFICATION_SERVICE);
         return m!=null&&m.isNotificationListenerAccessGranted(new ComponentName(c,ReceiptNotificationService.class));
     }
     @Override public void onListenerConnected(){
         super.onListenerConnected();
-        if(!allowed(this))return;
+        if(!allowed(this)){connected=false;current=null;return;}
         since=ReceiptInbox.activate(this);connected=since!=Long.MAX_VALUE;if(!connected)return;
+        current=this;
         // Recover still-active notifications posted since the first consent, not old notification history.
-        try{StatusBarNotification[] active=getActiveNotifications();if(active!=null)for(StatusBarNotification sbn:active)capture(sbn);}catch(RuntimeException ignored){}
+        scanActive();
     }
     @Override public void onListenerDisconnected(){
-        since=Long.MAX_VALUE;connected=false;
+        since=Long.MAX_VALUE;if(current==this){current=null;connected=false;}
         if(!allowed(this))ReceiptInbox.deactivate(this);
         super.onListenerDisconnected();
     }
-    @Override public void onDestroy(){connected=false;since=Long.MAX_VALUE;super.onDestroy();}
+    @Override public void onDestroy(){if(current==this){current=null;connected=false;}since=Long.MAX_VALUE;super.onDestroy();}
     @Override public void onNotificationPosted(StatusBarNotification sbn){capture(sbn);}
     private void capture(StatusBarNotification sbn){
         if(sbn==null||!connected||!allowed(this))return;
