@@ -20,7 +20,7 @@ const script=`<script>
  }
 
  function rect(el){const r=el.getBoundingClientRect();return {width:r.width,height:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2}}
- const out=[...fixture.querySelectorAll('tr')].map(tr=>{const td=tr.cells[0],im=td.querySelector('img'),group=td.querySelector('.merchant-plate')||td.querySelector('.ledger-service-label')||td.querySelector('.pay-tag'),branch=td.querySelector('.merchant-branch'),online=td.querySelector('.kato-online-badge'),caption=td.querySelector('.kato-online-caption');return {name:im.alt||group.title,im:rect(im),cell:rect(td),group:rect(group),branch:branch?rect(branch):null,online:online?rect(online):null,caption:caption?rect(caption):null,captionText:caption?.textContent,captionColor:caption?getComputedStyle(caption).color:null,objectFit:getComputedStyle(im).objectFit};});
+ const out=[...fixture.querySelectorAll('tr')].map(tr=>{const td=tr.cells[0],im=td.querySelector('img'),group=td.querySelector('.merchant-plate')||td.querySelector('.ledger-service-label')||td.querySelector('.pay-tag'),branch=td.querySelector('.merchant-branch'),online=td.querySelector('.kato-online-badge'),caption=td.querySelector('.kato-online-caption');return {name:im.alt||group.title,im:rect(im),cell:rect(td),group:rect(group),branch:branch?rect(branch):null,online:online?rect(online):null,caption:caption?rect(caption):null,captionText:caption?.textContent,captionColor:caption?getComputedStyle(caption).color:null,captionWeight:caption?getComputedStyle(caption).fontWeight:null,captionSize:caption?getComputedStyle(caption).fontSize:null,captionSpacing:caption?getComputedStyle(caption).letterSpacing:null,onlineColor:online?getComputedStyle(online).backgroundColor:null,onlineTexture:online?getComputedStyle(online).backgroundImage:null,objectFit:getComputedStyle(im).objectFit};});
  result.textContent=btoa(unescape(encodeURIComponent(JSON.stringify(out))));
  }catch(e){result.textContent='ERROR:'+e.message}
 })();
@@ -35,11 +35,12 @@ try {
  assert.equal(out.length,40);
  for(const row of out){
    assert.equal(row.im.width,128,row.name);assert.equal(row.objectFit,'fill',row.name);
-   if(row.online){assert.equal(row.online.width,128);assert.equal(row.online.height,32);assert.equal(row.captionText,'（オンライン）');assert.equal(row.captionColor,'rgb(255, 255, 255)');assert(!row.branch);assert(Math.abs(row.caption.cx-row.online.cx)<1);assert(row.caption.cy>row.im.cy);assert(Math.abs(row.online.cy-row.cell.cy)<1.1);assert(row.caption.cy+row.caption.height/2<=row.online.cy+row.online.height/2+.1);}else{assert.equal(row.im.height,32,row.name);if(!row.branch)assert(Math.abs(row.im.cy-row.cell.cy)<1.1,row.name+' image y');}
+   if(row.online){assert.equal(row.online.width,128);assert.equal(row.online.height,32);assert.equal(row.captionText,'（オンライン）');assert.equal(row.captionColor,'rgb(255, 255, 255)');assert.equal(row.onlineColor,'rgb(3, 54, 2)');assert.match(row.onlineTexture,/kato\.webp/);assert.equal(row.captionWeight,'900');assert(parseFloat(row.captionSize)>=9.5);assert(parseFloat(row.captionSpacing)>0);assert(!row.branch);assert(Math.abs(row.caption.cx-row.online.cx)<1);assert(row.caption.cy>row.im.cy);assert(Math.abs(row.online.cy-row.cell.cy)<1.1);assert(row.caption.cy+row.caption.height/2<=row.online.cy+row.online.height/2+.1);}else{assert.equal(row.im.height,32,row.name);if(!row.branch)assert(Math.abs(row.im.cy-row.cell.cy)<1.1,row.name+' image y');}
    assert(Math.abs(row.group.cx-row.cell.cx)<1.1,row.name+' group x '+JSON.stringify(row));
    assert(Math.abs(row.group.cy-row.cell.cy)<1.1,row.name+' group y '+JSON.stringify(row));
    assert(Math.abs(row.im.cx-row.cell.cx)<1.1,row.name+' image x');
    if(row.branch)assert(Math.abs(row.branch.cx-row.cell.cx)<1.1,row.name+' branch x');
  }
+ const pdf=fs.readFileSync(path.resolve(__dirname,'../app/src/main/java/jp/neko/moneyocr/ReportPdf.java'),'utf8');assert.match(pdf,/0xff033602/);assert.match(pdf,/new Rect\(12,8,500,16\)/);assert.match(pdf,/setFakeBoldText\(true\)/);
  console.log('PASS: browser rendered all 36 badges and 4 branch groups at 128×32 with centered coordinates');
 }finally{fs.rmSync(tmp,{force:true})}

@@ -44,6 +44,12 @@ public final class ReceiptCandidateTest {
         check(x!=null&&x.amount==2500&&"2026-12-19".equals(x.detailDate)&&"注文日".equals(x.dateBasis)&&"鉄道模型 Nゲージ".equals(x.productName)&&"テスト店".equals(x.detailMerchant),"explicit receipt fields");
         x=ReceiptCandidate.fromNotification(gmail,"Amazon","ご注文の確認\n注文日：2026年2月30日\n商品名：https://example.com\n注文合計：500円\n注文金額：800円");
         check(x!=null&&x.detailDate==null&&x.productName==null&&x.amount==null,"invalid and conflicting fields");
+        x=ReceiptCandidate.fromNotification(gmail,"PayPay お支払い完了","支払い金額：500円\n取引番号：SYNTHETIC12345");
+        check(x!=null&&x.referenceHash.equals(ReceiptCandidate.hash("paypay:SYNTHETIC12345"))&&x.transactionHash==null,"mail identifier reference only");
+        x=ReceiptCandidate.fromNotification(gmail,"Amazon","ご注文の確認\n注文番号：111-1234567-1234567\n注文金額：500円");
+        check(x!=null&&"111-1234567-1234567".equals(x.orderId)&&x.transactionHash==null,"validated Amazon order identifier");
+        x=ReceiptCandidate.fromNotification(gmail,"Amazon","ご注文の確認\n注文番号：111-1234567-1234567\n注文番号：111-1234567-1234568\n注文金額：500円");
+        check(x!=null&&x.orderId==null,"conflicting Amazon identifiers not retained");
         System.out.println("PASS: "+count+" receipt metadata and privacy cases");
     }
 }

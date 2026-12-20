@@ -53,10 +53,10 @@ final class ReceiptCandidate {
     final String service,event,origin, fingerprint;
     final Long amount;
     final String transactionHash, transactionDate, transactionTime, merchant, method;
-    String detailDate, dateBasis, productName, detailMerchant;
+    String detailDate, dateBasis, productName, detailMerchant, referenceHash, orderId;
     private ReceiptCandidate withProof(String id,String date,String time,String merchant,String method){
         ReceiptCandidate result=new ReceiptCandidate(service,event,origin,amount,fingerprint,id,date,time,merchant,method);
-        result.detailDate=detailDate;result.dateBasis=dateBasis;result.productName=productName;result.detailMerchant=detailMerchant;return result;
+        result.detailDate=detailDate;result.dateBasis=dateBasis;result.productName=productName;result.detailMerchant=detailMerchant;result.referenceHash=referenceHash;result.orderId=orderId;return result;
     }
     private ReceiptCandidate(String service,String event,String origin,Long amount,String fingerprint){
         this(service,event,origin,amount,fingerprint,null,null,null,null,null);
@@ -90,7 +90,16 @@ final class ReceiptCandidate {
         if(service==null)return null;
         String text=t+"\n"+b;
         ReceiptCandidate candidate=parse(service,source.label,text);
-        if(candidate==null||source.mail||!source.service.equals("PayPay")||candidate.amount==null||!candidate.event.equals("支払い"))return candidate;
+        if(candidate==null)return null;
+        // Explicit receipt identifiers are reference-only unless the existing
+        // complete direct-app proof below succeeds. Never treat a mail as payment proof.
+        if(service.equals("PayPay")&&candidate.event.equals("支払い")){
+            String id=field(text,"取引番号","[A-Za-z0-9-]{8,128}");
+            if(id!=null)candidate.referenceHash=hash("paypay:"+id);
+        }
+        if(service.equals("Amazon")&&candidate.event.equals("注文"))
+            candidate.orderId=field(text,"注文番号|注文ID","[0-9]{3}-[0-9]{7}-[0-9]{7}");
+        if(source.mail||!source.service.equals("PayPay")||candidate.amount==null||!candidate.event.equals("支払い"))return candidate;
         // Auto-accounting only for a complete, explicitly labelled receipt from the PayPay app.
         // All fields must be compatible with the official CSV; never infer a date or funding source.
         String number=field(text,"取引番号","[A-Za-z0-9-]{8,128}");

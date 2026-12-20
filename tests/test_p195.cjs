@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.67/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.68/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -843,6 +843,8 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('electronicRows(state,"2026-12","Amazon").rows[0].date'),'2026-12-19');
  assert.equal(run('purchaseHistoryBook(state,"2026-12").rows.filter(r=>r.values[2].includes("通知参考")).length'),1);
  assert.equal(run('statementData(state,"2026-12").expense'),321);
+ assert.equal(run('LedgerNotifications.reconcile(state).matched.size'),1);
+ assert.match(run('$("autoReceiptStatus").textContent'),/照合済 1件/);
  await run('syncReceipts()');assert.equal(run('state.paypayTransactions.length'),1);assert.equal(run('state.notificationRecords.length'),2);
  c.receipts=[{...receipt,id:hash('ui-notice-3')}];c.acked.length=0;
  const before=run('JSON.stringify(state)');

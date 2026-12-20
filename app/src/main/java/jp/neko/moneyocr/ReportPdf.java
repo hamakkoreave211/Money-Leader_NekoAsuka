@@ -111,11 +111,19 @@ final class ReportPdf {
         Bitmap im=logos.get(name);if(im==null){plainBadgeAt(c,name+"（オンライン）",x,cy,BOOK_SIZE,width,true);return;}
         float w=Math.min(LOGO_WIDTH,Math.max(.5f,width-4)),h=w*LOGO_HEIGHT/LOGO_WIDTH,cx=x+width/2,top=cy-h/2;
         RectF bounds=new RectF(cx-w/2,top,cx+w/2,top+h);
-        paint.setColor(0xff075908);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,h*.16f,h*.16f,paint);
+        paint.setColor(0xff033602);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,h*.16f,h*.16f,paint);
+        c.save();Path border=new Path();border.addRoundRect(bounds,h*.16f,h*.16f,Path.Direction.CW);c.clipPath(border);
         paint.setColor(Color.WHITE);paint.setFilterBitmap(true);
-        c.drawBitmap(im,null,new RectF(bounds.left,top,bounds.right,top+h*.72f),paint);
-        String label="（オンライン）";float size=h*.25f;
-        text(c,label,cx,inkBaseline(label,top+h*.86f,size,BOLD),size,Color.WHITE,true,Paint.Align.CENTER);
+        // Reuse the original artwork's dark-green strip (no lettering or rails)
+        // beneath the original logo instead of a contrasting solid green bar.
+        if(!customLogos.contains(name)&&im.getWidth()==512&&im.getHeight()==160)c.drawBitmap(im,new Rect(12,8,500,16),bounds,paint);
+        c.drawBitmap(im,null,new RectF(bounds.left,top,bounds.right,top+h*.68f),paint);
+        String label="（オンライン）";float size=h*.297f;
+        Typeface bold=Typeface.create(Typeface.DEFAULT,Typeface.BOLD);
+        float base=inkBaseline(label,top+h*.84f,size,bold);
+        paint.setTypeface(bold);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTextScaleX(1.26f);paint.setFakeBoldText(true);paint.setColor(Color.WHITE);
+        c.drawText(label,cx,base,paint);paint.setFakeBoldText(false);paint.setTextScaleX(1f);c.restore();
     }
     private float imageWidth(Bitmap im,float size){return Math.min(size*8f, size*1.12f*im.getWidth()/im.getHeight());}
     private void imageLabel(Canvas c,Bitmap im,float x,float baseline,float size,float width){

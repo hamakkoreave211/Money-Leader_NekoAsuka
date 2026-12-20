@@ -41,5 +41,56 @@ const official=await I.parse(csv,crypto.webcrypto,a.next.paypayTransactions);ass
 assert.equal(P.plan(a.next,official).changes,0);
 assert.equal(N.plan({...state,paypayTransactions:official},[r]).posted,0);
 assert.equal(N.receiptDate(Date.parse('2026-12-19T15:00:00Z')),'2026-12-20');
+// V1.0.68: exact direct/mail ID may reconcile with official data in either order.
+const mailRef={...r,id:hash('paypay-mail'),origin:'Gmail（領収・注文通知のみ）',proof:undefined,details:{paypayHash:r.proof.id,date:r.proof.date,dateBasis:'取引日',merchant:r.proof.merchant}};
+const beforeCSV=N.plan(state,[mailRef]);assert.equal(beforeCSV.posted,0);
+assert.equal(N.visibleRecords(beforeCSV.next,'2026-12').length,1);
+const afterCSV=P.plan(beforeCSV.next,official).next;
+assert.equal(N.reconcile(afterCSV).matched.size,1);
+assert.equal(N.visibleRecords(afterCSV,'2026-12').length,0);
+assert.equal(P.postings(afterCSV,'2026-12').rows.length,1);
+assert.equal(N.reconcile(N.plan({...state,paypayTransactions:official},[mailRef]).next).matched.size,1);
+assert.equal(N.reconcile(N.plan({...state,paypayTransactions:official},[{...mailRef,amount:800}]).next).ambiguous.size,1);
+// Identical receipt number from two channels: one reference only, both retained.
+const duplicated=N.plan(state,[mailRef,{...mailRef,id:hash('direct-ref'),origin:'PayPay'}]).next;
+assert.equal(N.reconcile(duplicated).duplicates.size,1);
+assert.equal(duplicated.notificationRecords.length,2);
+assert.equal(N.visibleRecords(duplicated,'2026-12').length,1);
+const mismatch=N.plan(state,[mailRef,{...mailRef,id:hash('mismatch-ref'),amount:501}]).next;
+assert.equal(N.reconcile(mismatch).duplicates.size,0);
+assert.equal(N.reconcile(mismatch).ambiguous.size,2);
+// Distinct real PayPay IDs can legitimately share date and amount.
+const distinct={...r,id:hash('distinct'),proof:{...r.proof,id:hash('paypay:distinct'),time:'15:10:12'}};
+const two=N.plan(state,[r,distinct]);assert.equal(two.posted,2);
+assert.equal(P.postings(two.next,'2026-12').rows.reduce((n,x)=>n+x.amount,0),1000);
+// Later official CSV resolves new complete evidence held for possible overlap,
+// without a new notification-created debit.
+const heldProof=N.plan({...state,entries:[{id:'cash',date:r.proof.date,kind:'expense',payment:'PayPay',amount:r.amount}]},[r]);
+assert.equal(heldProof.posted,0);
+const officialLater=P.plan(heldProof.next,official).next;
+assert.equal(N.reconcile(officialLater).matched.size,1);
+assert.equal(P.postings(officialLater,'2026-12').rows.length,0);
+// Exact Amazon order ID never converts an order into a payment.
+const amazonId='111-1234567-1234567',orderNotice={...reference,details:{amazonOrderId:amazonId,date:'2026-12-20',dateBasis:'注文日'}};
+const oldOrder={id:amazonId,date:'2026-12-20',amount:2000,sources:['amazon'],schedule:[]};
+const amazon=N.plan({...state,orders:[oldOrder]},[orderNotice]);
+assert.equal(N.reconcile(amazon.next).matched.size,1);assert.equal(amazon.posted,0);
+assert.equal(N.reconcile(N.plan({...state,orders:[{...oldOrder,amount:3000}]},[orderNotice]).next).ambiguous.size,1);
+assert.equal(N.reconcile(N.plan({...state,orders:[{...oldOrder,date:null}]},[orderNotice]).next).matched.size,0);
+// No ID: exclusive full tuple. No date/merchant/product guessing,
+// no matching an order to a payment and no hiding indistinguishable repeats.
+const full={...reference,service:'Uber Eats',event:'支払い',origin:'Uber Eats',details:{date:'2026-12-20',dateBasis:'取引日',merchant:'テスト店',productName:'弁当'}};
+const entry={id:'entry1',date:'2026-12-20',kind:'expense',payment:'Uber Eats',store:'テスト店',memo:'弁当',category:'食料品',amount:2000};
+const match=N.plan({...state,entries:[entry]},[full]);assert.equal(N.reconcile(match.next).matched.size,1);
+for(const e of [{...entry,store:'別店舗'},{...entry,memo:'違う商品'},{...entry,payment:'Amazon'},{...entry,date:'2026-12-19'}]){
+ assert.equal(N.reconcile(N.plan({...state,entries:[e]},[full]).next).matched.size,0);
+}
+assert.equal(N.reconcile(N.plan({...state,entries:[entry,{...entry,id:'entry2'}]},[full]).next).ambiguous.size,1);
+assert.equal(N.reconcile(N.plan({...state,entries:[entry]},[full,{...full,id:hash('same tuple')}]).next).ambiguous.size,2);
+assert.equal(N.reconcile(N.plan({...state,entries:[entry]},[{...full,event:'注文'}]).next).matched.size,0);
+const savedMatch=JSON.stringify(match.next);N.reconcile(match.next);N.visibleRecords(match.next,'2026-12');assert.equal(JSON.stringify(match.next),savedMatch);
+assert.equal(match.next.dataRevision,state.dataRevision);
+assert(N.validRecords(JSON.parse(savedMatch).notificationRecords));
+console.log('PASS: stage 4 exact identifiers, cross-channel duplicates, later official import, same-price distinct IDs, exclusive tuple, ambiguity, read-only projection and legacy balances');
 console.log('PASS: automatic posting only on complete PayPay proof, CSV same ID, replay, conflicts, reference only, backup validation, JST dates and unchanged P');
 })().catch(e=>{console.error(e);process.exitCode=1});

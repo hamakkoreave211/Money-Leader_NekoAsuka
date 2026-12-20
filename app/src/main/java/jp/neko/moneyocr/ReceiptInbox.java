@@ -44,6 +44,8 @@ final class ReceiptInbox {
             if(candidate.detailDate!=null)details.put("date",candidate.detailDate).put("dateBasis",candidate.dateBasis);
             if(candidate.productName!=null)details.put("productName",candidate.productName);
             if(candidate.detailMerchant!=null)details.put("merchant",candidate.detailMerchant);
+            if(candidate.referenceHash!=null)details.put("paypayHash",candidate.referenceHash);
+            if(candidate.orderId!=null)details.put("amazonOrderId",candidate.orderId);
             if(details.length()>0)row.put("details",details);
             items.put(row);
             return p.edit().putString(ITEMS,items.toString()).commit()?Result.SAVED:Result.ERROR;
