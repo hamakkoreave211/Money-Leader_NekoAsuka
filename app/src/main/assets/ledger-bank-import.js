@@ -127,6 +127,60 @@ function candidates(combined,state,accountId){
   return {...r,same,exact,match,split,other,canAdd:!!accountId&&!split&&!exact.length&&!match.length&&!same.some(x=>recorded(x)==null),status:!accountId?'口座未選択':split?'内訳照合済み候補（保留）':exact.length===1?'登録済み候補（追加しない）':exact.length>1?'複数の登録済み候補（保留）':same.length?'同日・同額候補あり':other.length?'関連取引候補あり':'新規候補'};
  });
 }
+
+// Only propose high-confidence classifications; all other rows stay pending.
+// A bank memo without a counterparty is not a repeatable learning signal.
+const memoKey=v=>norm(v).toUpperCase().replace(/[\s　／/()（）・:：]/g,'');
+const genericMemo=v=>!v||/^(?:入金|出金|収入|支出|摘要なし|銀行|他行|タコウ|振込|フリコミ|振替|フリカエ|口座振替|引落|引き落とし|振込入金|振込出金|入金銀行|出金銀行|入金タコウ|出金タコウ|入金他行|出金他行|テスト|明細)$/.test(v);
+const specialMemo=v=>/チャージ|CHARGE|ﾁｬｰｼﾞ|PAYPAY|ペイペイ|PAIDY|ペイディ|メルペイ|MERPAY|クレジット|カード|楽天ペイ|楽天キャッシュ|RAKUTENPAY|D払い|AUPAY|SUICA|スイカ|ICOCA|イコカ|PASMO|パスモ|WAON|NANACO|ナナコ|楽天EDY|FAMIPAY|ファミペイ|QUICPAY|ID決済|振込手数料|繰越|初期残高|開始残高/.test(v);
+function priorMemoKeys(e){
+ return new Set([memoKey(e.memo),...(e.documentEvidence||[]).filter(x=>x.source==='bankApp'||x.source==='passbook').map(x=>memoKey(x.memo))].filter(k=>!genericMemo(k)));
+}
+function suggestions(rows,state,accountId,categories){
+ const choices=Object.create(null),history=(state.bankEntries||[]).filter(x=>x.accountId===accountId),account=(state.bankAccounts||[]).find(x=>x.id===accountId);
+ if(!account)return choices;
+ const claims=new Map();
+ for(const r of rows)for(const m of r.match)claims.set(m.id,(claims.get(m.id)||0)+1);
+ const available=(kind,category)=>(categories[kind]||[]).includes(category);
+ const ordinary=c=>!['現金振替','口座間振替','Paidy','ポイント還元','残高還元','還元（内訳未確認）','ポイント・残高獲得'].includes(c);
+ for(const r of rows){
+  const key=memoKey(r.memo),match=r.match[0];
+  if(r.split||r.exact.length||r.other.length)continue;
+  if(r.same.length===1&&r.match.length===1&&claims.get(match.id)===1&&!genericMemo(key)&&priorMemoKeys(match).has(key)){
+   choices[r.key]={action:'match',id:match.id,reason:'日付・金額・摘要が一致する既存明細'};continue;
+  }
+  if(!r.canAdd||r.same.length||genericMemo(key)||specialMemo(key))continue;
+  const known=history.filter(x=>x.kind===r.kind&&priorMemoKeys(x).has(key)),seen=new Set(known.map(x=>x.category));
+  // A conflicting past classification deliberately blocks the keyword fallback.
+  if(seen.size>1)continue;
+  let category='',reason='';
+  if(seen.size===1&&ordinary([...seen][0])&&available(r.kind,[...seen][0])){
+   category=[...seen][0];reason='同じ銀行・摘要の過去の登録';
+  }else if(r.kind==='income'&&/^(?:入金|振込|フリコミ)?(?:給与|キュウヨ|給料|キュウリョウ)(?:入金|振込|フリコミ)?$/.test(key)){
+   category='給与';reason='摘要に給与の明示';
+  }else if(r.kind==='income'&&/^(?:入金|振込|フリコミ)?(?:年金|ネンキン|国民年金|厚生年金|障害年金)(?:入金|振込|フリコミ)?$/.test(key)){
+   category='年金';reason='摘要に年金の明示';
+  }else if(account.manager==='自己管理'&&!/手数料|振込|振替|チャージ|貸付|返済/.test(key)&&/^(?:入金|出金|現金|預入|払戻|引出|引き出し|お預入れ|お引出し)?ATM(?:入金|出金|現金|預入|払戻|引出|引き出し|お預入れ|お引出し)?$/.test(key)&&(!seen.size||seen.has('現金振替'))){
+   category='現金振替';reason='自己管理口座のATM現金取引';
+  }else if(r.kind==='expense'&&/^(?:家賃|ヤチン)(?:引落|口座振替|支払)?$/.test(key)){
+   category='家賃';reason='摘要に家賃の明示';
+  }else if(r.kind==='expense'&&/^(?:電気料金|電気代|水道料金|水道代|ガス料金|ガス代)(?:引落|口座振替|支払)?$/.test(key)){
+   category='水道光熱費';reason='摘要に公共料金の明示';
+  }else if(r.kind==='expense'&&/^(?:電話料金|携帯電話料金|通信料金|インターネット料金)(?:引落|口座振替|支払)?$/.test(key)){
+   category='通信費';reason='摘要に通信料金の明示';
+  }
+  if(category&&available(r.kind,category)&&(!seen.size||seen.has(category)))choices[r.key]={action:'add',category,reviewed:false,reason};
+ }
+ return choices;
+}
+// One deliberate category selection can be reused for identical, unambiguous new rows.
+function sameMemoGroup(rows,row){
+ if(!row.canAdd||row.same.length||row.other.length)return [];
+ const key=memoKey(row.memo);
+ if(genericMemo(key)||specialMemo(key))return [];
+ return rows.filter(r=>r.canAdd&&!r.same.length&&!r.other.length&&r.kind===row.kind&&memoKey(r.memo)===key);
+}
+
 function prepareRegistration(combined,state,accountId,choices,categories,makeId,normalizeMemo=x=>x){
  if(!(state.bankAccounts||[]).some(a=>a.id===accountId))fail('登録先の銀行口座を選択してください。');
  const rows=candidates(combined,state,accountId),next=[...(state.bankEntries||[])],used=new Set(),added=[],matched=[];
@@ -149,6 +203,6 @@ function prepareRegistration(combined,state,accountId,choices,categories,makeId,
  }
  return {next:added.length+matched.length?{...state,bankEntries:next}:state,changes:added.length+matched.length,added,matched};
 }
-return {yucho,resona,compare,combine,candidates,prepareRegistration};
+return {yucho,resona,compare,combine,candidates,suggestions,sameMemoGroup,prepareRegistration};
 
 });

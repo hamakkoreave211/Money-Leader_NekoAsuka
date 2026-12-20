@@ -40,7 +40,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    await chooseStatement('pdf');
    check($('statementPreview').textContent.includes('りそな銀行 公式明細'),'Resona dedicated preview');
    check($('statementPreview').textContent.includes('取引後残高の連続性：一致'),'Resona balance check');
-   check($('statementPreview').querySelectorAll('select').length===3,'Resona row count');
+   check($('statementPreview').querySelectorAll('select').length===4,'Resona row count');
    check(JSON.stringify(state)===before,'Resona preview mutated state');
    let p=LedgerImport.packet;LedgerImport.packet=async()=>(${JSON.stringify(packet)});
    window.ledgerFiles.statement=async()=>({kind:'csv',data:${JSON.stringify(Buffer.from(pp).toString('base64'))}});
@@ -49,7 +49,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(JSON.stringify(state)===before,'PayPay preview mutated state');
    select.value='yucho';select.onchange();window.ledgerFiles.statement=async()=>[{kind:'csv',data:${JSON.stringify(yucho)}},{kind:'csv',data:${JSON.stringify(yucho)}}];
    await chooseStatement('csv');
-   const selects=[...$('statementPreview').querySelectorAll('select')].slice(1);
+   const selects=[...$('statementPreview').querySelectorAll('select')].slice(2);
    check(selects.length===2,'two distinct rows');
    selects[0].value=[...selects[0].options].find(x=>x.textContent==='新規：給与').value;selects[0].onchange();
    selects[1].value=[...selects[1].options].find(x=>x.textContent==='新規：現金振替').value;selects[1].onchange();
@@ -58,7 +58,16 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(state.bankEntries.length===2,'rows committed');check(dataRevision(state)===oldRevision+1,'one P revision');
    check(bankBalances(state,'2026-12-31').get('y')===10500,'bank balance');const acc=accounting(state,'2026-12');
    check(acc.totals.income.get('給与')===1000,'income reflected');check(!acc.totals.expense.get('現金振替'),'cash withdrawal not expense');check(acc.rows.some(x=>x.transfer&&x.kind==='income'&&x.amount===500),'cash mirror');check(statementData(state,'2026-12').income===1000,'PDF data reflected');
-   await chooseStatement('csv');check([...$('statementPreview').querySelectorAll('select')].slice(1).every(x=>x.options.length===1),'duplicate cannot be re-added');check(dataRevision(state)===oldRevision+1,'reimport preview P unchanged');
+   await chooseStatement('csv');const showAll=$('statementPreview').querySelector('select[aria-label="表示する明細"]');showAll.value='all';showAll.onchange();check([...$('statementPreview').querySelectorAll('select')].slice(2).every(x=>x.options.length===1),'duplicate cannot be re-added');check(dataRevision(state)===oldRevision+1,'reimport preview P unchanged');
+   const autoCsv=${JSON.stringify(Buffer.from(Buffer.from(yucho,'base64').toString().replace('20261201,123456,1000,,テスト,,11000','20261210,223456,1000,,給与,,11500').replace('20261202,123457,,500,テスト,,10500','20261211,223457,,500,ATM,,11000')).toString('base64'))};
+   window.ledgerFiles.statement=async()=>({kind:'csv',data:autoCsv});await chooseStatement('csv');
+   check($('statementPreview').textContent.includes('自動 2件'),'automatic suggestions count');
+   check($('statementPreview').querySelectorAll('select').length===2,'no manual per-row selectors by default');
+   const autoFilter=$('statementPreview').querySelector('select[aria-label="表示する明細"]');autoFilter.value='all';autoFilter.onchange();
+   const autoSelects=[...$('statementPreview').querySelectorAll('select')].slice(2);
+   check(autoSelects.length===2&&autoSelects[0].selectedOptions[0].textContent==='新規：給与'&&autoSelects[1].selectedOptions[0].textContent==='新規：現金振替','editable automatic categories');
+   [...$('statementPreview').querySelectorAll('button')].find(x=>x.textContent==='確認した銀行明細を台帳に登録').click();
+   check(state.bankEntries.length===4&&dataRevision(state)===oldRevision+2,'one P increment for automatic batch');
    switchTab('home');check(!$('statementPreview').children.length&&!$('deltaPreview').children.length,'preview not cleared');
    result.textContent='PASS';
   }catch(e){result.textContent='ERROR:'+e.message}

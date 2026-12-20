@@ -35,3 +35,26 @@ assert(B.candidates(multi,plan.next,'a').every(x=>!x.canAdd&&!x.match.length));
 assert.equal(B.prepareRegistration(multi,plan.next,'a',{},cats,()=> 'another').changes,0);
 assert.throws(()=>B.combine([r,{...r,rows:r.rows.map((x,i)=>i?x:{...x,memo:'contradiction'})}]),/摘要/);
 console.log('PASS: overlapping statements deduplicate, exact existing rows are never added, missing balance is explicitly matched, related transaction needs confirmation, state remains unchanged until commit');
+
+const autoCats={income:['給与','年金','その他'],expense:['水道光熱費','通信費','家賃','現金振替','趣味','その他','口座間振替','Paidy']};
+const autoRows=[
+ ['income','給与',1000],['income','年金',2000],['expense','ATM',500],['expense','電気料金',600],['expense','不明商店',700],['expense','テスト',800],['expense','PayPayチャージ',900],['expense','不明商店',701],['expense','通信料金',999],['expense','学習済店',1234],['expense','過去競合店',3456],['income','給与',1001],['expense','ATM手数料',120],['expense','不明商店',700]
+].map(([kind,memo,amount],i)=>({key:String(i),date:'2026-12-'+String(i+1).padStart(2,'0'),kind,memo,amount,balance:20000+i}));
+const autoBase={bankAccounts:[{id:'a',manager:'自己管理'}],entries:[{date:'2026-12-09',amount:999}],bankEntries:[
+ {id:'historic',accountId:'a',kind:'expense',date:'2026-11-10',amount:100,category:'趣味',memo:'学習済店'},
+ {id:'conflict1',accountId:'a',kind:'expense',date:'2026-11-11',amount:50,category:'趣味',memo:'過去競合店'},
+ {id:'conflict2',accountId:'a',kind:'expense',date:'2026-11-12',amount:60,category:'その他',memo:'過去競合店'},
+ {id:'match',accountId:'a',kind:'income',date:autoRows[11].date,amount:1001,category:'給与',memo:'給与'},
+ {id:'exact',accountId:'a',kind:'expense',date:autoRows[13].date,amount:700,passbookBalance:autoRows[13].balance,category:'趣味',memo:'登録済店'}
+]};
+const autoCombined={rows:autoRows},as=B.candidates(autoCombined,autoBase,'a'),autosnap=JSON.stringify(autoBase),suggest=B.suggestions(as,autoBase,'a',autoCats);
+assert.equal(suggest['0'].category,'給与');assert.equal(suggest['1'].category,'年金');assert.equal(suggest['2'].category,'現金振替');assert.equal(suggest['3'].category,'水道光熱費');assert.equal(suggest['9'].category,'趣味');assert.equal(suggest['11'].action,'match');assert.equal(suggest['11'].id,'match');
+for(const k of ['4','5','6','7','8','10','12','13'])assert.equal(suggest[k],undefined,'row '+k+' must be held');
+assert.equal(B.sameMemoGroup(as,as[4]).length,2);
+assert.equal(B.sameMemoGroup(as,as[6]).length,0);
+assert.equal(JSON.stringify(autoBase),autosnap);
+assert.equal(B.suggestions(as,{...autoBase,bankAccounts:[{id:'a',manager:'社協管理'}]},'a',autoCats)['2'],undefined);
+let sequence=0;const autoPlan=B.prepareRegistration(autoCombined,autoBase,'a',suggest,autoCats,()=> 'auto-'+(++sequence));assert.equal(autoPlan.added.length,5);assert.equal(autoPlan.matched.length,1);
+const reRows=B.candidates(autoCombined,autoPlan.next,'a');assert.equal(Object.keys(B.suggestions(reRows,autoPlan.next,'a',autoCats)).length,0);
+const duplicateClaims=[...as,{...as[11],key:'other-match',balance:999}];assert.equal(B.suggestions(duplicateClaims,autoBase,'a',autoCats)['11'],undefined);
+console.log('PASS: conservative category suggestions, learned memo and exact match, conflicting/related/unknown/settlement held, group classification and repeated import protection');
