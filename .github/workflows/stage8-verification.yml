@@ -1,0 +1,36 @@
+name: Verify Ver.1.0.75 stage 8 browser durability
+on:
+  push:
+    branches: [ledger-stage8-verification]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  durability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ledger-v1.0.75-reliability-unsigned
+          run-id: 50611855214
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/stage8-apk
+      - name: Verify exact correspondence to signed release assets
+        run: |
+          mkdir -p "$RUNNER_TEMP/stage8-extracted"
+          unzip -q "$RUNNER_TEMP/stage8-apk/app-release-unsigned.apk" 'assets/*' -d "$RUNNER_TEMP/stage8-extracted"
+          (cd "$RUNNER_TEMP/stage8-extracted"; sha256sum -c "$GITHUB_WORKSPACE/stage8/asset-sha256.txt")
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Browser test dependencies
+        run: npm install --prefix "$RUNNER_TEMP/stage8-node" --no-save --ignore-scripts playwright@1.51.1
+      - name: Simulated prolonged operation and persisted-state restart
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/stage8-node/node_modules"
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+          test -x "$CHROME_BIN"
+          node stage8/test_stage8_browser.cjs "$RUNNER_TEMP/stage8-apk/app-release-unsigned.apk"
