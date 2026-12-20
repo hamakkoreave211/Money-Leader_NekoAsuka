@@ -1,14 +1,15 @@
 (function(root){
 'use strict';
-const native=root.NekoLedgerFiles;let pending;
+const native=root.NekoLedgerFiles;let pending,receiptPending;
 const available=()=>typeof native?.postMessage==='function';
 function request(type,data){
  return new Promise((resolve,reject)=>{
   if(!available())return reject(Error('端末のファイル機能を利用できません。'));
-  if(pending)return reject(Error('別の処理が実行中です。'));
-  const id=crypto.randomUUID(),timer=setTimeout(()=>{if(pending?.id===id){pending=null;reject(Error('操作がタイムアウトしました。'))}},300000);
-  pending={id,timer,resolve,reject,type};
-  try{native.postMessage(JSON.stringify({id,type,...(data===undefined?{}:{data})}))}catch(e){clearTimeout(timer);pending=null;reject(e)}
+  const receipt=type==="receiptPoll"||type==="receiptAck";
+  if(receipt?receiptPending:pending)return reject(Error('別の処理が実行中です。'));
+  const id=crypto.randomUUID(),timer=setTimeout(()=>{const p=receipt?receiptPending:pending;if(p?.id===id){if(receipt)receiptPending=null;else pending=null;reject(Error('操作がタイムアウトしました。'))}},receipt?10000:300000);
+  const slot={id,timer,resolve,reject,type};if(receipt)receiptPending=slot;else pending=slot;
+  try{native.postMessage(JSON.stringify({id,type,...(data===undefined?{}:{data})}))}catch(e){clearTimeout(timer);if(receipt)receiptPending=null;else pending=null;reject(e)}
  });
 }
 function validStatement(v){
@@ -18,16 +19,19 @@ function validStatement(v){
 }
 if(available())native.onmessage=e=>{
  let v;try{v=JSON.parse(e.data)}catch{return}
- if(!pending||v.id!==pending.id)return;
- const p=pending;pending=null;clearTimeout(p.timer);
+ const receipt=receiptPending?.id===v.id;
+ const p=receipt?receiptPending:pending;if(!p||v.id!==p.id)return;
+ if(receipt)receiptPending=null;else pending=null;clearTimeout(p.timer);
  if(v.error)p.reject(Error(v.error));
  else if((p.type==='backup'||p.type==='pdf')&&v.saved===true)p.resolve(true);
- else if((p.type==='officialGuide'||p.type==='receiptInbox')&&v.opened===true)p.resolve(true);
+ else if(p.type==='officialGuide'&&v.opened===true)p.resolve(true);
+ else if(p.type==='receiptPoll'&&typeof v.allowed==='boolean'&&typeof v.connected==='boolean'&&typeof v.full==='boolean'&&Array.isArray(v.rows)&&v.rows.length<=500)p.resolve(v);
+ else if(p.type==='receiptAck'&&v.saved===true)p.resolve(true);
  else if(p.type==='statement'&&v.kind==='batch'&&Array.isArray(v.files)&&v.files.length>0&&v.files.length<=10&&v.files.every(validStatement))p.resolve(v.files);
  else if(p.type==='statement'&&validStatement(v))p.resolve([v]);
  else if(p.type==='logo'&&typeof v.data==='string'&&v.data.length<=180000)p.resolve(v.data);
  else if(p.type==='restore'&&typeof v.data==='string'&&v.data.length<=5*1024*1024)p.resolve(v.data);
  else p.reject(Error('ファイル処理結果が不正です。'));
 };
-root.ledgerFiles={available,backup:data=>request('backup',data),restore:()=>request('restore'),pdf:data=>request('pdf',data),logo:()=>request('logo'),statement:kind=>request('statement',kind),officialGuide:service=>request('officialGuide',service),receiptInbox:()=>request('receiptInbox')};
+root.ledgerFiles={available,backup:data=>request('backup',data),restore:()=>request('restore'),pdf:data=>request('pdf',data),logo:()=>request('logo'),statement:kind=>request('statement',kind),officialGuide:service=>request('officialGuide',service),receiptPoll:()=>request('receiptPoll'),receiptAck:ids=>request('receiptAck',ids)};
 })(window);

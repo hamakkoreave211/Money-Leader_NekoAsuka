@@ -73,7 +73,7 @@ public final class LedgerActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-import.js").equals(url) || (ORIGIN + "/assets/ledger-bank-import.js").equals(url) || (ORIGIN + "/assets/ledger-pen-ja.ttf").equals(url) || ((request.getUrl().getScheme().equals("https")) && "appassets.androidplatform.net".equals(request.getUrl().getHost()) && url.matches(java.util.regex.Pattern.quote(ORIGIN)+"/assets/logos/[a-z]+\\.webp"))) {
+                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-notifications.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-import.js").equals(url) || (ORIGIN + "/assets/ledger-bank-import.js").equals(url) || (ORIGIN + "/assets/ledger-pen-ja.ttf").equals(url) || ((request.getUrl().getScheme().equals("https")) && "appassets.androidplatform.net".equals(request.getUrl().getHost()) && url.matches(java.util.regex.Pattern.quote(ORIGIN)+"/assets/logos/[a-z]+\\.webp"))) {
                     WebResourceResponse response = loader.shouldInterceptRequest(request.getUrl());
                     if (response != null) return response;
                 }
@@ -115,12 +115,16 @@ public final class LedgerActivity extends Activity {
                 case "pdf": startPdf(id,msg.optString("data"),reply);break;
                 case "logo": startLogo(id,reply);break;
                 case "statement": startStatement(id,msg.optString("data"),reply);break;
-                case "receiptInbox":
-                    if(busy()){error(reply,id,"別のファイル処理が実行中です。");break;}
-                    try{
-                        startActivity(new Intent(this,ReceiptInboxActivity.class));
-                        send(reply,new JSONObject().put("id",id).put("opened",true).toString());
-                    }catch(RuntimeException e){error(reply,id,"通知・領収メール画面を開けませんでした。");}
+                case "receiptPoll":
+                    boolean allowed=ReceiptNotificationService.allowed(this);
+                    if(!allowed)ReceiptInbox.deactivate(this);
+                    send(reply,new JSONObject().put("id",id).put("allowed",allowed)
+                        .put("connected",ReceiptNotificationService.connected).put("rows",ReceiptInbox.list(this))
+                        .put("full",ReceiptInbox.missedBecauseFull(this)).toString());
+                    break;
+                case "receiptAck":
+                    if(!ReceiptInbox.acknowledge(this,msg.optJSONArray("data"))){error(reply,id,"通知の保存確認に失敗しました。");break;}
+                    send(reply,new JSONObject().put("id",id).put("saved",true).toString());
                     break;
                 case "officialGuide": openOfficialGuide(id,msg.optString("data"),reply);break;
                 default: error(reply,id,"未対応の操作です。");

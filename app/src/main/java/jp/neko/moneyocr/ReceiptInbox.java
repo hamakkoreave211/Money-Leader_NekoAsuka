@@ -5,25 +5,29 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.json.JSONException;
+import java.util.HashSet;
+import java.util.Set;
 
-/** Private, device-local inbox. Separate from ledger balances and P version. */
+/** Device-local durable handoff. Dequeue only after the ledger's own save succeeds. */
 final class ReceiptInbox {
     static final int LIMIT=500;
     private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen";
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
-    static synchronized long enabledSince(Context c,String pkg){
-        return ReceiptCandidate.SOURCES.containsKey(pkg)?prefs(c).getLong("enabled:"+pkg,0):0;
+    static synchronized long activate(Context c){
+        SharedPreferences p=prefs(c);
+        long since=p.getLong("automaticSince",0);
+        if(since>0)return since;
+        long now=System.currentTimeMillis();
+        return p.edit().putLong("automaticSince",now).commit()?now:Long.MAX_VALUE;
     }
-    static synchronized boolean setEnabled(Context c,String pkg,boolean enabled){
-        if(!ReceiptCandidate.SOURCES.containsKey(pkg))return false;
-        return prefs(c).edit().putLong("enabled:"+pkg,enabled?System.currentTimeMillis():0L).commit();
-    }
+    static synchronized void deactivate(Context c){prefs(c).edit().remove("automaticSince").commit();}
     private static JSONArray array(SharedPreferences p,String name)throws JSONException{return new JSONArray(p.getString(name,"[]"));}
     static synchronized JSONArray list(Context c)throws JSONException{return array(prefs(c),ITEMS);}
     enum Result{SAVED,DUPLICATE,FULL,ERROR,DISABLED}
     static synchronized Result add(Context c,ReceiptCandidate candidate,String identity,long time,String pkg){
         if(candidate==null)return Result.ERROR;
-        if(pkg!=null&&(enabledSince(c,pkg)<=0||time<enabledSince(c,pkg)))return Result.DISABLED;
+        long since=prefs(c).getLong("automaticSince",0);
+        if(!ReceiptCandidate.SOURCES.containsKey(pkg)||since<=0||time<since)return Result.DISABLED;
         try{
             SharedPreferences p=prefs(c);JSONArray items=array(p,ITEMS),seen=array(p,SEEN);
             String id=ReceiptCandidate.hash(identity+"\n"+candidate.fingerprint);
@@ -33,30 +37,26 @@ final class ReceiptInbox {
             JSONObject row=new JSONObject().put("id",id).put("service",candidate.service)
                 .put("event",candidate.event).put("origin",candidate.origin).put("receivedAt",time)
                 .put("amount",candidate.amount==null?JSONObject.NULL:candidate.amount);
+            if(candidate.transactionHash!=null)row.put("proof",new JSONObject()
+                .put("id",candidate.transactionHash).put("date",candidate.transactionDate)
+                .put("time",candidate.transactionTime).put("merchant",candidate.merchant).put("method",candidate.method));
             items.put(row);
             return p.edit().putString(ITEMS,items.toString()).commit()?Result.SAVED:Result.ERROR;
         }catch(JSONException|RuntimeException e){return Result.ERROR;}
     }
-    static synchronized boolean remove(Context c,String id){
+    static synchronized boolean acknowledge(Context c,JSONArray ids){
+        if(ids==null||ids.length()>LIMIT)return false;
         try{
+            Set<String> done=new HashSet<>();
+            for(int i=0;i<ids.length();i++){String id=ids.getString(i);if(!id.matches("[a-f0-9]{64}"))return false;done.add(id);}
             SharedPreferences p=prefs(c);JSONArray old=array(p,ITEMS),kept=new JSONArray(),seen=array(p,SEEN);
-            boolean found=false;
             for(int i=0;i<old.length();i++){
-                JSONObject item=old.getJSONObject(i);if(id.equals(item.optString("id"))){seen.put(id);found=true;}else kept.put(item);
+                JSONObject item=old.getJSONObject(i);String id=item.getString("id");
+                if(done.contains(id))seen.put(id);else kept.put(item);
             }
-            if(!found)return false;
             JSONArray nextSeen=new JSONArray();for(int i=Math.max(0,seen.length()-2000);i<seen.length();i++)nextSeen.put(seen.getString(i));
             return p.edit().putString(ITEMS,kept.toString()).putString(SEEN,nextSeen.toString()).commit();
         }catch(JSONException|RuntimeException e){return false;}
     }
-    static synchronized boolean clear(Context c){
-        try{
-            SharedPreferences p=prefs(c);JSONArray old=array(p,ITEMS),seen=array(p,SEEN);
-            for(int i=0;i<old.length();i++)seen.put(old.getJSONObject(i).getString("id"));
-            JSONArray nextSeen=new JSONArray();for(int i=Math.max(0,seen.length()-2000);i<seen.length();i++)nextSeen.put(seen.getString(i));
-            return p.edit().putString(ITEMS,"[]").putString(SEEN,nextSeen.toString()).putBoolean("full",false).commit();
-        }catch(JSONException|RuntimeException e){return false;}
-    }
     static boolean missedBecauseFull(Context c){return prefs(c).getBoolean("full",false);}
-    static void acknowledgeFull(Context c){prefs(c).edit().putBoolean("full",false).apply();}
 }

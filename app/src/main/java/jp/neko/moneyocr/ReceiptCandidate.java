@@ -52,8 +52,16 @@ final class ReceiptCandidate {
     private static final Pattern MONEY=Pattern.compile("(?<![0-9.,-])(?:[¥￥]\\s*([0-9][0-9,]{0,12})(?![0-9,.])|([0-9][0-9,]{0,12})\\s*円)(?![0-9])");
     final String service,event,origin, fingerprint;
     final Long amount;
+    final String transactionHash, transactionDate, transactionTime, merchant, method;
+    private ReceiptCandidate withProof(String id,String date,String time,String merchant,String method){
+        return new ReceiptCandidate(service,event,origin,amount,fingerprint,id,date,time,merchant,method);
+    }
     private ReceiptCandidate(String service,String event,String origin,Long amount,String fingerprint){
+        this(service,event,origin,amount,fingerprint,null,null,null,null,null);
+    }
+    private ReceiptCandidate(String service,String event,String origin,Long amount,String fingerprint,String transactionHash,String transactionDate,String transactionTime,String merchant,String method){
         this.service=service;this.event=event;this.origin=origin;this.amount=amount;this.fingerprint=fingerprint;
+        this.transactionHash=transactionHash;this.transactionDate=transactionDate;this.transactionTime=transactionTime;this.merchant=merchant;this.method=method;
     }
     private static String normalized(String s){
         if(s==null)return "";
@@ -74,17 +82,31 @@ final class ReceiptCandidate {
         return null;
     }
     static ReceiptCandidate fromNotification(String pkg,String title,String body){
-        Source source=SOURCES.get(pkg);if(source==null)return null;
+        Source source=SOURCES.get(pkg);if(source==null||title!=null&&title.length()>12000||body!=null&&body.length()>12000)return null;
         String t=normalized(title),b=normalized(body);
         String service=source.mail?mailService(t):source.service;
         if(service==null)return null;
-        return parse(service,source.label,t+"\n"+b,false);
+        String text=t+"\n"+b;
+        ReceiptCandidate candidate=parse(service,source.label,text);
+        if(candidate==null||source.mail||!source.service.equals("PayPay")||candidate.amount==null||!candidate.event.equals("支払い"))return candidate;
+        // Auto-accounting only for a complete, explicitly labelled receipt from the PayPay app.
+        // All fields must be compatible with the official CSV; never infer a date or funding source.
+        String number=field(text,"取引番号","[A-Za-z0-9-]{8,128}");
+        String stamp=field(text,"取引日時","[0-9]{4}[-/][0-9]{2}[-/][0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}");
+        String method=field(text,"支払い方法|取引方法","PayPay残高|PayPayポイント");
+        String shop=field(text,"取引先|支払い先","[^\\r\\n]{1,160}");
+        String paid=field(text,"支払い金額|お支払い金額|決済金額","(?:[¥￥] ?[0-9,]+|[0-9,]+ ?円)");
+        if(number==null||stamp==null||method==null||shop==null||paid==null||!candidate.amount.equals(amount(paid))||!matches(Pattern.compile("支払(?:い)?(?:が)?(?:完了|しました|されました|を完了)|決済(?:が)?(?:完了|しました|されました)|お支払い完了"),text))return candidate;
+        String date=stamp.substring(0,10).replace('/','-'),time=stamp.substring(11);
+        try{java.time.LocalDate.parse(date);java.time.LocalTime.parse(time);}catch(java.time.DateTimeException bad){return candidate;}
+        if(!shop.matches("[^\\p{Cc}\\p{Cf}]+")||shop.contains("＠")||shop.contains("@")||shop.matches(".*[0-9]{8,}.*"))return candidate;
+        return candidate.withProof(hash("paypay:"+number),date,time,shop.trim().replaceAll("\\s+"," "),method);
     }
-    static ReceiptCandidate fromText(String service,String text){
-        if(!validService(service))return null;
-        return parse(service,"領収・注文メール（手動）",normalized(text),true);
+    private static String field(String text,String label,String value){
+        Matcher m=Pattern.compile("(?m)^\\s*(?:"+label+")\\s*[:：]\\s*("+value+")[ \\t]*$").matcher(text);
+        if(!m.find())return null;String v=m.group(1).trim();return m.find()||v.isEmpty()?null:v;
     }
-    private static ReceiptCandidate parse(String service,String origin,String text,boolean manual){
+    private static ReceiptCandidate parse(String service,String origin,String text){
         if(text.trim().isEmpty()||matches(BLOCK,text))return null;
         Set<String> events=new LinkedHashSet<>();
         if(matches(COMPLETED_PAYMENT,text))events.add("支払い");
@@ -98,7 +120,7 @@ final class ReceiptCandidate {
             if(events.size()==1&&events.contains("請求・支払予定"))return new ReceiptCandidate(service,"請求・支払予定",origin,amount(text),hash(text));
             return null;
         }
-        if(events.isEmpty()&&(!manual||amount(text)==null))return null;
+        if(events.isEmpty())return null;
         String event=events.size()==1?events.iterator().next():"要確認";
         return new ReceiptCandidate(service,event,origin,amount(text),hash(text));
     }

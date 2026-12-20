@@ -7,7 +7,7 @@ class Element{
 const html=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/index.html'),'utf8'),script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const old={version:1,opening:10000,entries:[{id:'x',kind:'expense',date:'2026-12-03',category:'日用品',memo:'用品',amount:100}],bankAccounts:[{id:'a',name:'テスト口座',opening:15000}],bankEntries:[{id:'b',accountId:'a',date:'2026-12-03',kind:'expense',category:'その他',memo:'テスト',amount:1000,documentEvidence:[{source:'passbook',date:'2026-12-03',kind:'expense',amount:1000,memo:'テスト'}]}],categoryMemory:[{kind:'expense',key:'用品',category:'日用品'}],orders:[],supportPlans:[]};
 const nodes=new Map(),store=new Map([['neko_money_master_v1',JSON.stringify(old)]]),doc={body:new Element('body'),createElement:t=>new Element(t),createTextNode:s=>String(s),getElementById(id){if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id)},addEventListener(){}};
-const c=vm.createContext({console,Blob,document:doc,window:{},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},alert:console.log,confirm:()=>true,prompt:()=>null,crypto:require('node:crypto').webcrypto,LedgerPayPay:require('../app/src/main/assets/ledger-paypay.js'),LedgerData:require('../app/src/main/assets/ledger-data.js')});
+const c=vm.createContext({console,Blob,document:doc,window:{},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},alert:console.log,confirm:()=>true,prompt:()=>null,crypto:require('node:crypto').webcrypto,LedgerPayPay:require('../app/src/main/assets/ledger-paypay.js'),LedgerData:require('../app/src/main/assets/ledger-data.js'),LedgerNotifications:require('../app/src/main/assets/ledger-notifications.js')});
 const run=s=>vm.runInContext(s,c);run(script);assert.equal(run('recoveryRequired'),false);assert.equal(run('valid(state)'),true);
 for(const tab of ['home','ledger','summary','bank','accounts','paidy','data','settings','report'])run('switchTab('+JSON.stringify(tab)+')');
 assert.equal(run('Object.keys(tabs).length'),10);assert.equal(run('KEY'),'neko_money_master_v1');assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.65/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.66/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -826,3 +826,27 @@ assert.equal(run('bankBalances(state,"2026-12-31").get("a")'),10500);
 assert.equal(run('dataRevision(state)'),revision64);
 const saved64=JSON.parse(store.get('neko_money_master_v1'));assert.equal(saved64.bankEntries.find(e=>e.kind==='income').category,'ポイント還元');
 console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal income and expense, monthly/annual/PDF, legacy labels, transfers/rewards, persisted records and unchanged source evidence/balances/P');
+
+// Ver.1.0.66: a visible notification becomes a reference row automatically,
+// a complete PayPay receipt alters accounting only once, P and cash stay unchanged.
+(async()=>{
+ const crypto=require('node:crypto'),hash=v=>crypto.createHash('sha256').update(v).digest('hex');
+ const receipt={id:hash('ui-notice-1'),service:'Amazon',origin:'Gmail（領収・注文通知のみ）',event:'注文',amount:1234,receivedAt:Date.parse('2026-12-20T15:00:00+09:00')};
+ const proof={id:hash('ui-notice-2'),service:'PayPay',origin:'PayPay',event:'支払い',amount:321,receivedAt:Date.parse('2026-12-20T15:11:00+09:00'),proof:{id:hash('paypay:TEST123456'),date:'2026-12-20',time:'15:10:00',merchant:'テスト店',method:'PayPay残高'}};
+ c.receipts=[receipt,proof];c.acked=[];
+ run('state={version:1,opening:1000,entries:[],dataRevision:201}; recoveryRequired=false; switchTab("home"); window.ledgerFiles={available:()=>true,receiptPoll:async()=>({allowed:true,connected:true,rows:receipts,full:false}),receiptAck:async ids=>acked.push(...ids)};');
+ await run('syncReceipts()');
+ assert.equal(run('state.notificationRecords.length'),2);assert.equal(run('state.paypayTransactions.length'),1);
+ assert.equal(run('dataP(state)'), 'P201');assert.equal(run('cashBalance()'),1000);assert.equal(c.acked.length,2);
+ assert.equal(run('electronicRows(state,"2026-12","Amazon").payments'),0);
+ assert.match(run('electronicRows(state,"2026-12","Amazon").rows[0].memo'),/参考/);
+ assert.equal(run('purchaseHistoryBook(state,"2026-12").rows.filter(r=>r.values[2].includes("通知参考")).length'),1);
+ assert.equal(run('statementData(state,"2026-12").expense'),321);
+ await run('syncReceipts()');assert.equal(run('state.paypayTransactions.length'),1);assert.equal(run('state.notificationRecords.length'),2);
+ c.receipts=[{...receipt,id:hash('ui-notice-3')}];c.acked.length=0;
+ const before=run('JSON.stringify(state)');
+ run('recoveryRequired=true');
+ await run('syncReceipts()');assert.equal(c.acked.length,0);assert.equal(run('JSON.stringify(state)'),before);
+ run('recoveryRequired=false');
+ console.log('PASS: automatic ledger sync, reference-only purchase, payment/PDF, before-ack persistence, replay and P/cash preservation');
+})().catch(e=>{console.error(e);process.exitCode=1});
