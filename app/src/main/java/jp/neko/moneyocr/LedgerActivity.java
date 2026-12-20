@@ -34,7 +34,7 @@ import java.util.LinkedHashSet;
 public final class LedgerActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String PAGE = ORIGIN + "/assets/index.html";
-    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206;
+    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206, OPEN_SAVED_PDF = 207;
     private static final int MAX_BACKUP = 5 * 1024 * 1024;
     private WebView web;
     private boolean closed;
@@ -49,6 +49,8 @@ public final class LedgerActivity extends Activity {
     private String pdfId;
     private ReportPdf pdfReport;
     private JavaScriptReplyProxy pdfReply;
+    private String openPdfId;
+    private JavaScriptReplyProxy openPdfReply;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -102,7 +104,7 @@ public final class LedgerActivity extends Activity {
             });
         web.loadUrl(PAGE);
     }
-    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||logoId!=null||statementId!=null||writing; }
+    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||openPdfId!=null||logoId!=null||statementId!=null||writing; }
     private void handle(String raw, JavaScriptReplyProxy reply) {
         String id = null;
         try {
@@ -114,6 +116,7 @@ public final class LedgerActivity extends Activity {
                 case "restore": startRestore(id,reply);break;
                 case "backup": startBackup(id, msg.optString("data"), reply); break;
                 case "pdf": startPdf(id,msg.optString("data"),reply);break;
+                case "openPdf": startOpenPdf(id,reply);break;
                 case "logo": startLogo(id,reply);break;
                 case "statement": startStatement(id,msg.optString("data"),reply);break;
                 case "receiptPoll":
@@ -153,6 +156,20 @@ public final class LedgerActivity extends Activity {
             .setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"Aurelia_Ledger_"+pdfReport.month+"_"+new java.text.SimpleDateFormat("yyyyMMdd_HHmmss",java.util.Locale.ROOT).format(new java.util.Date())+".pdf");
         try{startActivityForResult(save,SAVE_PDF);}
         catch(RuntimeException e){clearPdf();error(reply,id,"PDF保存先を開けませんでした。");}
+    }
+    private void startOpenPdf(String id,JavaScriptReplyProxy reply){
+        if(busy()){error(reply,id,"別のファイル処理が実行中です。");return;}
+        openPdfId=id;openPdfReply=reply;
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf");
+        try{startActivityForResult(pick,OPEN_SAVED_PDF);}
+        catch(RuntimeException e){clearOpenPdf();error(reply,id,"PDFを選択できませんでした。");}
+    }
+    private void clearOpenPdf(){openPdfId=null;openPdfReply=null;}
+    private boolean showVerifiedPdf(java.io.File file){
+        try{
+            startActivity(new Intent(this,PdfPreviewActivity.class).putExtra(PdfPreviewActivity.FILE_NAME,file.getName()));
+            return true;
+        }catch(RuntimeException e){file.delete();return false;}
     }
     private void clearPdf(){pdfId=null;pdfReport=null;pdfReply=null;}
     private void startLogo(String id,JavaScriptReplyProxy reply){
@@ -331,6 +348,35 @@ public final class LedgerActivity extends Activity {
                     catch(JSONException ignored){}
                 });
             },"ledger-restore").start();
+        } else if (request == OPEN_SAVED_PDF) {
+            String id=openPdfId;JavaScriptReplyProxy reply=openPdfReply;clearOpenPdf();
+            if(id==null)return;
+            if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"PDF選択を中止しました。");return;}
+            Uri source=data.getData();writing=true;
+            new Thread(()->{
+                java.io.File staged=null;boolean ok=false;
+                try{
+                    staged=PdfExport.create(this);
+                    // Copy only the explicitly selected document into the private preview area.
+                    // Capped to avoid filling storage with an unrelated huge file.
+                    try(InputStream in=getContentResolver().openInputStream(source);
+                        java.io.FileOutputStream out=new java.io.FileOutputStream(staged)){
+                        if(in==null)throw new java.io.IOException("PDF input");
+                        byte[] buffer=new byte[32768];int n;long total=0;
+                        while((n=in.read(buffer))!=-1){total+=n;if(total>64L*1024L*1024L)throw new java.io.IOException("PDF size");out.write(buffer,0,n);}
+                        out.flush();
+                    }
+                    PdfExport.verify(staged);ok=true;
+                }catch(Exception ignored){}finally{if(!ok&&staged!=null)staged.delete();}
+                final java.io.File preview=staged;final boolean verified=ok;
+                runOnUiThread(()->{
+                    writing=false;
+                    if(closed){if(preview!=null)preview.delete();return;}
+                    if(!verified){error(reply,id,"PDFが破損しているか、表示できない形式です（64MBまで）。台帳から新しくPDFを保存してみてください。");return;}
+                    if(!showVerifiedPdf(preview)){error(reply,id,"PDFプレビューを開けませんでした。");return;}
+                    try{send(reply,new JSONObject().put("id",id).put("opened",true).toString());}catch(JSONException ignored){}
+                });
+            },"ledger-open-pdf").start();
         } else if (request == SAVE_PDF) {
             String id=pdfId;ReportPdf report=pdfReport;JavaScriptReplyProxy reply=pdfReply;clearPdf();
             if(id==null||report==null)return;
@@ -371,11 +417,7 @@ public final class LedgerActivity extends Activity {
                     writing=false;
                     if(closed){if(preview!=null)preview.delete();return;}
                     if(!verified){error(reply,id,message);return;}
-                    boolean opened=false;
-                    try{
-                        startActivity(new Intent(this,PdfPreviewActivity.class).putExtra(PdfPreviewActivity.FILE_NAME,preview.getName()));
-                        opened=true;
-                    }catch(RuntimeException e){preview.delete();}
+                    boolean opened=showVerifiedPdf(preview);
                     try{send(reply,new JSONObject().put("id",id).put("saved",true).put("preview",opened).toString());}catch(JSONException ignored){}
                 });
             },"ledger-pdf").start();
@@ -410,7 +452,7 @@ public final class LedgerActivity extends Activity {
     @Override protected void onDestroy() {
         closed=true;
         restoreId=null;restoreReply=null;
-        clearBackup();clearPdf();clearStatement();
+        clearBackup();clearPdf();clearOpenPdf();clearStatement();
         if (web!=null) {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
                 WebViewCompat.removeWebMessageListener(web,"NekoLedgerFiles");
