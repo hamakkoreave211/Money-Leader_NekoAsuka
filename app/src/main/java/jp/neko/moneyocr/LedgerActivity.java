@@ -31,7 +31,7 @@ import java.util.Collections;
 public final class LedgerActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String PAGE = ORIGIN + "/assets/index.html";
-    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205;
+    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206;
     private static final int MAX_BACKUP = 5 * 1024 * 1024;
     private WebView web;
     private boolean closed;
@@ -40,6 +40,8 @@ public final class LedgerActivity extends Activity {
     private JavaScriptReplyProxy restoreReply;
     private String restoreId, logoId;
     private JavaScriptReplyProxy logoReply;
+    private String statementId, statementType;
+    private JavaScriptReplyProxy statementReply;
     private boolean writing;
     private String pdfId;
     private ReportPdf pdfReport;
@@ -67,7 +69,7 @@ public final class LedgerActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-pen-ja.ttf").equals(url) || ((request.getUrl().getScheme().equals("https")) && "appassets.androidplatform.net".equals(request.getUrl().getHost()) && url.matches(java.util.regex.Pattern.quote(ORIGIN)+"/assets/logos/[a-z]+\\.webp"))) {
+                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-import.js").equals(url) || (ORIGIN + "/assets/ledger-pen-ja.ttf").equals(url) || ((request.getUrl().getScheme().equals("https")) && "appassets.androidplatform.net".equals(request.getUrl().getHost()) && url.matches(java.util.regex.Pattern.quote(ORIGIN)+"/assets/logos/[a-z]+\\.webp"))) {
                     WebResourceResponse response = loader.shouldInterceptRequest(request.getUrl());
                     if (response != null) return response;
                 }
@@ -95,7 +97,7 @@ public final class LedgerActivity extends Activity {
             });
         web.loadUrl(PAGE);
     }
-    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||logoId!=null||writing; }
+    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||logoId!=null||statementId!=null||writing; }
     private void handle(String raw, JavaScriptReplyProxy reply) {
         String id = null;
         try {
@@ -108,6 +110,8 @@ public final class LedgerActivity extends Activity {
                 case "backup": startBackup(id, msg.optString("data"), reply); break;
                 case "pdf": startPdf(id,msg.optString("data"),reply);break;
                 case "logo": startLogo(id,reply);break;
+                case "statement": startStatement(id,msg.optString("data"),reply);break;
+                case "officialGuide": openOfficialGuide(id,msg.optString("data"),reply);break;
                 default: error(reply,id,"未対応の操作です。");
             }
         } catch (JSONException | IllegalArgumentException e) {
@@ -148,6 +152,65 @@ public final class LedgerActivity extends Activity {
             .setType("image/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/png","image/jpeg","image/webp"});
         try{startActivityForResult(pick,LOAD_LOGO);}catch(RuntimeException e){logoId=null;logoReply=null;error(reply,id,"ロゴ画像を選択できませんでした。");}
     }
+    // Fixed official help pages, opened outside the offline ledger WebView.
+    private void openOfficialGuide(String id,String service,JavaScriptReplyProxy reply){
+        if(busy()){error(reply,id,"別の処理が実行中です。");return;}
+        String url;
+        switch(service){
+            case "resona": url="https://www.resonabank.co.jp/direct/faq/faq_mygate_0117.html";break;
+            case "yucho": url="https://faq.jp-bank.japanpost.jp/faq_detail.html?category=102&id=134&page=1";break;
+            case "paypay": url="https://paypay.ne.jp/help/c0447/";break;
+            case "googleplay": url="https://support.google.com/googleplay/answer/2850369?hl=ja";break;
+            case "paidy": url="https://cs-support.paidy.com/support/solutions/articles/150000040581";break;
+            case "merpay": url="https://help.jp.mercari.com/guide/articles/746/";break;
+            case "ubereats": url="https://help.uber.com/ja-JP/ubereats/restaurants/article/%E9%A0%98%E5%8F%8E%E6%9B%B8%E3%82%84%E3%83%A1%E3%83%BC%E3%83%AB%E3%81%8C%E5%B1%8A%E3%81%8B%E3%81%AA%E3%81%84?nodeId=8a0ddeab-b2f0-44f3-af77-bf2ecf0afb99";break;
+            default: error(reply,id,"公式手順が未確認です。");return;
+        }
+        try{
+            startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE));
+            send(reply,new JSONObject().put("id",id).put("opened",true).toString());
+        }catch(Exception e){error(reply,id,"公式サイトを開けませんでした。");}
+    }
+    private void startStatement(String id,String type,JavaScriptReplyProxy reply){
+        if(busy()||!("csv".equals(type)||"pdf".equals(type))){error(reply,id,"明細の種類が不正か、別の処理中です。");return;}
+        statementId=id;statementType=type;statementReply=reply;
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+        if("csv".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/csv","text/comma-separated-values","text/plain","application/vnd.ms-excel","application/octet-stream"});
+        else pick.setType("application/pdf");
+        try{startActivityForResult(pick,LOAD_STATEMENT);}
+        catch(RuntimeException e){clearStatement();error(reply,id,"明細ファイルを選択できませんでした。");}
+    }
+    private void clearStatement(){statementId=null;statementType=null;statementReply=null;}
+    private JSONObject readStatement(Uri source,String type) throws Exception {
+        if("csv".equals(type)){
+            try(InputStream in=getContentResolver().openInputStream(source);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                if(in==null)throw new java.io.IOException("file");
+                byte[] buf=new byte[8192];int n,total=0;
+                while((n=in.read(buf))!=-1){total+=n;if(total>MAX_BACKUP)throw new java.io.IOException("size");out.write(buf,0,n);}
+                if(total==0)throw new java.io.IOException("empty");
+                return new JSONObject().put("kind","csv").put("data",android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));
+            }
+        }
+        // Preview a downloaded official PDF via a temporary read grant; do not retain its bytes.
+        try(android.os.ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(source,"r")){
+            if(fd==null||fd.getStatSize()>20L*1024*1024||fd.getStatSize()<1)throw new java.io.IOException("size");
+            try(android.graphics.pdf.PdfRenderer pdf=new android.graphics.pdf.PdfRenderer(fd)){
+                int count=pdf.getPageCount();if(count<1||count>2000)throw new java.io.IOException("pages");
+                try(android.graphics.pdf.PdfRenderer.Page page=pdf.openPage(0)){
+                    int w=page.getWidth(),h=page.getHeight();
+                    if(w<1||h<1)throw new java.io.IOException("page");
+                    float scale=Math.min(900f/w,1200f/h);
+                    android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)),android.graphics.Bitmap.Config.ARGB_8888);
+                    try(ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                        bm.eraseColor(android.graphics.Color.WHITE);
+                        page.render(bm,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                        if(!bm.compress(android.graphics.Bitmap.CompressFormat.JPEG,85,out)||out.size()>1024*1024)throw new java.io.IOException("preview");
+                        return new JSONObject().put("kind","pdf").put("pages",count).put("data","data:image/jpeg;base64,"+android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));
+                    }finally{bm.recycle();}
+                }
+            }
+        }
+    }
     private void startRestore(String id,JavaScriptReplyProxy reply){
         if(busy()){error(reply,id,"他の処理中です。");return;}
         restoreId=id;restoreReply=reply;
@@ -167,7 +230,22 @@ public final class LedgerActivity extends Activity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
-        if(request==LOAD_LOGO){
+        if(request==LOAD_STATEMENT){
+            String id=statementId,type=statementType;JavaScriptReplyProxy reply=statementReply;clearStatement();
+            if(id==null)return;
+            if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"明細の選択を中止しました。");return;}
+            Uri source=data.getData();writing=true;
+            new Thread(()->{
+                JSONObject value=null;
+                try{value=readStatement(source,type);value.put("id",id);}catch(Exception ignored){}
+                final JSONObject output=value;
+                runOnUiThread(()->{
+                    writing=false;
+                    if(output==null){error(reply,id,"明細を読み込めませんでした。CSVは5MB以下、PDFは20MB以下の端末に保存済みの公式明細を選択してください。暗号化PDFは未対応です。");return;}
+                    send(reply,output.toString());
+                });
+            },"ledger-statement").start();
+        } else if(request==LOAD_LOGO){
             String id=logoId;JavaScriptReplyProxy reply=logoReply;logoId=null;logoReply=null;
             if(id==null)return;
             if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"画像の選択を中止しました。");return;}
@@ -292,7 +370,7 @@ public final class LedgerActivity extends Activity {
     @Override protected void onDestroy() {
         closed=true;
         restoreId=null;restoreReply=null;
-        clearBackup();clearPdf();
+        clearBackup();clearPdf();clearStatement();
         if (web!=null) {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
                 WebViewCompat.removeWebMessageListener(web,"NekoLedgerFiles");

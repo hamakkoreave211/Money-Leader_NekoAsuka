@@ -169,3 +169,18 @@ Suica・WAON・PASMO・nanaco・楽天Edy・FamiPay・QUICPay・iDの標準ク�
 
 ## Ver.1.0.57
 内蔵36ロゴの外形表示をアプリ128×32 CSS px・PDF52×13 ptの同一比率に統一。各画像の原本は完全保持し、標準画像だけ表示枠へフィット（個別登録画像は縦横比保持）。店名バッジ・支店名の縦並び全体をセルの中央へ。PDFでは補足文が狭い場合だけ次行に折り返し、標準ロゴの寸法を保持。会計・P版・画像資産・集計罫線変更なし。
+
+### Ver.1.0.58 — 公式明細の取得・取込（第1段階）
+Importを拡張。取得元選択から確認済み公式手順を外部ブラウザーで表示（りそな・ゆうちょ・PayPay・Google Play・Paidy・メルペイ・Uber Eats）。Amazonは既定のメール照合方針を維持。端末選択のCSV（最大5MB、UTF-8またはShift_JIS、最大30,001行・80列、原本保存なし）を読み取る。PayPayのみ公式CSV正規化・取引番号SHA-256・既存LedgerData.prepareへ接続、最大2,000件を確認後登録。既存の重複・候補保留・取引区分・P番号の仕組みはそのまま。銀行・その他CSVは30行ずつ画面内プレビューのみ。銀行固有レイアウトの原本検証・記帳は未対応。PDF（端末にダウンロード済み・最大20MB、非暗号化）はAndroid PdfRendererで1ページ目と総ページ数を確認、文字や金額の解析・記帳は未対応。原本・認証情報は保存せず、確認表示はImportを離れると破棄。オフラインWebView、INTERNET権限なし、固定URLのみ外部ブラウザー、銀行のAPI未接続・未契約。自動ログイン・送金・バックグラウンド取得は実装しない。既存データ・36ロゴ・PDF出力を維持。本体更新・プレビューではP199を変更しない。
+
+公式取得案内（2026-12-20確認）：
+- りそな: https://www.resonabank.co.jp/direct/faq/faq_mygate_0117.html
+- ゆうちょ: https://faq.jp-bank.japanpost.jp/faq_detail.html?category=102&id=134&page=1
+- PayPay: https://paypay.ne.jp/help/c0447/
+- Google Play: https://support.google.com/googleplay/answer/2850369?hl=ja
+- メルペイ: https://help.jp.mercari.com/guide/articles/746/
+- Paidy: https://cs-support.paidy.com/support/solutions/articles/150000040581
+- Uber Eats: https://help.uber.com/ja-JP/ubereats/restaurants/article/%E9%A0%98%E5%8F%8E%E6%9B%B8%E3%82%84%E3%83%A1%E3%83%BC%E3%83%AB%E3%81%8C%E5%B1%8A%E3%81%8B%E3%81%AA%E3%81%84?nodeId=8a0ddeab-b2f0-44f3-af77-bf2ecf0afb99
+- API契約・接続条件: https://www.resonabank.co.jp/util/dendai_gyosya.html ; https://www.jp-bank.japanpost.jp/aboutus/activity/api/abt_act_api_keiyaku.html
+
+PayPayの公式CSVでは同じ取引番号に支払いとポイント獲得が同居する場合がある。既存の照合で採用した関連イベントSHA-256（元のハッシュ・取引区分・日付時刻）を厳格な同日・同店・60秒以内・ポイント単独条件で再利用し、矛盾は登録不可。確認済みの実CSV17件を手元のP198バックアップへ再照合し、新規変更0件を確認（個人原本・データはソース/テストに含めない）。
