@@ -54,9 +54,10 @@ final class ReceiptCandidate {
     final Long amount;
     final String transactionHash, transactionDate, transactionTime, merchant, method;
     String detailDate, dateBasis, productName, detailMerchant, referenceHash, orderId;
+    Long afterBalance;
     private ReceiptCandidate withProof(String id,String date,String time,String merchant,String method){
         ReceiptCandidate result=new ReceiptCandidate(service,event,origin,amount,fingerprint,id,date,time,merchant,method);
-        result.detailDate=detailDate;result.dateBasis=dateBasis;result.productName=productName;result.detailMerchant=detailMerchant;result.referenceHash=referenceHash;result.orderId=orderId;return result;
+        result.detailDate=detailDate;result.dateBasis=dateBasis;result.productName=productName;result.detailMerchant=detailMerchant;result.referenceHash=referenceHash;result.orderId=orderId;result.afterBalance=afterBalance;return result;
     }
     private ReceiptCandidate(String service,String event,String origin,Long amount,String fingerprint){
         this(service,event,origin,amount,fingerprint,null,null,null,null,null);
@@ -99,19 +100,44 @@ final class ReceiptCandidate {
         }
         if(service.equals("Amazon")&&candidate.event.equals("注文"))
             candidate.orderId=field(text,"注文番号|注文ID","[0-9]{3}-[0-9]{7}-[0-9]{7}");
-        if(source.mail||!source.service.equals("PayPay")||candidate.amount==null||!candidate.event.equals("支払い"))return candidate;
-        // Auto-accounting only for a complete, explicitly labelled receipt from the PayPay app.
-        // All fields must be compatible with the official CSV; never infer a date or funding source.
-        String number=field(text,"取引番号","[A-Za-z0-9-]{8,128}");
-        String stamp=field(text,"取引日時","[0-9]{4}[-/][0-9]{2}[-/][0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}");
-        String method=field(text,"支払い方法|取引方法","PayPay残高|PayPayポイント");
-        String shop=field(text,"取引先|支払い先","[^\\r\\n]{1,160}");
-        String paid=field(text,"支払い金額|お支払い金額|決済金額","(?:[¥￥] ?[0-9,]+|[0-9,]+ ?円)");
-        if(number==null||stamp==null||method==null||shop==null||paid==null||!candidate.amount.equals(amount(paid))||!candidate.amount.equals(amount(text))||!matches(Pattern.compile("支払(?:い)?(?:が)?(?:完了|しました|されました|を完了)|決済(?:が)?(?:完了|しました|されました)|お支払い完了"),text))return candidate;
+        if(source.mail||candidate.amount==null||!candidate.event.equals("支払い")&&!candidate.event.equals("返金"))return candidate;
+        // Only explicit, completed, direct-app wallet transactions qualify.
+        // Orders, credit-card funding, bills, charges and points remain references.
+        String methods;
+        switch(service){
+            case "PayPay":methods="PayPay残高|PayPayポイント";break;
+            case "メルペイ":methods="メルペイ残高";break;
+            case "楽天ペイ":methods="楽天キャッシュ";break;
+            case "d払い":methods="d払い残高";break;
+            case "Google Play":methods="Google Play残高";break;
+            default:return candidate;
+        }
+        boolean refund=candidate.event.equals("返金");
+        String number=field(text,refund?"返金取引番号|返金番号":"取引番号|決済番号|取引ID","[A-Za-z0-9.-]{8,128}");
+        String stamp=field(text,refund?"返金日時|取引日時":"取引日時|決済日時","[0-9]{4}[-/][0-9]{2}[-/][0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}");
+        String method=field(text,refund?"返金先|取引方法":"支払い方法|取引方法|決済方法",methods);
+        String shop=field(text,"取引先|支払い先|店舗名","[^\\r\\n]{1,160}");
+        String paid=field(text,refund?"返金金額|返金額":"支払い金額|お支払い金額|決済金額|支払金額","(?:[¥￥] ?[0-9,]+|[0-9,]+ ?円)");
+        String balanceLabel="取引後残高|決済後残高|返金後残高";
+        String balance=field(text,balanceLabel,"(?:[¥￥] ?[0-9,]+|[0-9,]+ ?円)");
+        Long after=explicitNonnegative(balance);
+        // Subtract only a single unambiguous labelled balance line from the
+        // amount check. An arbitrary second amount still prevents auto-posting.
+        String amounts=after==null?text:text.replaceFirst("(?m)^[ \\t]*(?:"+balanceLabel+")[ \\t]*[:：][ \\t]*(?:[¥￥] ?[0-9,]+|[0-9,]+ ?円)[ \\t]*$","");
+        if(number==null||stamp==null||method==null||safeDetail(shop)==null||paid==null||!candidate.amount.equals(amount(paid))||!candidate.amount.equals(amount(amounts))||
+            !(refund?matches(REFUND,text):matches(Pattern.compile("支払(?:い)?(?:が)?(?:完了|しました|されました|を完了)|決済(?:が)?(?:完了|しました|されました)|お支払い完了"),text)))return candidate;
         String date=stamp.substring(0,10).replace('/','-'),time=stamp.substring(11);
         try{java.time.LocalDate.parse(date);java.time.LocalTime.parse(time);}catch(java.time.DateTimeException bad){return candidate;}
-        if(!shop.matches("[^\\p{Cc}\\p{Cf}]+")||shop.contains("＠")||shop.contains("@")||shop.matches(".*[0-9]{8,}.*"))return candidate;
-        return candidate.withProof(hash("paypay:"+number),date,time,shop.trim().replaceAll("\\s+"," "),method);
+        candidate.afterBalance=method.equals("PayPayポイント")?null:after;
+        String id=hash((service.equals("PayPay")?"paypay:":"wallet:"+service+":")+number);
+        if(service.equals("PayPay"))candidate.referenceHash=id;
+        return candidate.withProof(id,date,time,shop.trim().replaceAll("\\s+"," "),method);
+    }
+    private static Long explicitNonnegative(String raw){
+        if(raw==null)return null;
+        String v=raw.replace("¥","").replace("￥","").replace("円","").trim();
+        if(!v.matches("(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)"))return null;
+        try{long n=Long.parseLong(v.replace(",",""));return n>=0&&n<=999999999L?n:null;}catch(NumberFormatException ignored){return null;}
     }
     private static String field(String text,String label,String value){
         Matcher m=Pattern.compile("(?m)^\\s*(?:"+label+")\\s*[:：]\\s*("+value+")[ \\t]*$").matcher(text);

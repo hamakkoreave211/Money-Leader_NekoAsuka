@@ -26,6 +26,7 @@ function validRow(v){
 function valid(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=MAX_ROWS&&rows.every(validRow)&&new Set(rows.map(r=>r.id)).size===rows.length}
 function candidates(state,row){
  if(row.type==='支払い')return (state.entries||[]).filter(e=>e.date===row.date&&e.kind==='expense'&&e.payment==='PayPay'&&e.amount===row.out);
+ if(row.type==='返金')return (state.entries||[]).filter(e=>e.date===row.date&&e.kind==='income'&&e.amount===row.inc&&(e.payment==='PayPay'||/PayPay.*返金|返金.*PayPay/.test(e.memo||'')));
  if(row.type==='チャージ'&&row.method==='りそな銀行'){
   const accountIds=new Set((state.bankAccounts||[]).filter(a=>/りそな/.test(a.name)).map(a=>a.id));
   return (state.bankEntries||[]).filter(e=>accountIds.has(e.accountId)&&e.date===row.date&&e.kind==='expense'&&e.amount===row.inc&&/PayPay|ペイペイ/i.test(e.memo)&&/チャージ/.test(e.memo));
@@ -62,7 +63,7 @@ function postings(state,period){
  for(const {r,c} of matches)if(r.type==='チャージ')for(const e of c)uses.set(e.id,(uses.get(e.id)||0)+1);
  const rows=[],held=new Set(),matchedBank=new Set();
  for(const {r,c} of matches){
-  if(r.type==='支払い'&&c.length){held.add(r.id);continue}
+  if(['支払い','返金'].includes(r.type)&&c.length){held.add(r.id);continue}
   if(r.type==='チャージ'&&c.length===1&&uses.get(c[0].id)===1)matchedBank.add(c[0].id);
   if(r.type==='ポイント、残高の獲得'){
    const parts=[['ポイント還元',r.pointsIn],['残高還元',r.balanceIn],['還元（内訳未確認）',r.inc-r.pointsIn-r.balanceIn]];

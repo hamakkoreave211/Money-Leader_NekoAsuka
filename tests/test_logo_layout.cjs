@@ -35,12 +35,18 @@ try {
  assert.equal(out.length,40);
  for(const row of out){
    assert.equal(row.im.width,128,row.name);assert.equal(row.objectFit,'fill',row.name);
-   if(row.online){assert.equal(row.online.width,128);assert.equal(row.online.height,32);assert.equal(row.captionText,'（オンライン）');assert.equal(row.captionColor,'rgb(255, 255, 255)');assert.equal(row.onlineColor,'rgb(3, 54, 2)');assert.match(row.onlineTexture,/kato\.webp/);assert.equal(row.captionWeight,'900');assert(parseFloat(row.captionSize)>=9.5);assert(parseFloat(row.captionSpacing)>0);assert(!row.branch);assert(Math.abs(row.caption.cx-row.online.cx)<1);assert(row.caption.cy>row.im.cy);assert(Math.abs(row.online.cy-row.cell.cy)<1.1);assert(row.caption.cy+row.caption.height/2<=row.online.cy+row.online.height/2+.1);}else{assert.equal(row.im.height,32,row.name);if(!row.branch)assert(Math.abs(row.im.cy-row.cell.cy)<1.1,row.name+' image y');}
+   if(row.online){assert.equal(row.online.width,128);assert.equal(row.online.height,32);assert.equal(row.captionText,'（オンライン）');assert.equal(row.captionColor,'rgb(255, 255, 255)');assert.equal(row.onlineColor,'rgb(3, 55, 1)');assert.equal(row.onlineTexture,'none');assert.equal(row.captionWeight,'900');assert(parseFloat(row.captionSize)>=9.5);assert(parseFloat(row.captionSpacing)>0);assert(!row.branch);assert(Math.abs(row.caption.cx-row.online.cx)<1);assert(row.caption.cy>row.im.cy);assert(Math.abs(row.online.cy-row.cell.cy)<1.1);assert(row.caption.cy+row.caption.height/2<=row.online.cy+row.online.height/2+.1);}else{assert.equal(row.im.height,32,row.name);if(!row.branch)assert(Math.abs(row.im.cy-row.cell.cy)<1.1,row.name+' image y');}
    assert(Math.abs(row.group.cx-row.cell.cx)<1.1,row.name+' group x '+JSON.stringify(row));
    assert(Math.abs(row.group.cy-row.cell.cy)<1.1,row.name+' group y '+JSON.stringify(row));
    assert(Math.abs(row.im.cx-row.cell.cx)<1.1,row.name+' image x');
    if(row.branch)assert(Math.abs(row.branch.cx-row.cell.cx)<1.1,row.name+' branch x');
  }
- const pdf=fs.readFileSync(path.resolve(__dirname,'../app/src/main/java/jp/neko/moneyocr/ReportPdf.java'),'utf8');assert.match(pdf,/0xff033602/);assert.match(pdf,/new Rect\(12,8,500,16\)/);assert.match(pdf,/setFakeBoldText\(true\)/);
+ const pdf=fs.readFileSync(path.resolve(__dirname,'../app/src/main/java/jp/neko/moneyocr/ReportPdf.java'),'utf8');assert.match(pdf,/0xff033701/);assert.match(pdf,/logos\/katoonline\.webp/);assert.match(pdf,/setFakeBoldText\(true\)/);
+ if(process.env.KATO_PREVIEW_PATH){
+  const preview=source.replace(/<\/body>/i,`<script>document.body.replaceChildren();document.body.style.cssText='margin:0;background:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh';const badge=merchantPlate('ホビーセンターカトー オンライン');badge.style.transform='scale(4)';badge.style.transformOrigin='center';document.body.append(badge);</script></body>`);
+  fs.writeFileSync(tmp,preview);
+  const shot=cp.spawnSync(chrome,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--allow-file-access-from-files','--hide-scrollbars','--force-device-scale-factor=1','--window-size=640,240','--virtual-time-budget=3000','--screenshot='+process.env.KATO_PREVIEW_PATH,pathToFileURL(tmp).href],{encoding:'utf8',timeout:60000});
+  assert.equal(shot.status,0,shot.stderr?.slice(-500));assert(fs.statSync(process.env.KATO_PREVIEW_PATH).size>1000);
+ }
  console.log('PASS: browser rendered all 36 badges and 4 branch groups at 128×32 with centered coordinates');
 }finally{fs.rmSync(tmp,{force:true})}

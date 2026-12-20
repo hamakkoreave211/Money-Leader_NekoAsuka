@@ -40,6 +40,7 @@ final class ReceiptInbox {
             if(candidate.transactionHash!=null)row.put("proof",new JSONObject()
                 .put("id",candidate.transactionHash).put("date",candidate.transactionDate)
                 .put("time",candidate.transactionTime).put("merchant",candidate.merchant).put("method",candidate.method));
+            if(candidate.transactionHash!=null&&candidate.afterBalance!=null)row.getJSONObject("proof").put("afterBalance",candidate.afterBalance);
             JSONObject details=new JSONObject();
             if(candidate.detailDate!=null)details.put("date",candidate.detailDate).put("dateBasis",candidate.dateBasis);
             if(candidate.productName!=null)details.put("productName",candidate.productName);

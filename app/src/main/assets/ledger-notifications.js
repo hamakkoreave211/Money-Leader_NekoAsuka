@@ -5,17 +5,20 @@ const LIMIT=20000,hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v),
  services=new Set(['PayPay','Amazon','Paidy','Uber Eats','メルペイ','楽天ペイ','d払い','Google Play','Yahoo!ショッピング','その他']),
  origins=new Set(['PayPay','Amazon','Paidy','Uber Eats','メルカリ（メルペイ）','楽天ペイ','d払い','Google Play','Gmail（領収・注文通知のみ）','Yahoo!メール（領収・注文通知のみ）','領収・注文メール（手動）']),
  events=new Set(['支払い','注文','返金','チャージ','ポイント','請求・支払予定','要確認']),
- dispositions=new Set(['reference','posted','existing','conflict']),
+ dispositions=new Set(['reference','posted','existing','conflict','wallet']),
  money=v=>v===null||Number.isSafeInteger(v)&&v>0&&v<=999999999,
  validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v,
  validTime=v=>typeof v==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(v);
 const safeText=v=>typeof v==='string'&&v.length>0&&v.length<=160&&v===v.trim()&&!/[\x00-\x1f\x7f@＠]|https?:\/\/|www\.|[0-9]{8,}|認証|パスワード|住所|電話番号|口座番号|カード番号/i.test(v);
 const orderId=v=>typeof v==='string'&&/^\d{3}-\d{7}-\d{7}$/.test(v);
-const detailKeys=['date','dateBasis','productName','merchant','category','categoryBasis','paypayHash','amazonOrderId','time','method'];
+const walletMethods=Object.freeze({'メルペイ':'メルペイ残高','楽天ペイ':'楽天キャッシュ','d払い':'d払い残高','Google Play':'Google Play残高'});
+const walletOrigins=Object.freeze({'メルペイ':'メルカリ（メルペイ）','楽天ペイ':'楽天ペイ','d払い':'d払い','Google Play':'Google Play'});
+const validBalance=v=>Number.isSafeInteger(v)&&v>=0&&v<=999999999;
+const detailKeys=['date','dateBasis','productName','merchant','category','categoryBasis','paypayHash','amazonOrderId','time','method','walletHash','walletAfter'];
 const validDetails=d=>d===undefined||d&&typeof d==='object'&&!Array.isArray(d)&&Object.keys(d).every(k=>detailKeys.includes(k))&&
  (d.date===undefined?d.dateBasis===undefined:validDate(d.date)&&['注文日','取引日','返金日'].includes(d.dateBasis))&&
  ['productName','merchant'].every(k=>d[k]===undefined||safeText(d[k]))&&
- (d.paypayHash===undefined||hash(d.paypayHash))&&(d.amazonOrderId===undefined||orderId(d.amazonOrderId))&&(d.time===undefined||validTime(d.time))&&(d.method===undefined||['PayPay残高','PayPayポイント'].includes(d.method))&&
+ (d.paypayHash===undefined||hash(d.paypayHash))&&(d.amazonOrderId===undefined||orderId(d.amazonOrderId))&&(d.time===undefined||validTime(d.time))&&(d.method===undefined||['PayPay残高','PayPayポイント',...Object.values(walletMethods)].includes(d.method))&&(d.walletHash===undefined||hash(d.walletHash))&&(d.walletAfter===undefined||validBalance(d.walletAfter))&&
  (d.category===undefined?d.categoryBasis===undefined:safeText(d.category)&&['登録済み商品','品名ルール'].includes(d.categoryBasis));
 const RULES=[
  ['ジュース',/ジュース|炭酸飲料|コーラ|サイダー|緑茶|ウーロン茶|ミネラルウォーター|缶コーヒー/],
@@ -45,7 +48,7 @@ function classify(s,r){
  if(validDate(d.date)&&['注文日','取引日','返金日'].includes(d.dateBasis)&&d.date<=receiptDate(r.receivedAt))Object.assign(result,{date:d.date,dateBasis:d.dateBasis});
  if(safeText(d.productName))result.productName=d.productName;
  if(safeText(d.merchant))result.merchant=d.merchant;
- if(r.service==='PayPay'&&r.event==='支払い'&&hash(d.paypayHash))result.paypayHash=d.paypayHash;
+ if(r.service==='PayPay'&&['支払い','返金'].includes(r.event)&&hash(d.paypayHash))result.paypayHash=d.paypayHash;
  if(r.service==='Amazon'&&r.event==='注文'&&orderId(d.amazonOrderId))result.amazonOrderId=d.amazonOrderId;
  if(['支払い','注文'].includes(r.event))Object.assign(result,inferCategory(s,result.productName));
  return result;
@@ -55,26 +58,32 @@ function dateBasis(r){return r.details?.dateBasis||'通知受信日'}
 function displayMemo(r,format){const d=r.details||{};return [r.event,d.productName||'商品名未確認',d.merchant?'【'+d.merchant+'】':'','金額：'+(r.amount===null?'未確認':format(r.amount)),'科目：'+(d.category?d.category+'（自動判定）':'未確認')].filter(Boolean).join(' ／ ')}
 const validBase=r=>r&&hash(r.id)&&services.has(r.service)&&origins.has(r.origin)&&events.has(r.event)&&money(r.amount)
  &&Number.isSafeInteger(r.receivedAt)&&r.receivedAt>=946684800000&&r.receivedAt<=4102444800000;
-function validRecords(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=LIMIT&&rows.every(r=>validBase(r)&&dispositions.has(r.disposition)&&(r.transactionHash===undefined||hash(r.transactionHash))&&validDetails(r.details)&&(!r.details?.paypayHash||r.service==='PayPay'&&r.event==='支払い'&&(!r.transactionHash||r.transactionHash===r.details.paypayHash))&&(!r.details?.amazonOrderId||r.service==='Amazon'&&r.event==='注文')&&Object.keys(r).every(k=>['id','service','origin','event','amount','receivedAt','disposition','transactionHash','details'].includes(k)))&&new Set(rows.map(r=>r.id)).size===rows.length}
+function validRecords(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=LIMIT&&rows.every(r=>validBase(r)&&dispositions.has(r.disposition)&&(r.transactionHash===undefined||hash(r.transactionHash))&&validDetails(r.details)&&(!r.details?.paypayHash||r.service==='PayPay'&&['支払い','返金'].includes(r.event)&&(!r.transactionHash||r.transactionHash===r.details.paypayHash))&&(!(r.disposition==='wallet'||r.details?.walletHash)||validWalletRecord(r))&&(!r.details?.amazonOrderId||r.service==='Amazon'&&r.event==='注文')&&Object.keys(r).every(k=>['id','service','origin','event','amount','receivedAt','disposition','transactionHash','details'].includes(k)))&&new Set(rows.map(r=>r.id)).size===rows.length}
 function receiptDate(t){return new Date(t+9*3600000).toISOString().slice(0,10)}
 function dateDiff(a,b){return Math.abs(Date.parse(a)-Date.parse(b))}
-function proofRow(r){
- const p=r.proof;
- if(r.service!=='PayPay'||r.origin!=='PayPay'||r.event!=='支払い'||!r.amount||!p||!hash(p.id)||!validDate(p.date)||!validTime(p.time)||dateDiff(p.date,receiptDate(r.receivedAt))>86400000||
- typeof p.merchant!=='string'||!p.merchant.trim()||p.merchant.length>160||/[\r\n\t]/.test(p.merchant)||!['PayPay残高','PayPayポイント'].includes(p.method))return null;
- // Explicit JST transaction time; avoid stale or future receipts even if delayed.
+function proofFields(r){
+ const p=r.proof,allowed=r.service==='PayPay'?r.origin==='PayPay'&&['PayPay残高','PayPayポイント'].includes(p?.method):Object.hasOwn(walletMethods,r.service)&&walletOrigins[r.service]===r.origin&&walletMethods[r.service]===p?.method;
+ if(!allowed||!['支払い','返金'].includes(r.event)||!r.amount||!p||!hash(p.id)||!validDate(p.date)||!validTime(p.time)||dateDiff(p.date,receiptDate(r.receivedAt))>86400000||!safeText(p.merchant)||(p.afterBalance!==undefined&&(!validBalance(p.afterBalance)||p.method==='PayPayポイント')))return null;
  const tx=Date.parse(p.date+'T'+p.time+'+09:00');
  if(tx>r.receivedAt+5*60000||r.receivedAt-tx>86400000)return null;
- const row={id:p.id,date:p.date,time:p.time,type:'支払い',out:r.amount,inc:0,merchant:p.merchant,method:p.method,
-  balanceIn:0,pointsIn:0,balanceOut:p.method==='PayPay残高'?r.amount:0,pointsOut:p.method==='PayPayポイント'?r.amount:0};
+ return p;
+}
+function proofRow(r){
+ const p=proofFields(r);if(!p||r.service!=='PayPay')return null;
+ const out=r.event==='支払い'?r.amount:0,inc=r.event==='返金'?r.amount:0;
+ const row={id:p.id,date:p.date,time:p.time,type:r.event,out,inc,merchant:p.merchant,method:p.method,
+  balanceIn:p.method==='PayPay残高'?inc:0,pointsIn:p.method==='PayPayポイント'?inc:0,balanceOut:p.method==='PayPay残高'?out:0,pointsOut:p.method==='PayPayポイント'?out:0};
  return PayPay.valid([row])?row:null;
+}
+function validWalletRecord(r){
+ const d=r.details||{};
+ return r.disposition==='wallet'&&Object.hasOwn(walletMethods,r.service)&&walletOrigins[r.service]===r.origin&&['支払い','返金'].includes(r.event)&&r.amount>0&&hash(d.walletHash)&&validDate(d.date)&&validTime(d.time)&&safeText(d.merchant)&&d.method===walletMethods[r.service]&&!!proofFields({...r,proof:{id:d.walletHash,date:d.date,time:d.time,merchant:d.merchant,method:d.method,afterBalance:d.walletAfter}});
 }
 function related(s,r){
  // An existing real payment with the same amount near this date may be another
  // representation of the same transaction. Leave it untouched rather than count twice.
- const near=(date)=>validDate(date)&&dateDiff(date,r.date)<=86400000;
- return (s.entries||[]).some(e=>e.kind==='expense'&&e.amount===r.out&&near(e.date))||
- (s.bankEntries||[]).some(e=>e.kind==='expense'&&e.amount===r.out&&near(e.date));
+ const near=(date)=>validDate(date)&&dateDiff(date,r.date)<=86400000,kind=r.out?'expense':'income',amount=r.out||r.inc;
+ return (s.entries||[]).some(e=>e.kind===kind&&e.amount===amount&&near(e.date))||(s.bankEntries||[]).some(e=>e.kind===kind&&e.amount===amount&&near(e.date));
 }
 function plan(s,rows){
  if(!validRecords(s.notificationRecords)||!PayPay.valid(s.paypayTransactions)||!Array.isArray(rows)||rows.length>500)throw Error('通知データ形式が不正です。');
@@ -85,11 +94,13 @@ function plan(s,rows){
   if(records.length>=LIMIT)break;
   let disposition='reference',transactionHash;
   const details=classify(s,r);
-  const proof=proofRow(r);
+  const fields=proofFields(r),proof=proofRow(r);
+  if(fields&&r.service!=='PayPay'){disposition='wallet';Object.assign(details,{date:fields.date,dateBasis:r.event==='返金'?'返金日':'取引日',time:fields.time,method:fields.method,merchant:fields.merchant,walletHash:fields.id});if(fields.afterBalance!==undefined)details.walletAfter=fields.afterBalance;}
   if(proof){
-   if(details.productName)proof.productName=details.productName;
-   Object.assign(details,{date:proof.date,dateBasis:'取引日',time:proof.time,method:proof.method,paypayHash:proof.id});
+   if(details.productName&&r.event==='支払い')proof.productName=details.productName;
+   Object.assign(details,{date:proof.date,dateBasis:r.event==='返金'?'返金日':'取引日',time:proof.time,method:proof.method,paypayHash:proof.id});
    if(safeText(proof.merchant))details.merchant=proof.merchant;
+   if(fields.afterBalance!==undefined)details.walletAfter=fields.afterBalance;
   }
   if(proof){
    transactionHash=proof.id;
@@ -111,7 +122,7 @@ const tuple=(service,date,amount,merchant,product)=>JSON.stringify([service,date
 function sameKnown(a,b,normal=norm){return !a||!b||normal(a)===normal(b)}
 function identity(r){
  const d=r.details||{};
- if(r.service==='PayPay'&&r.event==='支払い'&&(r.transactionHash||d.paypayHash))return 'paypay:'+(r.transactionHash||d.paypayHash);
+ if(r.service==='PayPay'&&['支払い','返金'].includes(r.event)&&(r.transactionHash||d.paypayHash))return 'paypay:'+(r.transactionHash||d.paypayHash);
  if(r.service==='Amazon'&&r.event==='注文'&&d.amazonOrderId)return 'order:'+d.amazonOrderId;
  return '';
 }
@@ -121,16 +132,57 @@ function compatible(r,p){
 }
 function exactPayPay(r,p){
  const d=r.details||{};
- if(!p||p.type!=='支払い'||r.amount===null||p.out!==r.amount)return false;
+ if(!p||p.type!==r.event||r.amount===null||(p.out||p.inc)!==r.amount)return false;
  if(!sameKnown(d.date,p.date)||(d.merchant&&shop(d.merchant)!==shop(p.merchant))||!sameKnown(d.productName,p.productName)||!sameKnown(d.time,p.time)||!sameKnown(d.method,p.method))return false;
  // Legacy conflict records did not retain complete proof fields; do not hide them.
  if(r.disposition==='conflict'&&(!d.time||!d.method||!d.date||!d.merchant))return false;
- if(d.method&&(p.balanceOut!==(d.method==='PayPay残高'?r.amount:0)||p.pointsOut!==(d.method==='PayPayポイント'?r.amount:0)))return false;
+ if(d.method&&(p.balanceOut+p.balanceIn!==(d.method==='PayPay残高'?r.amount:0)||p.pointsOut+p.pointsIn!==(d.method==='PayPayポイント'?r.amount:0)))return false;
  return true;
+}
+// Project only independently proven direct wallet transactions. Avoid adding
+// identical/possibly already recorded entries and preserve all receipt evidence.
+function walletPostings(s,period=''){
+ const groups=new Map(),rows=[],added=new Map(),duplicates=new Map(),held=new Set();
+ const legacy=(s.entries||[]).concat(s.bankEntries||[]).filter(e=>!e.transfer&&!e.transferId&&e.walletMode!=='cash-charge'&&!['現金振替','口座間振替'].includes(e.category)&&!/^出金\(.+チャージ\)$/.test(e.memo||''));
+ for(const r of s.notificationRecords||[])if(validWalletRecord(r)){
+  const key=r.service+':'+r.details.walletHash;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);
+ }
+ for(const [key,group] of groups){
+  const r=group[0],d=r.details,kind=r.event==='返金'?'income':'expense';
+  if(group.some(x=>!compatible(r,x))||['date','merchant','productName','time','method','walletAfter'].some(k=>new Set(group.map(x=>x.details[k]).filter(v=>v!==undefined).map(k==='merchant'?shop:norm)).size>1)){for(const x of group)held.add(x.id);continue;}
+  const best=group.slice().sort((a,b)=>Object.keys(b.details).length-Object.keys(a.details).length||a.receivedAt-b.receivedAt)[0],b=best.details;
+  const potential=legacy.some(e=>e.kind===kind&&e.amount===r.amount&&validDate(e.date)&&dateDiff(e.date,d.date)<=86400000&&(!e.payment||e.payment===r.service));
+  if(potential){for(const x of group)held.add(x.id);continue;}
+  const category=kind==='income'?'電子決済返金':b.category||'その他';
+  const row={id:'wallet:'+key,noticeId:best.id,date:b.date,time:b.time,service:r.service,account:r.service,kind,amount:r.amount,category,memo:PayPay.productLabel(b.productName||(kind==='income'?'返金':'商品名未確認'),b.merchant),merchant:b.merchant,productName:b.productName||'商品名未確認',...(b.walletAfter===undefined?{}:{afterBalance:b.walletAfter})};
+  if(!period||row.date.startsWith(period))rows.push(row);
+  added.set(best.id,row.id);for(const x of group)if(x!==best)duplicates.set(x.id,best.id);
+ }
+ return {rows,added,duplicates,held};
+}
+// Known PayPay balance anchor from a verified direct notification. A trusted
+// explicit opening balance is also usable. Never invent an opening balance.
+function paypayBalance(s,end){
+ const rows=(s.paypayTransactions||[]).filter(r=>r.date<=end).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),byId=new Map(rows.map(r=>[r.id,r]));
+ if(!rows.length)return null;
+ const anchors=(s.notificationRecords||[]).filter(r=>['posted','existing'].includes(r.disposition)&&r.details?.method==='PayPay残高'&&validBalance(r.details?.walletAfter)&&r.origin==='PayPay'&&byId.has(r.transactionHash)&&!!proofFields({...r,proof:{id:r.transactionHash,date:r.details?.date,time:r.details?.time,merchant:r.details?.merchant,method:r.details?.method,afterBalance:r.details?.walletAfter}})&&exactPayPay(r,byId.get(r.transactionHash))).map(r=>({row:byId.get(r.transactionHash),amount:r.details.walletAfter}));
+ anchors.sort((a,b)=>(a.row.date+a.row.time).localeCompare(b.row.date+b.row.time));
+ const anchor=anchors.at(-1),opening=s.walletOpening?.PayPay;
+ if(!anchor&&!validBalance(opening))return {unknown:true};
+ if(anchor&&anchors.some(a=>a.row.id===anchor.row.id&&a.amount!==anchor.amount))return {unknown:true};
+ let value=anchor?anchor.amount:opening;
+ const after=anchor?rows.filter(r=>r.date+r.time>anchor.row.date+anchor.row.time):rows;
+ if(anchor&&rows.some(r=>r.id!==anchor.row.id&&r.date+r.time===anchor.row.date+anchor.row.time&&r.balanceIn!==r.balanceOut))return {unknown:true};
+ for(const r of after){
+  if(r.out+r.inc!==r.balanceIn+r.pointsIn+r.balanceOut+r.pointsOut)return {unknown:true};
+  value+=r.balanceIn-r.balanceOut;
+  if(!validBalance(value))return {unknown:true};
+ }
+ return {amount:value,basis:anchor?'通知の取引後残高':'確認済み開始残高',date:anchor?.row.date||null,time:anchor?.row.time||null};
 }
 function reconcile(s){
  const rs=s.notificationRecords||[],matched=new Map(),duplicates=new Map(),ambiguous=new Set(),pending=new Set(),identities=new Map(),candidates=new Map(),claims=new Map(),keys=new Map();
- const pp=new Map((s.paypayTransactions||[]).map(r=>[r.id,r])),orders=new Map((s.orders||[]).map(r=>[r.id,r]));
+ const wp=walletPostings(s),pp=new Map((s.paypayTransactions||[]).map(r=>[r.id,r])),orders=new Map((s.orders||[]).map(r=>[r.id,r]));
  function candidate(key,ref){if(!keys.has(key))keys.set(key,new Set());keys.get(key).add(ref)}
  // Fully specified existing payment; no guessing from amount/day alone.
  for(const e of s.entries||[]){
@@ -140,7 +192,9 @@ function reconcile(s){
   candidate(tuple(e.payment,e.date,e.amount,e.store,product),'entry:'+e.id);
  }
  for(const p of pp.values())if(p.type==='支払い'&&safeText(p.merchant)&&safeText(p.productName))candidate(tuple('PayPay',p.date,p.out,p.merchant,p.productName),'paypay:'+p.id);
+ for(const p of wp.rows)if(p.kind==='expense'&&safeText(p.productName)&&p.productName!=='商品名未確認')candidate(tuple(p.service,p.date,p.amount,p.merchant,p.productName),p.id);
  for(const r of rs){
+  if(wp.added.has(r.id)||wp.duplicates.has(r.id))continue;
   const d=r.details||{},id=identity(r);
   if(id){
    if(!identities.has(id))identities.set(id,[]);identities.get(id).push(r);
@@ -181,6 +235,9 @@ function reconcile(s){
   const ranked=group.slice().sort((a,b)=>Object.keys(b.details||{}).length-Object.keys(a.details||{}).length||a.receivedAt-b.receivedAt||a.id.localeCompare(b.id));
   for(const r of ranked.slice(1))duplicates.set(r.id,ranked[0].id);
  }
+ for(const [id,ref] of wp.added){matched.set(id,ref);ambiguous.delete(id);}
+ for(const [id,ref] of wp.duplicates){duplicates.set(id,ref);matched.delete(id);ambiguous.delete(id);}
+ for(const id of wp.held)if(!matched.has(id))ambiguous.add(id);
  for(const r of rs)if(!matched.has(r.id)&&!duplicates.has(r.id)&&!ambiguous.has(r.id))pending.add(r.id);
  return {matched,duplicates,ambiguous,pending};
 }
@@ -188,5 +245,5 @@ function visibleRecords(s,period,service){
  const result=reconcile(s);
  return (s.notificationRecords||[]).filter(r=>displayDate(r).startsWith(period)&&(!service||r.service===service)&&!result.matched.has(r.id)&&!result.duplicates.has(r.id)).map(r=>({...r,reconcileStatus:result.ambiguous.has(r.id)?'重複・相違の可能性／計上外':'通知参考／計上外'}));
 }
-return {validRecords,plan,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,inferCategory,reconcile};
+return {validRecords,plan,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,inferCategory,reconcile,walletPostings,paypayBalance};
 });

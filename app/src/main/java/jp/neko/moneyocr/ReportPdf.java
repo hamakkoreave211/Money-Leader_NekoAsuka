@@ -84,6 +84,9 @@ final class ReportPdf {
                 }catch(IOException ignored){}
             }
         }catch(IOException|JSONException ignored){}
+        try(java.io.InputStream in=assets.open("logos/katoonline.webp")){
+            Bitmap online=BitmapFactory.decodeStream(in);if(online!=null)logos.put("KATO-online",online);
+        }catch(IOException ignored){}
     }
     private void loadLogos(JSONObject values){
         if(values==null)return;
@@ -108,15 +111,12 @@ final class ReportPdf {
     private String retailerBranch(String value,String name){String v=retailer(value);String branch=v.substring(name.length()).trim();return branch.equals("南海天下茶屋駅")?branch+"店":branch;}
     private boolean katoOnline(String value,String name){return name.equals("ホビーセンターカトー")&&retailerBranch(value,name).matches("[（(]?オンライン[）)]?");}
     private void katoOnlineAt(Canvas c,String name,float x,float cy,float width){
-        Bitmap im=logos.get(name);if(im==null){plainBadgeAt(c,name+"（オンライン）",x,cy,BOOK_SIZE,width,true);return;}
+        Bitmap im=customLogos.contains(name)?logos.get(name):logos.get("KATO-online");if(im==null){plainBadgeAt(c,name+"（オンライン）",x,cy,BOOK_SIZE,width,true);return;}
         float w=Math.min(LOGO_WIDTH,Math.max(.5f,width-4)),h=w*LOGO_HEIGHT/LOGO_WIDTH,cx=x+width/2,top=cy-h/2;
         RectF bounds=new RectF(cx-w/2,top,cx+w/2,top+h);
-        paint.setColor(0xff033602);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,h*.16f,h*.16f,paint);
+        paint.setColor(0xff033701);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,h*.16f,h*.16f,paint);
         c.save();Path border=new Path();border.addRoundRect(bounds,h*.16f,h*.16f,Path.Direction.CW);c.clipPath(border);
         paint.setColor(Color.WHITE);paint.setFilterBitmap(true);
-        // Reuse the original artwork's dark-green strip (no lettering or rails)
-        // beneath the original logo instead of a contrasting solid green bar.
-        if(!customLogos.contains(name)&&im.getWidth()==512&&im.getHeight()==160)c.drawBitmap(im,new Rect(12,8,500,16),bounds,paint);
         c.drawBitmap(im,null,new RectF(bounds.left,top,bounds.right,top+h*.68f),paint);
         String label="（オンライン）";float size=h*.297f;
         Typeface bold=Typeface.create(Typeface.DEFAULT,Typeface.BOLD);

@@ -409,7 +409,7 @@ assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
 assert.equal(JSON.stringify(run('state')),paymentMenuSnapshot);
-assert.match(html,/アプリ本体 Ver\.1\.0\.68/);
+assert.match(html,/アプリ本体 Ver\.1\.0\.69/);
 run("switchTab('data')");
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(run('typeof showDelta'),'function');
@@ -709,7 +709,7 @@ for(const [name,slug] of Object.entries(manifest53)){
  const img=tag.querySelector('img');assert(img,'missing image '+name);assert.equal(img.src,'logos/'+slug+'.webp');
  if(!retail){assert.equal(tag.textContent,name);assert.equal(tag['data-logo'],'true')}
 }
-assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img').src"),'logos/kato.webp');
+assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img').src"),'logos/katoonline.webp');
 assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'（オンライン）');
 assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon（未確認）');
 assert.equal(run("ledgerServiceCell('ゆうちょ銀行（社協管理）').querySelector('img').src"),'logos/yucho.webp');
@@ -851,5 +851,21 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  run('recoveryRequired=true');
  await run('syncReceipts()');assert.equal(c.acked.length,0);assert.equal(run('JSON.stringify(state)'),before);
  run('recoveryRequired=false');
+ const gp={id:hash('wallet-test'),service:'Google Play',origin:'Google Play',event:'支払い',amount:500,receivedAt:Date.parse('2026-12-20T15:11:00+09:00'),details:{productName:'電子書籍'},proof:{id:hash('wallet:Google Play:TEST123'),date:'2026-12-20',time:'15:10:00',merchant:'テスト店',method:'Google Play残高',afterBalance:1500}};
+ c.gp=gp;
+ run('state={version:1,opening:2000,entries:[],bankAccounts:[],bankEntries:[],dataRevision:201}; commit(LedgerNotifications.plan(state,[gp]).next,false,false)');
+ assert.equal(run('state.entries.length'),0);
+ assert.equal(run('cashBalance(state)'),2000);
+ assert.equal(run('walletData(state,"2026-12-31").balances.get("Google Play")'),1500);
+ assert.equal(run('accounting(state,"2026-12").asset'),3500);
+ assert.equal(run('accounting(state,"2026-12").totals.expense.get("書籍")'),500);
+ assert.equal(run('electronicRows(state,"2026-12","Google Play").payments'),500);
+ assert.equal(run('statementData(state,"2026-12").expense'),500);
+ assert.equal(run('statementData(state,"2026-12").books.find(b=>b.title==="電子決済帳 — Google Play").rows.filter(r=>r.values.includes("通知確認・自動記帳")).length'),1);
+ assert.equal(run('purchaseHistoryBook(state,"2026-12").rows.filter(r=>r.values[2].includes("電子書籍")).length'),1);
+ assert.equal(run('dataP(state)'),'P201');
+ assert.equal(run('valid(JSON.parse(JSON.stringify(state)))'),true);
+ assert.equal(run('LedgerNotifications.plan(state,[gp]).added'),0);
+ console.log('PASS: stage 5 Home/assets, service ledger, category, general ledger, purchase, PDF, backup and P consistency; cash untouched');
  console.log('PASS: automatic ledger sync, reference-only purchase, payment/PDF, before-ack persistence, replay and P/cash preservation');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -50,6 +50,15 @@ public final class ReceiptCandidateTest {
         check(x!=null&&"111-1234567-1234567".equals(x.orderId)&&x.transactionHash==null,"validated Amazon order identifier");
         x=ReceiptCandidate.fromNotification(gmail,"Amazon","ご注文の確認\n注文番号：111-1234567-1234567\n注文番号：111-1234567-1234568\n注文金額：500円");
         check(x!=null&&x.orderId==null,"conflicting Amazon identifiers not retained");
+        String google="決済金額：400円\n取引番号：GPA.TEST12345\n決済日時：2026/12/20 15:10:11\n決済方法：Google Play残高\n店舗名：テスト店\n取引後残高：600円";
+        x=ReceiptCandidate.fromNotification("com.android.vending","決済完了",google);
+        check(x!=null&&x.transactionHash!=null&&Long.valueOf(600).equals(x.afterBalance)&&x.amount==400L,"direct wallet payment and explicit balance");
+        x=ReceiptCandidate.fromNotification("com.android.vending","決済完了",google.replace("Google Play残高","クレジット"));
+        check(x!=null&&x.transactionHash==null,"unknown funding reference only");
+        x=ReceiptCandidate.fromNotification("com.android.vending","決済完了",google+"\n別の金額 100円");
+        check(x!=null&&x.transactionHash==null,"unknown extra amount not ignored");
+        x=ReceiptCandidate.fromNotification("com.android.vending","返金完了","返金額：100円\n返金番号：REFUND12345\n返金日時：2026/12/20 15:10:11\n返金先：Google Play残高\n取引先：テスト店");
+        check(x!=null&&x.transactionHash!=null&&x.event.equals("返金"),"proven wallet refund");
         System.out.println("PASS: "+count+" receipt metadata and privacy cases");
     }
 }

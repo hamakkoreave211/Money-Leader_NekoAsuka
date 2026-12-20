@@ -91,6 +91,25 @@ assert.equal(N.reconcile(N.plan({...state,entries:[entry]},[{...full,event:'注�
 const savedMatch=JSON.stringify(match.next);N.reconcile(match.next);N.visibleRecords(match.next,'2026-12');assert.equal(JSON.stringify(match.next),savedMatch);
 assert.equal(match.next.dataRevision,state.dataRevision);
 assert(N.validRecords(JSON.parse(savedMatch).notificationRecords));
+// Stage 5: explicitly proven direct wallet transactions and after-balance
+const google={id:hash('google notice'),service:'Google Play',origin:'Google Play',event:'支払い',amount:400,receivedAt,details:{productName:'電子書籍'},proof:{id:hash('wallet:Google Play:TEST11111'),date:'2026-12-20',time:'15:10:00',merchant:'テスト店',method:'Google Play残高',afterBalance:600}};
+const w=N.plan(state,[google]);assert(N.validRecords(w.next.notificationRecords));assert.equal(N.walletPostings(w.next,'2026-12').rows[0].amount,400);
+assert.equal(N.walletPostings(w.next,'2026-12').rows[0].category,'書籍');assert.equal(N.visibleRecords(w.next,'2026-12').length,0);assert.equal(w.next.entries.length,0);
+assert.equal(N.walletPostings(N.plan(w.next,[{...google,id:hash('duplicate wallet')}]).next).rows.length,1);
+assert.equal(N.walletPostings(N.plan(w.next,[{...google,id:hash('wallet dispute'),amount:500}]).next).rows.length,0);
+for(const bad of [{...google,origin:'Gmail（領収・注文通知のみ）'},{...google,proof:{...google.proof,method:'クレジット'}},{...google,event:'注文'}])assert.equal(N.walletPostings(N.plan(state,[bad]).next).rows.length,0);
+const refd={...google,id:hash('refund-notice'),event:'返金',amount:100,proof:{...google.proof,id:hash('wallet:Google Play:REFUND111'),time:'15:10:10',afterBalance:700}};
+const w2=N.plan(w.next,[refd]);assert.equal(N.walletPostings(w2.next).rows[1].kind,'income');assert.equal(N.walletPostings(w2.next).rows[1].amount,100);
+assert.equal(N.walletPostings({...w.next,entries:[{id:'old',kind:'expense',date:'2026-12-20',payment:'Google Play',amount:400}]}).rows.length,0);
+const withAnchor=N.plan(state,[{...r,proof:{...r.proof,afterBalance:1000}}]).next;
+assert.equal(N.paypayBalance(withAnchor,'2026-12-31').amount,1000);
+const withRefund=N.plan(withAnchor,[{...r,id:hash('paypay refund notice'),event:'返金',amount:200,proof:{...r.proof,id:hash('paypay:refund123'),time:'15:10:12'}}]).next;
+assert.equal(P.postings(withRefund,'2026-12').rows.find(e=>e.kind==='income').amount,200);
+assert.equal(N.paypayBalance(withRefund,'2026-12-31').amount,1200);
+assert.equal(N.paypayBalance(a.next,'2026-12-31').unknown,true);
+assert.equal(N.paypayBalance({...a.next,walletOpening:{PayPay:1000}},'2026-12-31').amount,500);
+assert.equal(N.validRecords(w2.next.notificationRecords),true);
+console.log('PASS: stage 5 direct wallet proof, refund, receipt anchor, distinct balances, duplicate/overlap suppression and unknown opening');
 console.log('PASS: stage 4 exact identifiers, cross-channel duplicates, later official import, same-price distinct IDs, exclusive tuple, ambiguity, read-only projection and legacy balances');
 console.log('PASS: automatic posting only on complete PayPay proof, CSV same ID, replay, conflicts, reference only, backup validation, JST dates and unchanged P');
 })().catch(e=>{console.error(e);process.exitCode=1});
