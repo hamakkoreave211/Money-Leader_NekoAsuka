@@ -23,7 +23,7 @@ if(available())native.onmessage=e=>{
  const p=receipt?receiptPending:pending;if(!p||v.id!==p.id)return;
  if(receipt)receiptPending=null;else pending=null;clearTimeout(p.timer);
  if(v.error)p.reject(Error(v.error));
- else if(p.type==='backup'&&v.saved===true)p.resolve(true);
+ else if(p.type==='backup'&&v.saved===true&&v.verified===true)p.resolve(true);
  else if(p.type==='pdf'&&v.saved===true&&typeof v.preview==='boolean')p.resolve({saved:true,preview:v.preview});
  else if((p.type==='officialGuide'||p.type==='openPdf')&&v.opened===true)p.resolve(true);
  else if(p.type==='officialSite'&&v.opened===true&&['app','browser'].includes(v.mode))p.resolve(v.mode);
@@ -33,7 +33,7 @@ if(available())native.onmessage=e=>{
  else if(p.type==='statement'&&v.kind==='batch'&&Array.isArray(v.files)&&v.files.length>0&&v.files.length<=10&&v.files.every(validStatement))p.resolve(v.files);
  else if(p.type==='statement'&&validStatement(v))p.resolve([v]);
  else if(p.type==='logo'&&typeof v.data==='string'&&v.data.length<=180000)p.resolve(v.data);
- else if(p.type==='restore'&&typeof v.data==='string'&&v.data.length<=5*1024*1024)p.resolve(v.data);
+ else if(p.type==='restore'&&typeof v.data==='string'&&v.data.length<=12*1024*1024)p.resolve(v.data);
  else p.reject(Error('ファイル処理結果が不正です。'));
 };
 root.ledgerFiles={available,backup:data=>request('backup',data),restore:()=>request('restore'),pdf:data=>request('pdf',data),openPdf:()=>request('openPdf'),logo:()=>request('logo'),statement:kind=>request('statement',kind),officialGuide:service=>request('officialGuide',service),officialSite:service=>request('officialSite',service),connectionStatus:()=>request('connectionStatus'),syncConfigure:minutes=>request('syncConfigure',String(minutes)),receiptPoll:()=>request('receiptPoll'),receiptAck:ids=>request('receiptAck',ids)};

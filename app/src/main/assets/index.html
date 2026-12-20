@@ -1447,10 +1447,21 @@ $('supportWeekly').oninput=$('supportWeeks').oninput=updateSupportEstimate;
 $('saveSupport').onclick=()=>{const v=readSupportSettings();if(!validSupport(v)){alert('基準額と支給週数を確認してください。');return}commit({...state,supportSettings:v})};
 function receivedPanel(){return el('p','旧版の移行候補は、Chrome版で必要な明細を確認・保存してからJSONバックアップで移行してください。アプリには個人明細を同梱しません。','muted')}
 switchTab('home');
+let nativeBackupBusy=false;
 function installNativeLedger(){
  if(!window.ledgerFiles?.available())return;
- $('export').onclick=async()=>{try{await window.ledgerFiles.backup(JSON.stringify(state,null,2));status('JSONバックアップを保存しました。')}catch(e){status(String(e?.message||e))}};
- $('restore').onclick=async()=>{try{const raw=await window.ledgerFiles.restore(),data=JSON.parse(raw);if(!valid(data))throw Error('バックアップ形式が不正です。');if(confirm('現在のデータをバックアップ内容で置き換えますか？'))commit(data,true)}catch(e){status(String(e?.message||e))}};
+ $('export').onclick=async()=>{
+  if(nativeBackupBusy||receiptSyncRunning){status('通知または別の保存処理中です。少し待ってから再実行してください。');return}
+  nativeBackupBusy=true;
+  try{await window.ledgerFiles.backup(JSON.stringify(state));status('JSONバックアップを保存・照合しました。')}catch(e){status(String(e?.message||e))}
+  finally{nativeBackupBusy=false;syncReceipts()}
+ };
+ $('restore').onclick=async()=>{
+  if(nativeBackupBusy||receiptSyncRunning){status('通知または別の保存処理中です。少し待ってから再実行してください。');return}
+  nativeBackupBusy=true;
+  try{const raw=await window.ledgerFiles.restore(),data=JSON.parse(raw);if(!valid(data))throw Error('バックアップ形式が不正です。');if(confirm('現在のデータをバックアップ内容で置き換えますか？ 古いバックアップの場合は新しい明細が失われるため、先に現在のJSONを保存してください。'))commit(data,true)}catch(e){status(String(e?.message||e))}
+  finally{nativeBackupBusy=false;syncReceipts()}
+ };
  }
 installNativeLedger();
 function validDataRevision(v){return v===undefined||Number.isSafeInteger(v)&&v>=194}
@@ -1692,24 +1703,29 @@ function initOfficialConnectionPanel(){
  refresh();
 }
 
-let receiptSyncRunning=false;
-function receiptStatus(message){$('autoReceiptStatus').textContent=message}
+let receiptSyncRunning=false,receiptSummaryState=null,receiptSummary=null;
+function receiptStatus(message){const node=$('autoReceiptStatus');if(node.textContent!==message)node.textContent=message}
+function receiptCounts(s){
+ if(receiptSummaryState!==s){const r=LedgerNotifications.reconcile(s);receiptSummary={length:(s.notificationRecords||[]).length,matched:r.matched.size,duplicates:r.duplicates.size,held:r.pending.size+r.ambiguous.size};receiptSummaryState=s}
+ return receiptSummary;
+}
 async function syncReceipts(){
- if(receiptSyncRunning||document.hidden||!window.ledgerFiles?.available()||typeof window.ledgerFiles.receiptPoll!=='function')return;
+ if(receiptSyncRunning||nativeBackupBusy||document.hidden||!window.ledgerFiles?.available()||typeof window.ledgerFiles.receiptPoll!=='function')return;
  // Do not re-render over an active edit or overwrite an in-progress import preview.
  if(document.querySelector?.('dialog[open]')||statementBusy)return;
  receiptSyncRunning=true;
  try{
   const snapshot=await window.ledgerFiles.receiptPoll();
-  if(document.hidden||document.querySelector?.('dialog[open]')||statementBusy)return;
-  const plan=LedgerNotifications.plan(state,snapshot.rows);
+  if(nativeBackupBusy||document.hidden||document.querySelector?.('dialog[open]')||statementBusy)return;
+  if(!snapshot.allowed){receiptStatus('通知アクセス：未許可（Androidの設定で初回のみ許可）／保留中通知は保持しています。');return}
   if(recoveryRequired){receiptStatus('既存データ保護のため自動反映を一時停止しています。');return}
+  const plan=snapshot.rows.length?LedgerNotifications.planInbox(state,snapshot.rows):{next:state,added:0,ids:[],remaining:0,invalid:0};
   if(plan.added&&!commit(plan.next,false,false)){receiptStatus('通知の保存に失敗しました。自動再試行します。');return}
   // No acknowledgement when ledger validation or persistence fails.
   if(plan.ids.length)await window.ledgerFiles.receiptAck(plan.ids);
-  const records=state.notificationRecords||[],reconciled=LedgerNotifications.reconcile(state),held=reconciled.pending.size+reconciled.ambiguous.size;
-  const lead=!snapshot.allowed?'通知アクセス：未許可（Androidの設定で初回のみ許可）':snapshot.connected?'自動連携：稼働中':'自動連携：接続待ち';
-  receiptStatus(lead+' ／ 保存済み '+records.length+'件・照合済 '+reconciled.matched.size+'件・重複 '+reconciled.duplicates.size+'件・参考 '+held+'件'+(snapshot.full?' ／ 受信上限に達した履歴があります。':'')+(plan.remaining?' ／ 台帳保存上限に達しました。':''));
+  const counts=receiptCounts(state),lead=snapshot.connected?'通知自動取得：稼働中':'通知自動取得：接続待ち';
+  receiptStatus(lead+' ／ 保存済み '+counts.length+'件・照合済 '+counts.matched+'件・重複 '+counts.duplicates+'件・参考 '+counts.held+'件'+(snapshot.full?' ／ 受信上限に達した履歴があります。':'')+(plan.remaining?' ／ 台帳保存上限：未保存 '+plan.remaining+'件（保持中）':'')+(plan.invalid?' ／ 形式不正 '+plan.invalid+'件（保持中）':''));
+
   if(plan.added)status('通知 '+plan.added+'件を自動保存。確認済み取引を帳簿・収支へ自動反映。');
  }catch(e){receiptStatus('自動連携：一時停止。次回自動再試行します。')}
  finally{receiptSyncRunning=false}

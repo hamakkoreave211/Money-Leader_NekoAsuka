@@ -35,7 +35,8 @@ public final class LedgerActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String PAGE = ORIGIN + "/assets/index.html";
     private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206, OPEN_SAVED_PDF = 207;
-    private static final int MAX_BACKUP = 5 * 1024 * 1024;
+    private static final int MAX_BACKUP = BackupIntegrity.MAX_BYTES;
+    private static final int MAX_IMPORT = 5 * 1024 * 1024;
     private WebView web;
     private boolean closed;
     private JavaScriptReplyProxy backupReply;
@@ -245,7 +246,7 @@ public final class LedgerActivity extends Activity {
             try(InputStream in=getContentResolver().openInputStream(source);ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 if(in==null)throw new java.io.IOException("file");
                 byte[] buf=new byte[8192];int n,total=0;
-                while((n=in.read(buf))!=-1){total+=n;if(total>MAX_BACKUP)throw new java.io.IOException("size");out.write(buf,0,n);}
+                while((n=in.read(buf))!=-1){total+=n;if(total>MAX_IMPORT)throw new java.io.IOException("size");out.write(buf,0,n);}
                 if(total==0)throw new java.io.IOException("empty");
                 return new JSONObject().put("kind","csv").put("data",android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));
             }
@@ -342,7 +343,7 @@ public final class LedgerActivity extends Activity {
                 try(InputStream in=getContentResolver().openInputStream(source);ByteArrayOutputStream out=new ByteArrayOutputStream()){
                     if(in==null)throw new java.io.IOException("file");
                     byte[] buf=new byte[8192];int n,total=0;
-                    while((n=in.read(buf))!=-1){total+=n;if(total>MAX_BACKUP)throw new java.io.IOException("too large");out.write(buf,0,n);}
+                    while((n=in.read(buf))!=-1){total+=n;if(total>MAX_IMPORT)throw new java.io.IOException("too large");out.write(buf,0,n);}
                     byte[] raw=out.toByteArray();android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();opt.inJustDecodeBounds=true;
                     android.graphics.BitmapFactory.decodeByteArray(raw,0,raw.length,opt);
                     if(opt.outWidth<1||opt.outHeight<1||opt.outWidth>16000||opt.outHeight>16000)throw new java.io.IOException("size");
@@ -366,11 +367,8 @@ public final class LedgerActivity extends Activity {
             Uri source=data.getData();writing=true;
             new Thread(()->{
                 String value=null;
-                try(InputStream in=getContentResolver().openInputStream(source);ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                    if(in==null)throw new java.io.IOException("file");
-                    byte[] buf=new byte[8192];int n,total=0;
-                    while((n=in.read(buf))!=-1){total+=n;if(total>MAX_BACKUP)throw new java.io.IOException("too large");out.write(buf,0,n);}
-                    value=new String(out.toByteArray(),StandardCharsets.UTF_8);
+                try(InputStream in=getContentResolver().openInputStream(source)){
+                    value=BackupIntegrity.readUtf8(in);
                 }catch(Exception ignored){}
                 final String json=value;
                 runOnUiThread(()->{
@@ -461,17 +459,20 @@ public final class LedgerActivity extends Activity {
             new Thread(() -> {
                 boolean ok=false;
                 try {
+                    byte[] bytes=json.getBytes(StandardCharsets.UTF_8);
                     try(OutputStream out=getContentResolver().openOutputStream(target,"wt")){
                         if(out==null)throw new java.io.IOException("output");
-                        out.write(json.getBytes(StandardCharsets.UTF_8));out.flush();
+                        out.write(bytes);out.flush();
                     }
-                    ok=true;
+                    try(InputStream in=getContentResolver().openInputStream(target)){
+                        ok=BackupIntegrity.matches(in,bytes);
+                    }
                 }catch(Exception ignored){}
                 final boolean saved=ok;
                 runOnUiThread(() -> {
                     writing=false;
-                    if (!saved) { error(reply,id,"バックアップを保存できませんでした。");return; }
-                    try { send(reply,new JSONObject().put("id",id).put("saved",true).toString()); }
+                    if (!saved) { error(reply,id,"バックアップの保存・再読込照合に失敗しました。別の保存先で再試行してください。");return; }
+                    try { send(reply,new JSONObject().put("id",id).put("saved",true).put("verified",true).toString()); }
                     catch (JSONException ignored) {}
                 });
             },"ledger-backup").start();

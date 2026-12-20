@@ -12,6 +12,6 @@ let result=window.ledgerFiles.pdf('{}');assert.equal(message.type,'pdf');native.
 result=window.ledgerFiles.pdf('{}');native.onmessage({data:JSON.stringify({id:message.id,saved:true,preview:true})});assert.equal((await result).preview,true);
 result=window.ledgerFiles.pdf('{}');native.onmessage({data:JSON.stringify({id:message.id,error:'PDFの作成・表示検査に失敗しました。'})});await assert.rejects(result,/表示検査/);
 result=window.ledgerFiles.openPdf();assert.equal(message.type,'openPdf');native.onmessage({data:JSON.stringify({id:message.id,opened:true})});assert.equal(await result,true);
-result=window.ledgerFiles.backup('{}');native.onmessage({data:JSON.stringify({id:message.id,saved:true})});assert.equal(await result,true);
+result=window.ledgerFiles.backup('{}');native.onmessage({data:JSON.stringify({id:message.id,saved:true,verified:true})});assert.equal(await result,true);
 console.log('PASS: staged PDF envelope and all-page render, readback before preview, private cache, MIME, scoped read grant, delayed deletion and bridge result/error handling');
 })().catch(e=>{console.error(e);process.exitCode=1});

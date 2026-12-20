@@ -878,6 +878,21 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('electronicServiceOptions(state).includes("ホビーセンターカトー（オンライン）")'),false);
  assert.equal(run('valid(JSON.parse(JSON.stringify(state)))'),true);
  assert.equal(run('dataP(state)'),'P201');
+ // Stage 7: idle polling does not re-reconcile unchanged state; no writes
+ // or acknowledgments after permission revoked or during a backup/restore.
+ c.receipts=[];c.acked=[];let reconciles=0;
+ const originalReconcile=c.LedgerNotifications.reconcile;
+ c.LedgerNotifications.reconcile=(s)=>{reconciles++;return originalReconcile(s)};
+ await run('syncReceipts()');const initialCount=reconciles;
+ await run('syncReceipts()');await run('syncReceipts()');assert.equal(reconciles,initialCount);
+ c.receipts=[{...kato,id:hash('revoked-notice')}];
+ run('window.ledgerFiles.receiptPoll=async()=>({allowed:false,connected:false,rows:receipts,full:false})');
+ await run('syncReceipts()');assert.equal(c.acked.length,0);assert.equal(run('state.notificationRecords.length'),3);
+ run('window.ledgerFiles.receiptPoll=async()=>({allowed:true,connected:true,rows:receipts,full:false});nativeBackupBusy=true');
+ await run('syncReceipts()');assert.equal(c.acked.length,0);assert.equal(run('state.notificationRecords.length'),3);
+ run('nativeBackupBusy=false');await run('syncReceipts()');assert.equal(c.acked.length,1);assert.equal(run('state.notificationRecords.length'),4);
+ c.LedgerNotifications.reconcile=originalReconcile;
+ console.log('PASS: stage 7 idle cache, no ack when consent revoked, backup/restore exclusion, recovery');
  console.log('PASS: stage 6-D au PAY totals and wallet, order-only KATO purchase logo row, duplicate notice, backup and P');
  console.log('PASS: stage 5 Home/assets, service ledger, category, general ledger, purchase, PDF, backup and P consistency; cash untouched');
  console.log('PASS: automatic ledger sync, reference-only purchase, payment/PDF, before-ack persistence, replay and P/cash preservation');

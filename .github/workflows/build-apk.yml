@@ -1,4 +1,4 @@
-name: Build Ver.1.0.74 stage 6-D expanded receipt connections APK
+name: Build Ver.1.0.75 stage 7 reliability and backup verification APK
 on:
   workflow_dispatch:
   push:
@@ -29,12 +29,12 @@ jobs:
             python3 tools/prepare_handwriting.py "$RUNNER_TEMP/KleeOne-SemiBold.ttf" app/src/main/assets/ledger-pen-ja.ttf
           fi
       - name: JS regression
-        run: node tests/test_p195.cjs && node tests/test_paypay.cjs && node tests/test_statement_import.cjs && node tests/test_bank_import.cjs && node tests/test_native_assets.cjs && node tests/test_receipt_wiring.cjs && node tests/test_auto_notifications.cjs && node tests/test_pdf_export.cjs && node tests/test_official_connections.cjs && node tests/test_official_sync.cjs && node tests/test_official_transaction.cjs && node tests/test_expanded_notifications.cjs
+        run: node tests/test_p195.cjs && node tests/test_paypay.cjs && node tests/test_statement_import.cjs && node tests/test_bank_import.cjs && node tests/test_native_assets.cjs && node tests/test_receipt_wiring.cjs && node tests/test_auto_notifications.cjs && node tests/test_pdf_export.cjs && node tests/test_official_connections.cjs && node tests/test_official_sync.cjs && node tests/test_official_transaction.cjs && node tests/test_expanded_notifications.cjs && node tests/test_stage7_reliability.cjs
       - name: Verify logo geometry in headless Chrome (when available)
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.74-kato-preview
+          name: ledger-v1.0.75-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
       - name: Test receipt metadata (Java)
@@ -44,17 +44,19 @@ jobs:
           java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.ReceiptCandidateTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/receipt-tests" app/src/main/java/jp/neko/moneyocr/OfficialConnections.java app/src/main/java/jp/neko/moneyocr/AutoSyncPolicy.java tests/OfficialConnectionsTest.java
           java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.OfficialConnectionsTest
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/receipt-tests" app/src/main/java/jp/neko/moneyocr/BackupIntegrity.java tests/BackupIntegrityTest.java
+          java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.BackupIntegrityTest
       - name: Assemble unsigned APK
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.74-expanded-notifications-unsigned
+          name: ledger-v1.0.75-reliability-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.74-offline-apksigner
+          name: ledger-v1.0.75-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
       - name: Compile native PDF smoke test

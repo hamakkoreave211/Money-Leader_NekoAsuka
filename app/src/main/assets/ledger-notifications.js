@@ -81,19 +81,33 @@ function validWalletRecord(r){
  const d=r.details||{};
  return r.disposition==='wallet'&&Object.hasOwn(walletMethods,r.service)&&walletOrigins[r.service]===r.origin&&['支払い','返金'].includes(r.event)&&r.amount>0&&hash(d.walletHash)&&validDate(d.date)&&validTime(d.time)&&safeText(d.merchant)&&d.method===walletMethods[r.service]&&!!proofFields({...r,proof:{id:d.walletHash,date:d.date,time:d.time,merchant:d.merchant,method:d.method,afterBalance:d.walletAfter}});
 }
-function related(s,r){
- // An existing real payment with the same amount near this date may be another
- // representation of the same transaction. Leave it untouched rather than count twice.
- const near=(date)=>validDate(date)&&dateDiff(date,r.date)<=86400000,kind=r.out?'expense':'income',amount=r.out||r.inc;
- return (s.entries||[]).some(e=>e.kind===kind&&e.amount===amount&&near(e.date))||(s.bankEntries||[]).some(e=>e.kind===kind&&e.amount===amount&&near(e.date));
+// Keyed by UTC calendar day, direction and amount; check adjacent dates
+// without scanning the entire legacy ledger for every receipt.
+function movementIndex(rows){
+ const index=new Map();
+ for(const e of rows){
+  if(!validDate(e.date)||!['income','expense'].includes(e.kind)||!Number.isSafeInteger(e.amount)||e.amount<=0)continue;
+  const key=JSON.stringify([e.date,e.kind,e.amount]);let v=index.get(key);
+  if(!v){v={unassigned:false,services:new Set()};index.set(key,v)}
+  if(!e.payment)v.unassigned=true;else v.services.add(e.payment);
+ }
+ return (date,kind,amount,service)=>{
+  if(!validDate(date))return false;const day=Date.parse(date);
+  for(const offset of [-86400000,0,86400000]){
+   const d=new Date(day+offset).toISOString().slice(0,10),v=index.get(JSON.stringify([d,kind,amount]));
+   if(v&&(service===undefined||v.unassigned||v.services.has(service)))return true;
+  }
+  return false;
+ };
 }
 function plan(s,rows){
  if(!validRecords(s.notificationRecords)||!PayPay.valid(s.paypayTransactions)||!Array.isArray(rows)||rows.length>500)throw Error('通知データ形式が不正です。');
  const records=[...(s.notificationRecords||[])],seen=new Set(records.map(r=>r.id)),pp=[...(s.paypayTransactions||[])],ids=[],byId=new Map(pp.map(r=>[r.id,r]));let added=0,posted=0,held=0;
+ const related=movementIndex([...(s.entries||[]),...(s.bankEntries||[])]);
  for(const r of rows){
   if(!validBase(r))throw Error('通知データ形式が不正です。');
   if(seen.has(r.id)){ids.push(r.id);continue;}
-  if(records.length>=LIMIT)break;
+  if(records.length>=LIMIT)continue;
   let disposition='reference',transactionHash;
   const details=classify(s,r);
   const fields=proofFields(r),proof=proofRow(r);
@@ -108,13 +122,23 @@ function plan(s,rows){
    transactionHash=proof.id;
    const previous=byId.get(proof.id);
    if(previous)disposition=PayPay.same(previous,proof)&&(!previous.productName||!proof.productName||previous.productName===proof.productName)?'existing':'conflict';
-   else if(pp.length>=LIMIT||related({...s,paypayTransactions:pp},proof)){disposition='conflict';}
+   else if(pp.length>=LIMIT||related(proof.date,proof.out?'expense':'income',proof.out||proof.inc)){disposition='conflict';}
    else{pp.push(proof);byId.set(proof.id,proof);posted++;disposition='posted';}
   }
   if(disposition==='reference'||disposition==='conflict')held++;
   records.push({id:r.id,service:r.service,event:r.event,origin:r.origin,amount:r.amount,receivedAt:r.receivedAt,disposition,...(Object.keys(details).length?{details}:{}),...(transactionHash?{transactionHash}:{})});seen.add(r.id);ids.push(r.id);added++;
  }
  return {next:added?{...s,notificationRecords:records,...(posted?{paypayTransactions:pp}:{})}:s,ids,added,posted,held,remaining:rows.length-ids.length};
+}
+// Native queue recovery: leave malformed rows unacknowledged, but allow
+// unrelated valid rows to be saved. An invalid row sharing an ID blocks all
+// occurrences of that ID rather than accidentally acknowledging corrupt data.
+function planInbox(s,rows){
+ if(!Array.isArray(rows)||rows.length>500)throw Error('通知データ形式が不正です。');
+ const badIds=new Set(rows.filter(r=>!validBase(r)&&hash(r?.id)).map(r=>r.id));
+ const safe=rows.filter(r=>validBase(r)&&!badIds.has(r.id));
+ const result=plan(s,safe);
+ return {...result,invalid:rows.length-safe.length};
 }
 // Stage 4: read-only, repeatable reconciliation against current authoritative
 // records. No accounting entries, edits, deletion, or revision increments.
@@ -147,6 +171,7 @@ function exactPayPay(r,p){
 function walletPostings(s,period=''){
  const groups=new Map(),rows=[],added=new Map(),duplicates=new Map(),held=new Set();
  const legacy=(s.entries||[]).concat(s.bankEntries||[]).filter(e=>!e.transfer&&!e.transferId&&e.walletMode!=='cash-charge'&&!['現金振替','口座間振替'].includes(e.category)&&!/^出金\(.+チャージ\)$/.test(e.memo||''));
+ const potentialMatch=movementIndex(legacy);
  for(const r of s.notificationRecords||[])if(validWalletRecord(r)){
   const key=r.service+':'+r.details.walletHash;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);
  }
@@ -154,7 +179,7 @@ function walletPostings(s,period=''){
   const r=group[0],d=r.details,kind=r.event==='返金'?'income':'expense';
   if(group.some(x=>!compatible(r,x))||['date','merchant','productName','time','method','walletAfter'].some(k=>new Set(group.map(x=>x.details[k]).filter(v=>v!==undefined).map(k==='merchant'?shop:norm)).size>1)){for(const x of group)held.add(x.id);continue;}
   const best=group.slice().sort((a,b)=>Object.keys(b.details).length-Object.keys(a.details).length||a.receivedAt-b.receivedAt)[0],b=best.details;
-  const potential=legacy.some(e=>e.kind===kind&&e.amount===r.amount&&validDate(e.date)&&dateDiff(e.date,d.date)<=86400000&&(!e.payment||e.payment===r.service));
+  const potential=potentialMatch(d.date,kind,r.amount,r.service);
   if(potential){for(const x of group)held.add(x.id);continue;}
   const category=kind==='income'?'電子決済返金':b.category||'その他';
   const row={id:'wallet:'+key,noticeId:best.id,date:b.date,time:b.time,service:r.service,account:r.service,kind,amount:r.amount,category,memo:PayPay.productLabel(b.productName||(kind==='income'?'返金':'商品名未確認'),b.merchant),merchant:b.merchant,productName:b.productName||'商品名未確認',...(b.walletAfter===undefined?{}:{afterBalance:b.walletAfter})};
@@ -248,5 +273,5 @@ function visibleRecords(s,period,service){
  const result=reconcile(s);
  return (s.notificationRecords||[]).filter(r=>displayDate(r).startsWith(period)&&(!service||r.service===service)&&!result.matched.has(r.id)&&!result.duplicates.has(r.id)).map(r=>({...r,reconcileStatus:result.ambiguous.has(r.id)?'重複・相違の可能性／計上外':'通知参考／計上外'}));
 }
-return {isPurchaseService:s=>purchaseServices.has(s),validRecords,plan,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,inferCategory,reconcile,walletPostings,paypayBalance};
+return {isPurchaseService:s=>purchaseServices.has(s),validRecords,plan,planInbox,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,inferCategory,reconcile,walletPostings,paypayBalance};
 });
