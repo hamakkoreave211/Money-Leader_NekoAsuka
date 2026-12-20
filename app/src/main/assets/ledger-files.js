@@ -5,7 +5,7 @@ const available=()=>typeof native?.postMessage==='function';
 function request(type,data){
  return new Promise((resolve,reject)=>{
   if(!available())return reject(Error('端末のファイル機能を利用できません。'));
-  const receipt=type==="receiptPoll"||type==="receiptAck";
+  const receipt=type==="receiptPoll"||type==="receiptAck"||type==="gmailStatus"||type==="gmailAck";
   if(receipt?receiptPending:pending)return reject(Error('別の処理が実行中です。'));
   const id=crypto.randomUUID(),timer=setTimeout(()=>{const p=receipt?receiptPending:pending;if(p?.id===id){if(receipt)receiptPending=null;else pending=null;reject(Error('操作がタイムアウトしました。'))}},receipt?10000:300000);
   const slot={id,timer,resolve,reject,type};if(receipt)receiptPending=slot;else pending=slot;
@@ -29,12 +29,13 @@ if(available())native.onmessage=e=>{
  else if(p.type==='officialSite'&&v.opened===true&&['app','browser'].includes(v.mode))p.resolve(v.mode);
  else if(['connectionStatus','syncConfigure'].includes(p.type)&&[0,15,30,60,1440].includes(v.minutes)&&typeof v.scheduled==='boolean'&&typeof v.allowed==='boolean'&&typeof v.listenerConnected==='boolean'&&Number.isSafeInteger(v.lastHealthCheck)&&v.lastHealthCheck>=0&&['not_checked','connected','active_scanned','rebind_requested','not_connected'].includes(v.lastHealthResult)&&Number.isSafeInteger(v.authorizedApiCount)&&v.authorizedApiCount===0&&Array.isArray(v.sites)&&v.sites.length<=60&&v.sites.every(s=>s&&/^[a-z0-9]{1,32}$/.test(s.id)&&typeof s.name==='string'&&typeof s.kind==='string'&&['web','app','guide','none'].includes(s.mode)&&typeof s.host==='string'&&typeof s.api==='string'&&typeof s.openable==='boolean'))p.resolve(v);
  else if(p.type==='receiptPoll'&&typeof v.allowed==='boolean'&&typeof v.connected==='boolean'&&typeof v.full==='boolean'&&Array.isArray(v.rows)&&v.rows.length<=500)p.resolve(v);
- else if(p.type==='receiptAck'&&v.saved===true)p.resolve(true);
+ else if(['gmailStatus','gmailConnect','gmailDisconnect'].includes(p.type)&&typeof v.enabled==='boolean'&&typeof v.linked==='boolean'&&typeof v.scheduled==='boolean'&&['off','syncing','ready','more','retry','reauth','cancelled','full','account_mismatch'].includes(v.status)&&Number.isSafeInteger(v.lastSuccess)&&v.lastSuccess>=0&&Array.isArray(v.rows)&&v.rows.length<=500)p.resolve(v);
+ else if(['receiptAck','gmailAck'].includes(p.type)&&v.saved===true)p.resolve(true);
  else if(p.type==='statement'&&v.kind==='batch'&&Array.isArray(v.files)&&v.files.length>0&&v.files.length<=10&&v.files.every(validStatement))p.resolve(v.files);
  else if(p.type==='statement'&&validStatement(v))p.resolve([v]);
  else if(p.type==='logo'&&typeof v.data==='string'&&v.data.length<=180000)p.resolve(v.data);
  else if(p.type==='restore'&&typeof v.data==='string'&&v.data.length<=12*1024*1024)p.resolve(v.data);
  else p.reject(Error('ファイル処理結果が不正です。'));
 };
-root.ledgerFiles={available,backup:data=>request('backup',data),restore:()=>request('restore'),pdf:data=>request('pdf',data),openPdf:()=>request('openPdf'),logo:()=>request('logo'),statement:kind=>request('statement',kind),officialGuide:service=>request('officialGuide',service),officialSite:service=>request('officialSite',service),connectionStatus:()=>request('connectionStatus'),syncConfigure:minutes=>request('syncConfigure',String(minutes)),receiptPoll:()=>request('receiptPoll'),receiptAck:ids=>request('receiptAck',ids)};
+root.ledgerFiles={available,backup:data=>request('backup',data),restore:()=>request('restore'),pdf:data=>request('pdf',data),openPdf:()=>request('openPdf'),logo:()=>request('logo'),statement:kind=>request('statement',kind),officialGuide:service=>request('officialGuide',service),officialSite:service=>request('officialSite',service),connectionStatus:()=>request('connectionStatus'),syncConfigure:minutes=>request('syncConfigure',String(minutes)),gmailStatus:()=>request('gmailStatus'),gmailConnect:()=>request('gmailConnect'),gmailDisconnect:()=>request('gmailDisconnect'),gmailAck:ids=>request('gmailAck',ids),receiptPoll:()=>request('receiptPoll'),receiptAck:ids=>request('receiptAck',ids)};
 })(window);

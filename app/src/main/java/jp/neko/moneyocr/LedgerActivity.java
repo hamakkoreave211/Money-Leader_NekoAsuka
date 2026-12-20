@@ -68,7 +68,7 @@ public final class LedgerActivity extends Activity {
         web.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);
         web.getSettings().setSupportMultipleWindows(false);
         web.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        // Manifest explicitly removes INTERNET; only allow bundled ledger assets.
+        // Native Gmail API uses Internet. This WebView may access only bundled ledger assets.
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
         web.setWebViewClient(new WebViewClient() {
@@ -111,6 +111,7 @@ public final class LedgerActivity extends Activity {
         super.onResume();
         AutoSyncCoordinator.ensureScheduled(this);
         AutoSyncCoordinator.checkNotification(this,false);
+        GmailConnector.schedule(this);GmailConnector.silent(this,false,null);
     }
     private void openOfficialSite(String id,String service,JavaScriptReplyProxy reply){
         if(busy()){error(reply,id,"別の処理が実行中です。");return;}
@@ -145,6 +146,16 @@ public final class LedgerActivity extends Activity {
                 case "openPdf": startOpenPdf(id,reply);break;
                 case "logo": startLogo(id,reply);break;
                 case "statement": startStatement(id,msg.optString("data"),reply);break;
+                case "gmailStatus":
+                    send(reply,GmailConnector.snapshot(this).put("id",id).toString());break;
+                case "gmailConnect":
+                    if(busy()){error(reply,id,"別の処理が実行中です。");break;}
+                    GmailConnector.connect(this);send(reply,GmailConnector.snapshot(this).put("id",id).toString());break;
+                case "gmailDisconnect":
+                    GmailConnector.disconnect(this);send(reply,GmailConnector.snapshot(this).put("id",id).toString());break;
+                case "gmailAck":
+                    if(!ReceiptInbox.acknowledgeGmail(this,msg.optJSONArray("data"))){error(reply,id,"Gmailの保存確認に失敗しました。");break;}
+                    send(reply,new JSONObject().put("id",id).put("saved",true).toString());break;
                 case "receiptPoll":
                     boolean allowed=ReceiptNotificationService.allowed(this);
                     if(!allowed)ReceiptInbox.deactivate(this);
@@ -162,6 +173,7 @@ public final class LedgerActivity extends Activity {
                 case "syncConfigure":
                     if(!AutoSyncCoordinator.configure(this,msg.optString("data"))){error(reply,id,"定期実行間隔を保存できませんでした。");break;}
                     AutoSyncCoordinator.checkNotification(this,false);
+                    GmailConnector.schedule(this);
                     send(reply,AutoSyncCoordinator.snapshot(this).put("id",id).toString());
                     break;
                 default: error(reply,id,"未対応の操作です。");
@@ -300,6 +312,7 @@ public final class LedgerActivity extends Activity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==GmailConnector.REQUEST){GmailConnector.activityResult(this,result,data);return;}
         if(request==LOAD_STATEMENT){
             String id=statementId,type=statementType;JavaScriptReplyProxy reply=statementReply;clearStatement();
             if(id==null)return;

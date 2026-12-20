@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- Local-only ledger. No Internet permission. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+    <!-- Native Gmail read-only API; WebView remains offline. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- Package visibility is limited to official apps with verified identifiers. -->
     <queries>
@@ -35,6 +36,7 @@
         </provider>
         <service android:name=".LedgerSyncJobService" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <service android:name=".GmailSyncJobService" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service android:name=".ReceiptNotificationService" android:label="Aurelia Ledger（取引通知）"
             android:exported="false" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

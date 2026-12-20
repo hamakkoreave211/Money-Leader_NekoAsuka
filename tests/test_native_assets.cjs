@@ -13,5 +13,5 @@ assert(native.includes('LOAD_NO_CACHE'));
 assert(native.includes('403, "Forbidden"'));
 assert(!native.includes('url.startsWith(ORIGIN + "/assets/")'));
 const manifest=fs.readFileSync(path.join(root,'AndroidManifest.xml'),'utf8');
-assert(manifest.includes('android.permission.INTERNET')&&manifest.includes('tools:node="remove"'));
+assert(manifest.includes('android.permission.INTERNET')&&!manifest.includes('android.permission.INTERNET" tools:node="remove"'));
 console.log('PASS: every HTML script resolves to a bundled asset explicitly allowed by Android WebView, including bank import, while unknown resources stay blocked');

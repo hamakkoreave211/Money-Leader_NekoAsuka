@@ -23,14 +23,23 @@ final class ReceiptInbox {
     static synchronized void deactivate(Context c){prefs(c).edit().remove("automaticSince").commit();}
     private static JSONArray array(SharedPreferences p,String name)throws JSONException{return new JSONArray(p.getString(name,"[]"));}
     static synchronized JSONArray list(Context c)throws JSONException{return array(prefs(c),ITEMS);}
+    static SharedPreferences gmailPrefs(Context c){return c.getSharedPreferences("ledger_gmail_inbox_v1",Context.MODE_PRIVATE);}
+    static synchronized JSONArray gmailList(Context c)throws JSONException{return array(gmailPrefs(c),ITEMS);}
+    static synchronized Result addGmail(Context c,ReceiptCandidate candidate,String identity,long time){
+        if(candidate==null||candidate.transactionHash!=null)return Result.ERROR;
+        return store(gmailPrefs(c),candidate,identity,time,true);
+    }
     enum Result{SAVED,DUPLICATE,FULL,ERROR,DISABLED}
     static synchronized Result add(Context c,ReceiptCandidate candidate,String identity,long time,String pkg){
         if(candidate==null)return Result.ERROR;
         long since=prefs(c).getLong("automaticSince",0);
         if(!ReceiptCandidate.SOURCES.containsKey(pkg)||since<=0||time<since)return Result.DISABLED;
+        return store(prefs(c),candidate,identity,time,false);
+    }
+    private static Result store(SharedPreferences p,ReceiptCandidate candidate,String identity,long time,boolean stable){
         try{
-            SharedPreferences p=prefs(c);JSONArray items=array(p,ITEMS),seen=array(p,SEEN);
-            String id=ReceiptCandidate.hash(identity+"\n"+candidate.fingerprint);
+            JSONArray items=array(p,ITEMS),seen=array(p,SEEN);
+            String id=ReceiptCandidate.hash(stable?identity:identity+"\n"+candidate.fingerprint);
             for(int i=0;i<items.length();i++)if(id.equals(items.getJSONObject(i).optString("id")))return Result.DUPLICATE;
             for(int i=0;i<seen.length();i++)if(id.equals(seen.optString(i)))return Result.DUPLICATE;
             if(items.length()>=LIMIT){p.edit().putBoolean("full",true).apply();return Result.FULL;}
@@ -54,11 +63,15 @@ final class ReceiptInbox {
         }catch(JSONException|RuntimeException e){return Result.ERROR;}
     }
     static synchronized boolean acknowledge(Context c,JSONArray ids){
+        return acknowledge(prefs(c),ids);
+    }
+    static synchronized boolean acknowledgeGmail(Context c,JSONArray ids){return acknowledge(gmailPrefs(c),ids);}
+    private static boolean acknowledge(SharedPreferences p,JSONArray ids){
         if(ids==null||ids.length()>LIMIT)return false;
         try{
             Set<String> done=new HashSet<>();
             for(int i=0;i<ids.length();i++){String id=ids.getString(i);if(!id.matches("[a-f0-9]{64}"))return false;done.add(id);}
-            SharedPreferences p=prefs(c);JSONArray old=array(p,ITEMS),kept=new JSONArray(),seen=array(p,SEEN);
+            JSONArray old=array(p,ITEMS),kept=new JSONArray(),seen=array(p,SEEN);
             for(int i=0;i<old.length();i++){
                 JSONObject item=old.getJSONObject(i);String id=item.getString("id");
                 if(done.contains(id))seen.put(id);else kept.put(item);

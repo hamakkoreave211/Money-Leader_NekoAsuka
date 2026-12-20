@@ -57,7 +57,7 @@ final class OfficialConnections {
         add(s,"tagarts","タグアーツ","購入サイト","none","","","正確な公式ログイン先を確認中");
         add(s,"tohoseiko","東豊精工","購入サイト","web","https://shopping.yahoo.co.jp/","","Yahoo!ショッピングの注文履歴で確認");
         add(s,"joshin","Joshin web","購入サイト","web","https://joshinweb.jp/root/login/","",WAIT);
-        add(s,"gmail","Gmail","領収メール","app","https://mail.google.com/","com.google.android.gm","Gmail APIのOAuthクライアント登録・認可待ち");
+        add(s,"gmail","Gmail","領収メール","app","https://mail.google.com/","com.google.android.gm","Gmail API：Amazon注文・領収メール（専用連携欄で初回許可）");
         add(s,"yahoomail","Yahoo!メール","領収メール","app","https://mail.yahoo.co.jp/","jp.co.yahoo.android.ymail",WAIT);
         SITES=Collections.unmodifiableList(s);
     }

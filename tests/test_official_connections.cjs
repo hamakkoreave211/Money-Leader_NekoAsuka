@@ -3,7 +3,7 @@ const base=path.join(__dirname,'../app/src/main');
 const read=p=>fs.readFileSync(path.join(base,p),'utf8');
 const manifest=read('AndroidManifest.xml'),j='java/jp/neko/moneyocr/';
 const registry=read(j+'OfficialConnections.java'),act=read(j+'LedgerActivity.java'),coord=read(j+'AutoSyncCoordinator.java'),job=read(j+'LedgerSyncJobService.java'),policy=read(j+'AutoSyncPolicy.java'),page=read('assets/index.html'),bridge=read('assets/ledger-files.js');
-assert.match(manifest,/android.permission.INTERNET" tools:node="remove"/);
+assert.match(manifest,/android.permission.INTERNET"\s*\/>/);
 assert.match(manifest,/android.permission.RECEIVE_BOOT_COMPLETED/);
 assert.match(manifest,/LedgerSyncJobService"[\s\S]*?android.permission.BIND_JOB_SERVICE/);
 for(const [,pkg] of registry.matchAll(/,"([a-z]+(?:\.[a-z0-9]+){2,})",WAIT\)/g))assert.ok(manifest.includes('android:name="'+pkg+'"'),pkg);

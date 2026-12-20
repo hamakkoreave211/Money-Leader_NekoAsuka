@@ -1681,7 +1681,7 @@ function initOfficialConnectionPanel(){
   if(v.sites.some(s=>s.id===previous))service.value=previous;service.disabled=false;describe();
   let prefix=v.minutes===0?'定期接続チェック：停止':!v.allowed?'通知アクセスの初回許可待ち':v.scheduled?'定期接続チェック：予約済み':'定期接続チェック：Androidの予約待ち';
   if(v.lastHealthCheck){const label={active_scanned:'通知を再確認済み',connected:'接続確認済み',rebind_requested:'再接続要求済み',not_connected:'接続未確認'}[v.lastHealthResult]||'接続確認';prefix+=' ／ '+label+' '+new Date(v.lastHealthCheck).toLocaleString('ja-JP')}
-  health.textContent=prefix+' ／ 公式API接続 '+v.authorizedApiCount+'件（サイト自動取得は未開始）';
+  health.textContent=prefix+' ／ 銀行・購入サイト直接API接続 '+v.authorizedApiCount+'件（サイト自動取得は未開始）';
  }
  async function refresh(){
   if(officialPanelLoading||document.hidden||$('data').hidden)return;
@@ -1696,7 +1696,14 @@ function initOfficialConnectionPanel(){
   finally{officialPanelLoading=false}
  };
  service.onchange=describe;
- root.append(el('h3','公式サイト連携'),service,open,note,el('h3','定期接続チェック'),interval,health,el('p','通知接続を自動点検し、まだ端末に残っている許可済みの取引通知を再確認します。既に消えた通知や未配信の通知は取得できません。公式APIは未接続です。実行時刻はAndroidの制御により前後します。','muted'));
+ root.append(el('h3','公式サイト連携'),service,open,note,el('h3','定期接続チェック'),interval,health,el('p','通知接続を自動点検し、まだ端末に残っている許可済みの取引通知を再確認します。既に消えた通知や未配信の通知は取得できません。銀行・購入サイトへの直接APIは未接続です。Gmailは下の専用欄から許可できます。実行時刻はAndroidの制御により前後します。','muted'));
+ if(window.ledgerFiles.gmailStatus){
+  const mail=el('p','Gmail連携：確認中','muted');
+  mail.id='gmailConnectionStatus';
+  const connect=button('Gmail連携を許可・再認証',async()=>{try{await window.ledgerFiles.gmailConnect();mail.textContent='Googleの許可画面を確認してください。'}catch(e){status(String(e.message||e))}});
+  const disconnect=button('Gmail自動取得を停止',async()=>{try{await window.ledgerFiles.gmailDisconnect();mail.textContent='Gmail連携：停止（保存済みデータは保持）'}catch(e){status(String(e.message||e))}});
+  root.append(el('h3','Gmail API連携'),mail,connect,disconnect,el('p','Amazonの注文・領収メールを読み取り専用で取得します。初回は過去30日間が対象で、支払い確定情報ではなく照合用の参考として保存します。停止後にGoogle側の許可も取り消す場合はGoogleアカウントの接続管理から解除してください。','muted'));
+ }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
  window.addEventListener('focus',refresh);
  setInterval(refresh,15000);
@@ -1709,12 +1716,25 @@ function receiptCounts(s){
  if(receiptSummaryState!==s){const r=LedgerNotifications.reconcile(s);receiptSummary={length:(s.notificationRecords||[]).length,matched:r.matched.size,duplicates:r.duplicates.size,held:r.pending.size+r.ambiguous.size};receiptSummaryState=s}
  return receiptSummary;
 }
+async function syncGmail(){
+ if(!window.ledgerFiles?.gmailStatus)return;
+ const v=await window.ledgerFiles.gmailStatus();
+ const node=$('gmailConnectionStatus');
+ const labels={off:'未連携・停止',syncing:'同期中',ready:'取得済み',more:'続きの取得待ち',retry:'次回再試行',reauth:'Googleの再認証が必要',cancelled:'認証を中止',full:'保留上限',account_mismatch:'最初に連携したGoogleアカウントで再認証してください'};
+ if(node)node.textContent='Gmail連携：'+(labels[v.status]||'確認中')+(v.lastSuccess?' ／ '+new Date(v.lastSuccess).toLocaleString('ja-JP'):'');
+ if(!v.enabled||!v.rows.length||recoveryRequired||nativeBackupBusy||document.hidden||document.querySelector?.('dialog[open]')||statementBusy)return;
+ const plan=LedgerNotifications.planInbox(state,v.rows);
+ if(plan.added&&!commit(plan.next,false,false))return;
+ if(plan.ids.length)await window.ledgerFiles.gmailAck(plan.ids);
+ if(plan.added)status('Gmailの購入・領収情報 '+plan.added+'件を自動保存しました。');
+}
 async function syncReceipts(){
  if(receiptSyncRunning||nativeBackupBusy||document.hidden||!window.ledgerFiles?.available()||typeof window.ledgerFiles.receiptPoll!=='function')return;
  // Do not re-render over an active edit or overwrite an in-progress import preview.
  if(document.querySelector?.('dialog[open]')||statementBusy)return;
  receiptSyncRunning=true;
  try{
+  try{await syncGmail()}catch(e){/* Separate Gmail failures must not block notification imports. */}
   const snapshot=await window.ledgerFiles.receiptPoll();
   if(nativeBackupBusy||document.hidden||document.querySelector?.('dialog[open]')||statementBusy)return;
   if(!snapshot.allowed){receiptStatus('通知アクセス：未許可（Androidの設定で初回のみ許可）／保留中通知は保持しています。');return}

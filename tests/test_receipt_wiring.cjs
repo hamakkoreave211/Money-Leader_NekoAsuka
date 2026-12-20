@@ -4,7 +4,7 @@ const manifest=read('AndroidManifest.xml'),html=read('assets/index.html'),files=
 const java='java/jp/neko/moneyocr/';
 const host=read(java+'LedgerActivity.java'),service=read(java+'ReceiptNotificationService.java'),store=read(java+'ReceiptInbox.java'),candidate=read(java+'ReceiptCandidate.java');
 assert(manifest.includes('android:exported="false" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"'));
-assert(manifest.includes('android.permission.INTERNET" tools:node="remove"'));
+assert(manifest.includes('android.permission.INTERNET"/>')&&!manifest.includes('android.permission.INTERNET" tools:node="remove"'));
 assert(manifest.includes('android:allowBackup="false"'));
 assert(!manifest.includes('android.intent.action.SEND')&&!manifest.includes('ReceiptInboxActivity'));
 assert(!fs.existsSync(path.join(main,java+'ReceiptInboxActivity.java')));

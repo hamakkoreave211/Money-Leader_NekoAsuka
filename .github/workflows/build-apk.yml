@@ -1,4 +1,4 @@
-name: Build Ver.1.0.75 stage 7 reliability and backup verification APK
+name: Build Ver.1.0.76 Gmail read-only connection APK
 on:
   workflow_dispatch:
   push:
@@ -34,14 +34,15 @@ jobs:
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.75-kato-preview
+          name: ledger-v1.0.76-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
       - name: Test receipt metadata (Java)
         run: |
           mkdir -p "$RUNNER_TEMP/receipt-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/receipt-tests" app/src/main/java/jp/neko/moneyocr/ReceiptCandidate.java tests/ReceiptCandidateTest.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/receipt-tests" app/src/main/java/jp/neko/moneyocr/ReceiptCandidate.java app/src/main/java/jp/neko/moneyocr/GmailReceipt.java tests/ReceiptCandidateTest.java tests/GmailReceiptTest.java
           java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.ReceiptCandidateTest
+          java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.GmailReceiptTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/receipt-tests" app/src/main/java/jp/neko/moneyocr/OfficialConnections.java app/src/main/java/jp/neko/moneyocr/AutoSyncPolicy.java tests/OfficialConnectionsTest.java
           java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.OfficialConnectionsTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/receipt-tests" app/src/main/java/jp/neko/moneyocr/BackupIntegrity.java tests/BackupIntegrityTest.java
@@ -50,13 +51,13 @@ jobs:
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.75-reliability-unsigned
+          name: ledger-v1.0.76-gmail-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.75-offline-apksigner
+          name: ledger-v1.0.76-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
       - name: Compile native PDF smoke test
