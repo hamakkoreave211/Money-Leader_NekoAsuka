@@ -247,7 +247,7 @@ public final class LedgerActivity extends Activity {
             Uri source=data.getData();writing=true;
             new Thread(()->{
                 JSONObject value=null;
-                try{value=readStatement(source,type);value.put("id",id);}catch(Exception ignored){}
+                try{value=readStatement(source,type);value.put("id",id);}catch(Exception|LinkageError ignored){}
                 final JSONObject output=value;
                 runOnUiThread(()->{
                     writing=false;
