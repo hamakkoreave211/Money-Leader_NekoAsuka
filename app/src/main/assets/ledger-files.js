@@ -19,6 +19,7 @@ if(available())native.onmessage=e=>{
  else if((p.type==='backup'||p.type==='pdf')&&v.saved===true)p.resolve(true);
  else if(p.type==='officialGuide'&&v.opened===true)p.resolve(true);
  else if(p.type==='statement'&&v.kind==='csv'&&typeof v.data==='string'&&v.data.length<=Math.ceil(5*1024*1024/3)*4)p.resolve({kind:v.kind,data:v.data});
+ else if(p.type==='statement'&&v.kind==='bankpdf'&&Array.isArray(v.pages)&&v.pages.length>0&&v.pages.length<=60&&v.pages.every(x=>Array.isArray(x)&&x.length<=18000))p.resolve({kind:v.kind,pages:v.pages});
  else if(p.type==='statement'&&v.kind==='pdf'&&Number.isInteger(v.pages)&&v.pages>0&&v.pages<=2000&&typeof v.data==='string'&&v.data.length<=1400000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v.data))p.resolve({kind:v.kind,pages:v.pages,data:v.data});
  else if(p.type==='logo'&&typeof v.data==='string'&&v.data.length<=180000)p.resolve(v.data);
  else if(p.type==='restore'&&typeof v.data==='string'&&v.data.length<=5*1024*1024)p.resolve(v.data);

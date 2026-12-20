@@ -172,7 +172,7 @@ public final class LedgerActivity extends Activity {
         }catch(Exception e){error(reply,id,"公式サイトを開けませんでした。");}
     }
     private void startStatement(String id,String type,JavaScriptReplyProxy reply){
-        if(busy()||!("csv".equals(type)||"pdf".equals(type))){error(reply,id,"明細の種類が不正か、別の処理中です。");return;}
+        if(busy()||!("csv".equals(type)||"pdf".equals(type)||"bankpdf".equals(type))){error(reply,id,"明細の種類が不正か、別の処理中です。");return;}
         statementId=id;statementType=type;statementReply=reply;
         Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
         if("csv".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/csv","text/comma-separated-values","text/plain","application/vnd.ms-excel","application/octet-stream"});
@@ -189,6 +189,16 @@ public final class LedgerActivity extends Activity {
                 while((n=in.read(buf))!=-1){total+=n;if(total>MAX_BACKUP)throw new java.io.IOException("size");out.write(buf,0,n);}
                 if(total==0)throw new java.io.IOException("empty");
                 return new JSONObject().put("kind","csv").put("data",android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));
+            }
+        }
+        if("bankpdf".equals(type)){
+            try(InputStream in=getContentResolver().openInputStream(source);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                if(in==null)throw new java.io.IOException("file");
+                byte[] buf=new byte[8192];int n,total=0;
+                while((n=in.read(buf))!=-1){total+=n;if(total>20*1024*1024)throw new java.io.IOException("size");out.write(buf,0,n);}
+                if(total==0)throw new java.io.IOException("empty");
+                com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
+                return BankPdf.read(out.toByteArray());
             }
         }
         // Preview a downloaded official PDF via a temporary read grant; do not retain its bytes.

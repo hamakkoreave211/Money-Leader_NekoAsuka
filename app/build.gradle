@@ -8,8 +8,8 @@ android {
         applicationId 'jp.neko.moneyledger.v2'
         minSdk 28
         targetSdk 34
-        versionCode 58
-        versionName '1.0.58'
+        versionCode 59
+        versionName '1.0.59'
     }
     buildTypes {
         release {
@@ -27,4 +27,5 @@ dependencies {
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
 }
