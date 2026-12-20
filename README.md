@@ -253,3 +253,5 @@ PayPayの公式CSVでは同じ取引番号に支払いとポイント獲得が�
 - 新規ウォレット取引は通知記録から電子決済帳・総勘定元帳・勘定科目・損益・購入履歴・PDFへ一元投影。現金・預金に架空の取引を作らず、既存明細の重複候補は保留。以前登録した明細とバックアップキー・P規則は維持。
 - 残高は明示取引後残高または登録済み残高と記録済み増減から算出。不足・不明・順序不明・相違は資産集計外。通知未受信の取引や公式API未連携の残高は保証しない。
 - KATOオンライン専用の銀文字／赤いコンクリート調三角形とレール、深緑の無装飾下段。既存の白色太字・横広オンライン表記を維持。
+
+The KATO online caption is always displayed inside the badge using a seven-character Noto Sans CJK JP Bold subset (Ledger Kato Badge, OFL), horizontally expanded in WebView and PDF; no device font is required.

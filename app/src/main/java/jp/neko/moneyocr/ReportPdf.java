@@ -63,7 +63,7 @@ final class ReportPdf {
         new Brand("ゆうちょ銀行","",0xff188332,0xffffffff,0xff15764a)
     };
     private static final int[] PALETTE={0xffa93341,0xffbb9351,0xff526f6b,0xff7c6e99,0xffb77952,0xff667b96,0xffa3a093};
-    private final Typeface ITALIC, BOLD;
+    private final Typeface ITALIC, BOLD, KATO_LABEL;
     private static final int GREEN=0xff167257;
     private final JSONArray books;
     private final Map<String,Bitmap> logos=new HashMap<>();
@@ -119,7 +119,7 @@ final class ReportPdf {
         paint.setColor(Color.WHITE);paint.setFilterBitmap(true);
         c.drawBitmap(im,null,new RectF(bounds.left,top,bounds.right,top+h*.68f),paint);
         String label="（オンライン）";float size=h*.297f;
-        Typeface bold=Typeface.create(Typeface.DEFAULT,Typeface.BOLD);
+        Typeface bold=KATO_LABEL;
         float base=inkBaseline(label,top+h*.84f,size,bold);
         paint.setTypeface(bold);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);
         paint.setTextScaleX(1.26f);paint.setFakeBoldText(true);paint.setColor(Color.WHITE);
@@ -162,7 +162,7 @@ final class ReportPdf {
     final List<Row> incomeRows, expenseRows, spending;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private ReportPdf(JSONObject data,AssetManager assets) throws JSONException {
-        ITALIC=Typeface.createFromAsset(assets,"ledger-pen-ja.ttf"); BOLD=ITALIC;
+        ITALIC=Typeface.createFromAsset(assets,"ledger-pen-ja.ttf"); BOLD=ITALIC; KATO_LABEL=Typeface.createFromAsset(assets,"kato-label.otf");
         loadBuiltInLogos(assets);loadLogos(data.optJSONObject("logos"));books=data.getJSONArray("books");if(books.length()>128)throw new JSONException("books");
         month=data.getString("month");
         if(!month.matches("[0-9]{4}-(0[1-9]|1[0-2])"))throw new JSONException("month");
