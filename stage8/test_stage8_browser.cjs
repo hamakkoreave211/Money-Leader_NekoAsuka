@@ -15,6 +15,8 @@ const receipt=(i,service)=>{
  return {id,service,origin:service,event:'支払い',amount,receivedAt,proof:{id:sha('stage8-proof-'+i+'-'+service),date:day,time:'12:00:00',merchant:'テスト店',method:service+'残高'}};
 };
 let ctx,page,errors=[],blocked=0;
+// Poll from the test runner; never weaken the deployed CSP or evaluate strings inside the page.
+async function until(predicate,timeout=12000){const end=Date.now()+timeout;while(Date.now()<end){if(await page.evaluate(predicate))return;await new Promise(r=>setTimeout(r,50))}throw Error('Timed out: '+predicate.toString())}
 async function open(){
  ctx=await chromium.launchPersistentContext(profile,{executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',headless:true,viewport:{width:390,height:844},args:['--no-sandbox','--disable-dev-shm-usage','--disable-background-networking']});
  await ctx.route('**/*',async route=>{
@@ -47,17 +49,17 @@ async function open(){
  },{key});
  page=ctx.pages()[0]||await ctx.newPage();page.on('pageerror',e=>errors.push(String(e)));
  page.on('dialog',d=>d.accept());
- await page.goto(origin+'/assets/index.html');await page.waitForFunction(()=>typeof syncReceipts==='function'&&!receiptSyncRunning);
+ await page.goto(origin+'/assets/index.html');await until(()=>typeof syncReceipts==='function'&&!receiptSyncRunning);
 }
 const snap=()=>page.evaluate(()=>JSON.parse(JSON.stringify(state)));
-const sync=async()=>{await page.waitForFunction(()=>!receiptSyncRunning);await page.evaluate(()=>syncReceipts());await page.waitForFunction(()=>!receiptSyncRunning)};
+const sync=async()=>{await until(()=>!receiptSyncRunning);await page.evaluate(()=>syncReceipts());await until(()=>!receiptSyncRunning)};
 const enqueue=rows=>page.evaluate(rows=>{mock.rows.push(...rows)},rows);
 const report=()=>page.evaluate(()=>({count:state.notificationRecords?.length||0,pp:state.paypayTransactions?.length||0,wallet:LedgerNotifications.walletPostings(state).rows.length,cash:cashBalance(),p:dataP(state),valid:valid(state),q:mock.rows.length,badAck:mock.badAck,ack:mock.acks.length}));
 const check=async(n,pp,wallet,q=0)=>{const r=await report();assert.deepEqual([r.count,r.pp,r.wallet,r.cash,r.p,r.valid,r.q,r.badAck],[n,pp,wallet,99900,'P201',true,q,false])};
 (async()=>{
  await open();await page.evaluate(seed=>{if(!commit(seed,true))throw Error('seed failed');mock.allowed=true},seed);
  // Real timer (not a manual sync call): the deployed 3-second interval must import a received row.
- const first=receipt(0,'PayPay');await enqueue([first]);await page.waitForFunction(()=>state.notificationRecords?.length===1&&mock.rows.length===0,{},{timeout:12000});await check(1,1,0);
+ const first=receipt(0,'PayPay');await enqueue([first]);await until(()=>state.notificationRecords?.length===1&&mock.rows.length===0,12000);await check(1,1,0);
  console.log('PASS: actual Chromium page, native bridge mock, deployed periodic timer & persist-before-ACK');
  // Failure before persist: no ACK, durable state unchanged, then retry.
  const second=receipt(1,'au PAY');await enqueue([second]);await page.evaluate(()=>mock.failSave=true);await sync();await check(1,1,0,1);
@@ -90,19 +92,19 @@ const check=async(n,pp,wallet,q=0)=>{const r=await report();assert.deepEqual([r.
  // A blocked/in-progress backup has a separate request slot; verify result must be true.
  await page.evaluate(()=>{mock.verified=false});await page.evaluate(()=>$('export').onclick());
  assert.match(await page.locator('#status').textContent(),/不正/);
- await page.waitForFunction(()=>!receiptSyncRunning);await page.evaluate(()=>{mock.verified=true;mock.backupDelay=1500});
- let added=receipt(721,'au PAY');await enqueue([added]);await page.evaluate(()=>{window.saveTask=$('export').onclick()});await page.waitForFunction(()=>nativeBackupBusy);
+ await until(()=>!receiptSyncRunning);await page.evaluate(()=>{mock.verified=true;mock.backupDelay=1500});
+ let added=receipt(721,'au PAY');await enqueue([added]);await page.evaluate(()=>{window.saveTask=$('export').onclick()});await until(()=>nativeBackupBusy);
  await sync();await check(total,pp,wallet,1);
- await page.evaluate(()=>saveTask);await page.waitForFunction(()=>!receiptSyncRunning);await check(++total,pp,++wallet);
+ await page.evaluate(()=>saveTask);await until(()=>!receiptSyncRunning);await check(++total,pp,++wallet);
  const back=await page.evaluate(()=>JSON.parse(mock.backup));assert.equal(back.notificationRecords.length,total-1);
  const now=await snap();await page.evaluate(now=>{mock.restoreData=JSON.stringify(now)},now);
- await page.evaluate(()=>$('restore').onclick());await page.waitForFunction(()=>!receiptSyncRunning);assert.deepEqual(await snap(),now);
+ await page.evaluate(()=>$('restore').onclick());await until(()=>!receiptSyncRunning);assert.deepEqual(await snap(),now);
  console.log('PASS: consent denied & poll failure block ACK, malformed row retained, backup verification required, notification deferred during backup, restore round trip');
  // Corrupt existing disk data; restart, must not overwrite it or ACK until validated restore.
  await page.evaluate(key=>localStorage.setItem(key,'{corrupt-test'),key);await ctx.close();ctx=null;
  await open();assert.equal(await page.evaluate(()=>recoveryRequired),true);
  await page.evaluate(()=>mock.allowed=true);await enqueue([receipt(722,'Amazon')]);await sync();assert.equal(await page.evaluate(key=>localStorage.getItem(key),key),'{corrupt-test');assert.equal(await page.evaluate(()=>mock.acks.length),0);
- await page.evaluate(now=>mock.restoreData=JSON.stringify(now),now);await page.evaluate(()=>$('restore').onclick());await page.waitForFunction(()=>!receiptSyncRunning);await check(total+1,pp,wallet);
+ await page.evaluate(now=>mock.restoreData=JSON.stringify(now),now);await page.evaluate(()=>$('restore').onclick());await until(()=>!receiptSyncRunning);await check(total+1,pp,wallet);
  assert.equal(await page.evaluate(()=>recoveryRequired),false);
  assert.deepEqual(errors,[]);assert.equal(blocked,0);
  console.log('PASS: corrupted persisted data protected across restart; validated restore resumes queue; zero page errors and no external network requests');
