@@ -23,7 +23,8 @@ if(available())native.onmessage=e=>{
  const p=receipt?receiptPending:pending;if(!p||v.id!==p.id)return;
  if(receipt)receiptPending=null;else pending=null;clearTimeout(p.timer);
  if(v.error)p.reject(Error(v.error));
- else if((p.type==='backup'||p.type==='pdf')&&v.saved===true)p.resolve(true);
+ else if(p.type==='backup'&&v.saved===true)p.resolve(true);
+ else if(p.type==='pdf'&&v.saved===true&&typeof v.preview==='boolean')p.resolve({saved:true,preview:v.preview});
  else if(p.type==='officialGuide'&&v.opened===true)p.resolve(true);
  else if(p.type==='receiptPoll'&&typeof v.allowed==='boolean'&&typeof v.connected==='boolean'&&typeof v.full==='boolean'&&Array.isArray(v.rows)&&v.rows.length<=500)p.resolve(v);
  else if(p.type==='receiptAck'&&v.saved===true)p.resolve(true);

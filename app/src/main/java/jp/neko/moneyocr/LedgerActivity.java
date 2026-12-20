@@ -52,6 +52,7 @@ public final class LedgerActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        PdfExport.cleanup(this);
         web = new WebView(this);
         setContentView(web);
         web.getSettings().setJavaScriptEnabled(true);
@@ -146,18 +147,12 @@ public final class LedgerActivity extends Activity {
     private void startPdf(String id,String data,JavaScriptReplyProxy reply) {
         if(busy()){error(reply,id,"別のファイル処理が実行中です。");return;}
         try { pdfReport=ReportPdf.parse(data,getAssets()); }
-        catch (JSONException|ArithmeticException e){error(reply,id,"収支レポートのデータが不正です。");return;}
+        catch (JSONException|RuntimeException e){error(reply,id,"収支レポートの準備に失敗しました。");return;}
         pdfId=id;pdfReply=reply;
         Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"Aurelia_Ledger_"+pdfReport.month+".pdf");
+            .setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"Aurelia_Ledger_"+pdfReport.month+"_"+new java.text.SimpleDateFormat("yyyyMMdd_HHmmss",java.util.Locale.ROOT).format(new java.util.Date())+".pdf");
         try{startActivityForResult(save,SAVE_PDF);}
         catch(RuntimeException e){clearPdf();error(reply,id,"PDF保存先を開けませんでした。");}
-    }
-    private static byte[] pdfDigest(InputStream in) throws java.io.IOException, java.security.NoSuchAlgorithmException {
-        java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
-        byte[] buffer=new byte[32768];int n;
-        while((n=in.read(buffer))!=-1)digest.update(buffer,0,n);
-        return digest.digest();
     }
     private void clearPdf(){pdfId=null;pdfReport=null;pdfReply=null;}
     private void startLogo(String id,JavaScriptReplyProxy reply){
@@ -342,25 +337,19 @@ public final class LedgerActivity extends Activity {
             if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"PDF保存を中止しました。");return;}
             Uri target=data.getData();writing=true;
             new Thread(()->{
-                boolean ok=false;
                 java.io.File staged=null;
+                String failure="PDFの作成・表示検査に失敗しました。";
+                boolean saved=false;
                 try {
-                    // Finish and close the complete PDF before touching the document provider.
-                    staged=java.io.File.createTempFile("ledger-pdf-", ".pdf", getCacheDir());
+                    // Complete and render the local report before copying to the selected provider.
+                    staged=PdfExport.create(this);
                     try(java.io.FileOutputStream out=new java.io.FileOutputStream(staged)){
-                        report.write(out);
-                        out.flush();
-                        out.getFD().sync();
+                        report.write(out);out.flush();out.getFD().sync();
                     }
-                    if(staged.length()<8)throw new java.io.IOException("empty PDF");
-                    try(android.graphics.pdf.PdfRenderer renderer=new android.graphics.pdf.PdfRenderer(
-                            android.os.ParcelFileDescriptor.open(staged,android.os.ParcelFileDescriptor.MODE_READ_ONLY))){
-                        if(renderer.getPageCount()<1)throw new java.io.IOException("invalid PDF");
-                    }
+                    PdfExport.verify(staged);
                     byte[] expected;
-                    try(InputStream in=new java.io.FileInputStream(staged)){
-                        expected=pdfDigest(in);
-                    }
+                    try(InputStream in=new java.io.FileInputStream(staged)){expected=PdfExport.digest(in);}
+                    failure="PDFの保存先に書き込めませんでした。端末のダウンロード等、別の保存先で再試行してください。";
                     try(InputStream in=new java.io.FileInputStream(staged);
                         OutputStream out=getContentResolver().openOutputStream(target,"wt")){
                         if(out==null)throw new java.io.IOException("output");
@@ -368,18 +357,26 @@ public final class LedgerActivity extends Activity {
                         while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
                         out.flush();
                     }
-                    // A provider may report successful writes but fail on close or return truncated bytes.
+                    failure="保存したPDFの再読込検査に失敗しました。別の保存先で再試行してください。";
                     try(InputStream in=getContentResolver().openInputStream(target)){
-                        if(in==null||!java.security.MessageDigest.isEqual(expected,pdfDigest(in)))
+                        if(in==null||!java.security.MessageDigest.isEqual(expected,PdfExport.digest(in)))
                             throw new java.io.IOException("PDF verification failed");
                     }
-                    ok=true;
-                }catch(Exception ignored){}finally{if(staged!=null)staged.delete();}
-                final boolean saved=ok;
+                    saved=true;
+                }catch(Exception ignored){}finally{if(!saved&&staged!=null)staged.delete();}
+                final java.io.File preview=staged;
+                final boolean verified=saved;
+                final String message=failure;
                 runOnUiThread(()->{
                     writing=false;
-                    if(!saved){error(reply,id,"PDFの作成・保存先の再読込検査に失敗しました。端末のダウンロード等、別の保存先を選んで再試行してください。");return;}
-                    try{send(reply,new JSONObject().put("id",id).put("saved",true).toString());}catch(JSONException ignored){}
+                    if(closed){if(preview!=null)preview.delete();return;}
+                    if(!verified){error(reply,id,message);return;}
+                    boolean opened=false;
+                    try{
+                        startActivity(new Intent(this,PdfPreviewActivity.class).putExtra(PdfPreviewActivity.FILE_NAME,preview.getName()));
+                        opened=true;
+                    }catch(RuntimeException e){preview.delete();}
+                    try{send(reply,new JSONObject().put("id",id).put("saved",true).put("preview",opened).toString());}catch(JSONException ignored){}
                 });
             },"ledger-pdf").start();
         } else if (request == SAVE_JSON) {

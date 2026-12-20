@@ -8,8 +8,9 @@ android {
         applicationId 'jp.neko.moneyledger.v2'
         minSdk 28
         targetSdk 34
-        versionCode 69
-        versionName '1.0.69'
+        testInstrumentationRunner 'jp.neko.moneyocr.PdfSmokeInstrumentation'
+        versionCode 70
+        versionName '1.0.70'
     }
     buildTypes {
         release {

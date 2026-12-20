@@ -1,4 +1,4 @@
-name: Build Ver.1.0.69 automatic posting ledger APK
+name: Build Ver.1.0.70 verified PDF export and preview APK
 on:
   workflow_dispatch:
   push:
@@ -29,12 +29,12 @@ jobs:
             python3 tools/prepare_handwriting.py "$RUNNER_TEMP/KleeOne-SemiBold.ttf" app/src/main/assets/ledger-pen-ja.ttf
           fi
       - name: JS regression
-        run: node tests/test_p195.cjs && node tests/test_paypay.cjs && node tests/test_statement_import.cjs && node tests/test_bank_import.cjs && node tests/test_native_assets.cjs && node tests/test_receipt_wiring.cjs && node tests/test_auto_notifications.cjs
+        run: node tests/test_p195.cjs && node tests/test_paypay.cjs && node tests/test_statement_import.cjs && node tests/test_bank_import.cjs && node tests/test_native_assets.cjs && node tests/test_receipt_wiring.cjs && node tests/test_auto_notifications.cjs && node tests/test_pdf_export.cjs
       - name: Verify logo geometry in headless Chrome (when available)
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.69-kato-preview
+          name: ledger-v1.0.70-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
       - name: Test receipt metadata (Java)
@@ -46,12 +46,33 @@ jobs:
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.69-auto-posting-unsigned
+          name: ledger-v1.0.70-pdf-preview-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.69-offline-apksigner
+          name: ledger-v1.0.70-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
+      - name: Compile native PDF smoke test
+        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Device PDF smoke test (Android 14 emulator when KVM is available)
+        timeout-minutes: 12
+        run: |
+          if [ ! -e /dev/kvm ] || [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            echo "SKIP: Android emulator KVM unavailable; actual device PDF viewing remains unverified"
+            exit 0
+          fi
+          sdkmanager "emulator" "system-images;android-34;google_apis;x86_64"
+          echo no | avdmanager create avd --force --name ledger-pdf-test --package "system-images;android-34;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -avd ledger-pdf-test -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/ledger-emulator.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 240 adb wait-for-device
+          timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w jp.neko.moneyledger.v2.test/jp.neko.moneyocr.PdfSmokeInstrumentation | tee "$RUNNER_TEMP/pdf-smoke.log"
+          grep -F "PASS: Android native PDF generation, all pages, PDFBox cross-parse, FileProvider MIME/bytes, corrupt rejection, internal preview and cleanup" "$RUNNER_TEMP/pdf-smoke.log"
+          grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/pdf-smoke.log"

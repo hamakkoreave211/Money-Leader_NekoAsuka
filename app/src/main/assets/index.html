@@ -1434,7 +1434,7 @@ function renderReport(){
  if(data.held>0)root.append(el('p','PayPayの重複候補・計上保留：'+data.held+'件','statement-note'));
  root.append(el('p','振替・還元は会計上の収支から除外。Paidyは購入時に計上し、Amazon注文額は支払と別集計します。','statement-note'));
  const message=el('p',undefined,'muted');message.setAttribute('role','status');
- const save=button('PDF保存（全帳簿を含む）',async()=>{save.disabled=true;try{if(window.ledgerFiles?.available()&&window.ledgerFiles.pdf){await window.ledgerFiles.pdf(JSON.stringify(data));message.textContent='PDFを保存しました。'}else if(typeof window.print==='function'){window.print()}else throw Error('PDF出力を利用できません。')}catch(e){message.textContent=e.message||'PDFの保存に失敗しました。'}finally{save.disabled=false}});save.className='primary statement-export';root.append(save,message,el('h3','取引明細・帳簿'));
+ const save=button('PDF保存（全帳簿を含む）',async()=>{save.disabled=true;try{if(window.ledgerFiles?.available()&&window.ledgerFiles.pdf){const result=await window.ledgerFiles.pdf(JSON.stringify(data));message.textContent=result?.preview===false?'PDFを保存・検査しました。プレビュー画面を開けませんでした。':'PDFを保存・検査しました。プレビューを表示します。'}else if(typeof window.print==='function'){window.print()}else throw Error('PDF出力を利用できません。')}catch(e){message.textContent=e.message||'PDFの保存に失敗しました。'}finally{save.disabled=false}});save.className='primary statement-export';root.append(save,message,el('h3','取引明細・帳簿'));
  for(const book of data.books)root.append(statementBookTable(book));
 }
 

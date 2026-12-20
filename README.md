@@ -255,3 +255,8 @@ PayPayの公式CSVでは同じ取引番号に支払いとポイント獲得が�
 - KATOオンライン専用の銀文字／赤いコンクリート調三角形とレール、深緑の無装飾下段。既存の白色太字・横広オンライン表記を維持。
 
 The KATO online caption is always displayed inside the badge using a seven-character Noto Sans CJK JP Bold subset (Ledger Kato Badge, OFL), horizontally expanded in WebView and PDF; no device font is required.
+
+### Ver.1.0.70 — PDF保存後に開けない場合への対応
+- 出力PDFのヘッダー・末尾、全ページのPdfRenderer描画、保存後の再読込SHA-256一致を検査してから成功を通知。保存名には時刻を付け、旧PDFとの取り違えを防止。
+- 保存直後に同一バイトのPDFをアプリ内プレビューで開く。頁移動・拡大縮小、明示操作による外部PDFビューアへのMIME指定・一時読取権限付き起動。閲覧用の一時コピーは内部キャッシュの限定フォルダに置き、プレビュー終了後に削除。ユーザーが保存した本体は削除しない。
+- 既存データ、帳簿集計、KATOロゴ、アプリID、バックアップと通知処理は維持。実機でのPDF生成・閲覧は要確認。
