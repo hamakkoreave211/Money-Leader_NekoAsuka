@@ -6,7 +6,7 @@ if(!chrome){console.log('SKIP: Chrome binary not available for visual geometry c
 const dir=path.resolve(__dirname,'../app/src/main/assets'),tmp=path.join(dir,'.logo-layout-test-'+process.pid+'.html');
 const source=fs.readFileSync(path.join(dir,'index.html'),'utf8');
 const script=`<script>
-(()=>{
+(async()=>{
  const result=document.createElement('pre');result.id='logo-test-result';document.body.append(result);
  try {
  const fixture=document.createElement('section');fixture.id='test-logo-fixture';fixture.style.cssText='width:340px;padding:4px;margin:10px auto;background:#fff';
@@ -19,6 +19,7 @@ const script=`<script>
    const tr=document.createElement('tr');const td=merchantCell(name,'store-display-cell');const t=document.createElement('td');t.textContent='銀行・店舗';t.style.height='86px';tr.append(td,t);table.append(tr);
  }
 
+ await document.fonts.ready;
  function rect(el){const r=el.getBoundingClientRect();return {width:r.width,height:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2}}
  const out=[...fixture.querySelectorAll('tr')].map(tr=>{const td=tr.cells[0],im=td.querySelector('img'),group=td.querySelector('.merchant-plate')||td.querySelector('.ledger-service-label')||td.querySelector('.pay-tag'),branch=td.querySelector('.merchant-branch'),online=td.querySelector('.store-badge'),caption=td.querySelector('.store-badge-caption');return {name:im.alt||group.title,im:rect(im),cell:rect(td),group:rect(group),branch:branch?rect(branch):null,online:online?rect(online):null,caption:caption?rect(caption):null,captionText:caption?.textContent,storeName:online?.getAttribute('data-store-name'),filter:getComputedStyle(im).filter,captionColor:caption?getComputedStyle(caption).color:null,captionWeight:caption?getComputedStyle(caption).fontWeight:null,captionSize:caption?getComputedStyle(caption).fontSize:null,captionSpacing:caption?getComputedStyle(caption).letterSpacing:null,captionFont:caption?getComputedStyle(caption).fontFamily:null,onlineColor:online?getComputedStyle(online).backgroundColor:null,onlineTexture:online?getComputedStyle(online).backgroundImage:null,objectFit:getComputedStyle(im).objectFit};});
  result.textContent=btoa(unescape(encodeURIComponent(JSON.stringify(out))));
@@ -37,7 +38,7 @@ try {
    assert.equal(row.im.width,128,row.name);assert.equal(row.objectFit,'fill',row.name);
    if(row.online){
      assert.equal(row.online.width,128);assert.equal(row.online.height,32);assert.match(row.captionText,/^【.+】$/);
-     assert.equal(row.captionWeight,'900');assert(row.captionFont.includes('Ledger Kato Badge'));assert(parseFloat(row.captionSize)>=9.5);assert(parseFloat(row.captionSpacing)>0);
+     assert.equal(row.captionWeight,'900');assert(row.captionFont.includes('Ledger Kato Badge'));assert(row.captionFont.includes('Ledger Japanese'));assert(parseFloat(row.captionSize)>=9.5);assert(parseFloat(row.captionSpacing)>0);
      assert(!row.branch);assert(Math.abs(row.caption.cx-row.online.cx)<1);assert(row.caption.cy>row.im.cy);assert(Math.abs(row.online.cy-row.cell.cy)<1.1);
      assert(row.caption.cy+row.caption.height/2<=row.online.cy+row.online.height/2+.1);assert(row.caption.width<=row.online.width+.5,row.captionText+' clips');
      if(row.storeName==='ホビーセンターカトー'){assert.equal(row.captionText,'【オンライン】');assert.equal(row.captionColor,'rgb(255, 255, 255)');assert.equal(row.onlineColor,'rgb(3, 55, 1)');}
@@ -53,9 +54,9 @@ try {
  }
  const pdf=fs.readFileSync(path.resolve(__dirname,'../app/src/main/java/jp/neko/moneyocr/ReportPdf.java'),'utf8');assert.match(pdf,/LogoBranchStyle.colors/);assert.match(pdf,/logos\/katoonline\.webp/);assert.match(pdf,/setFakeBoldText\(true\)/);
  if(process.env.KATO_PREVIEW_PATH){
-  const preview=source.replace(/<\/body>/i,`<script>document.body.replaceChildren();document.body.style.cssText='margin:0;background:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh';const badge=merchantPlate('ホビーセンターカトー オンライン');badge.style.transform='scale(4)';badge.style.transformOrigin='center';document.body.append(badge);</script></body>`);
+  const preview=source.replace(/<\/body>/i,`<script>(async()=>{const defs=document.querySelector('svg[aria-hidden="true"]')?.cloneNode(true);document.body.replaceChildren();if(defs)document.body.append(defs);document.body.style.cssText='margin:0;background:#fff;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);align-items:center;justify-items:center;height:480px';for(const name of ['KATO','マクドナルド 北野田駅東口店','モノタロウ','Google Play','Yahoo!ショッピング','Yahoo!フリマ']){const badge=merchantPlate(name);badge.style.transform='scale(2.65)';badge.style.transformOrigin='center';document.body.append(badge)}await document.fonts.ready;})()</script></body>`);
   fs.writeFileSync(tmp,preview);
-  const shot=cp.spawnSync(chrome,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--allow-file-access-from-files','--hide-scrollbars','--force-device-scale-factor=1','--window-size=640,240','--virtual-time-budget=3000','--screenshot='+process.env.KATO_PREVIEW_PATH,pathToFileURL(tmp).href],{encoding:'utf8',timeout:60000});
+  const shot=cp.spawnSync(chrome,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--allow-file-access-from-files','--hide-scrollbars','--force-device-scale-factor=1','--window-size=780,480','--virtual-time-budget=3000','--screenshot='+process.env.KATO_PREVIEW_PATH,pathToFileURL(tmp).href],{encoding:'utf8',timeout:60000});
   assert.equal(shot.status,0,shot.stderr?.slice(-500));assert(fs.statSync(process.env.KATO_PREVIEW_PATH).size>1000);
  }
  console.log('PASS: browser rendered all 36 badges and 9 branch examples at 128×32 with centered coordinates');
