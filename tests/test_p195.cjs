@@ -135,20 +135,20 @@ assert.equal(run("LedgerPayPay.displayStoreSuffix('工具【型番AB-123】')"),
 assert.equal(run("LedgerPayPay.displayStoreSuffix('工具【店舗A-支店B】')"),'工具【店舗A　支店B】');
 assert.equal(run("LedgerPayPay.displayStoreSuffix('チャージ【りそな銀行➡PayPay】')"),'チャージ【りそな銀行➡PayPay】');
 run("state={version:1,opening:0,entries:[],dataRevision:195,paypayTransactions:[namedShop,charge,reward,refund]};commit(state,true);accountingMonth='2026-12';switchTab('accounts')");
-const ar=nodes.get('accounts').querySelectorAll('tr').find(x=>x.parentNode?.className==='general-ledger')||nodes.get('accounts').querySelectorAll('tr').find(x=>x.textContent.includes('PayPay')&&x.textContent.includes('商品名未確認'));
+const ar=nodes.get('accounts').querySelectorAll('tr').find(x=>x.parentNode?.className==='general-ledger')||nodes.get('accounts').querySelectorAll('tr').find(x=>x.textContent.includes('PayPay')&&x.textContent.includes('商品名要確認'));
 assert.equal(ar.className,'entry-expense');
 assert(ar.children.every(x=>x.className.includes('account-red')));
 nodes.get('month').value='2026-12';run("switchTab('paidy')");
 const pp=nodes.get('paidy').querySelectorAll('tr');assert(pp.some(x=>x.className==='entry-excluded'&&x.textContent.includes('チャージ\n【')));
 assert(pp.some(x=>x.className==='entry-excluded'&&x.textContent.includes('ポイント還元')));
-assert(pp.some(x=>x.className==='entry-expense'&&x.textContent.includes('商品名未確認')));
+assert(pp.some(x=>x.className==='entry-expense'&&x.textContent.includes('商品名要確認')));
 assert.equal(run('dataP(state)'),'P195');
 console.log('PASS: unified directional colors, red PayPay expense cells, blue charge, green reward, store separators and product code preservation');
 assert.match(html,/\.category-flow \.ledger-table td:first-child\{color:#202832\}/);
 assert(!/\.entry-(?:income|expense|reward) \.pay-tag\{color:inherit/.test(html));
 assert.match(html,/\.pay-tag\.brand-paypay\{color:#fff;background:#e50038\}/);
 const brand=run("payTag('PayPay')");assert.equal(brand.className,'pay-tag brand-paypay');assert.equal(brand.textContent,'PayPay');
-const amz=run("payTag('Amazon（未確認）')");assert.equal(amz.className,'pay-tag brand-amazon');assert.equal(amz.textContent,'Amazon（未確認）');assert.equal(amz.children[1].className,'brand-status');
+const amz=run("payTag('Amazon（未確認）')");assert.equal(amz.className,'pay-tag brand-amazon');assert.equal(amz.textContent,'Amazon（要確認）');assert.equal(amz.children[1].className,'brand-status');
 assert.equal(run("payTag('Paidy').className"),'pay-tag brand-paidy');
 assert.equal(run("payTag('ICOCA').className"),'pay-tag brand-icoca');
 assert.equal(run("payTag('その他電子決済').className"),'pay-tag brand-other');
@@ -163,7 +163,7 @@ for(const name of ['PayPay','Paidy','楽天ペイ','メルペイ','楽天Edy']){
  c.brandName=name;const t=run('payTag(brandName)');
  assert.equal(t.textContent,name);assert.equal(t.children[0].className,'brand-mark');assert.equal(t.children[0]['aria-hidden'],'true');
 }
-assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon（未確認）');
+assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon（要確認）');
 console.log('PASS: brand-specific wordmark details, readable original service names, no data changes');
 
 assert.match(html,/width:112px;min-width:112px;max-width:112px;height:28px/);
@@ -473,7 +473,7 @@ assert.equal(reportLedger41.rows.length,appLedger41.length+2);
 for(let i=0;i<appLedger41.length;i++){
  const expected=Array.from(appLedger41[i].values);
  c.memo41=expected[3];expected[3]=run('ledgerDetailLayout(memo41)');
- assert.deepEqual(Array.from(reportLedger41.rows[i].values),expected);
+ assert.deepEqual(Array.from(reportLedger41.rows[i].values),expected.map(v=>v.replaceAll("未確認","要確認")));
 }
 assert.equal(JSON.stringify(run('state')),beforeReport41);
 assert.match(brandsNative,/new Brand\("Amazon","",/);
@@ -664,7 +664,7 @@ assert.equal(run("accounting(historyWallet,'2026-11').totals.expense.get('Google
 assert.equal(run("accounting(historyWallet,'2026-12').assets.find(x=>x[0]==='現金')[1]"),57000);
 assert.equal(run("accounting(historyWallet,'2026-12').asset"),59000);
 assert.equal(run("JSON.stringify(statementData(historyWallet,'2026-12'))"),run("JSON.stringify(statementData(walletExample,'2026-12'))"));
-assert.match(run("statementData(historyWallet,'2026-10').books.find(b=>b.title==='電子決済帳 — Google Play').note"),/期間末残高：未確認/);
+assert.match(run("statementData(historyWallet,'2026-10').books.find(b=>b.title==='電子決済帳 — Google Play').note"),/期間末残高：要確認/);
 assert.match(run("electronicRows(historyWallet,'2026-11','Google Play').rows[0].status"),/当時残高未照合/);
 assert.equal(api.prepare(history.next,historyPacket).changes,0);
 console.log('PASS: historical confirmed wallet payments, unknown historical balance, unchanged reconciled future wallet and statement, no double cash debit, repeat safe');
@@ -734,7 +734,7 @@ for(const [name,slug] of Object.entries(manifest53)){
 }
 assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img').src"),'logos/katoonline.webp');
 assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'（オンライン）');
-assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon（未確認）');
+assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon（要確認）');
 assert.equal(run("ledgerServiceCell('ゆうちょ銀行（社協管理）').querySelector('img').src"),'logos/yucho.webp');
 store.set('aurelia_authorized_logos_v1',JSON.stringify({'PayPay':'data:image/png;base64,AAAA'}));
 assert.equal(run("payTag('PayPay').querySelector('img').src"),'data:image/png;base64,AAAA');
@@ -824,10 +824,10 @@ const facts64=run('JSON.stringify(state.bankEntries.map(e=>[e.id,e.date,e.kind,e
 const edit64=kind=>{run('editBankEntry(state.bankAccounts[0],state.bankEntries.find(e=>e.kind==='+JSON.stringify(kind)+'))');return doc.body.querySelectorAll('dialog').filter(d=>d.open).at(-1)};
 const save64=d=>{for(const i of d.querySelectorAll('input'))i.value=String(i.value);d.querySelectorAll('button').find(b=>b.textContent==='保存').onclick()};
 const choose64=(kind,category)=>{const d=edit64(kind),sel=d.querySelectorAll('select')[2];assert(sel.options.some(o=>o.value===category),'category selectable');sel.value=category;save64(d)};
-let d64=edit64('income');assert.equal(d64.querySelectorAll('select')[2].value,'その他（未確認）');
+let d64=edit64('income');assert.equal(d64.querySelectorAll('select')[2].value,'その他（要確認）');
 d64.querySelectorAll('input').find(i=>i.type==='text').value='入金の内訳のみ変更';save64(d64);
 assert.equal(run('state.bankEntries.find(e=>e.kind==="income").bankImportUnclassified'),true);
-assert.equal(run('generalLedgerRows(accounting(state,"2026-12").rows).filter(r=>r.values[0]==="その他（未確認）").length'),2);
+assert.equal(run('generalLedgerRows(accounting(state,"2026-12").rows).filter(r=>r.values[0]==="その他（要確認）").length'),2);
 choose64('income','その他');assert.equal(run('isPendingBankCategory(state.bankEntries.find(e=>e.kind==="income"))'),false);
 choose64('income','給与');choose64('expense','食料品');
 for(const period of ['2026-12','2026']){
@@ -936,7 +936,11 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('dataP(state)'),'P201');
  for(const period of ['2026-12','2026']){
   c.v85Period=period;
-  assert.equal(run('JSON.stringify(accounting(v85Base,v85Period).rows)'),run('JSON.stringify(accounting(state,v85Period).rows)'));
+  assert.equal(run('accounting(state,v85Period).rows.length'),1);
+  assert.equal(run('accounting(state,v85Period).rows[0].amount'),800);
+  assert.equal(run('accounting(state,v85Period).totals.expense.get("その他")'),800);
+  assert.equal(run('generalLedgerRows(accounting(state,v85Period).rows)[0].values[0]'),'その他（要確認）');
+  assert.match(run('generalLedgerRows(accounting(state,v85Period).rows)[0].values[3]'),/その他（要確認）/);
  }
  assert.equal(run('cashBalance(state)'),run('cashBalance(v85Base)'));
  assert.equal(run('electronicRows(state,"2026-12","PayPay").payments'),800);
@@ -944,7 +948,27 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('purchaseHistoryBook(state,"2026-12").rows.filter(r=>r.values[2].includes("相違・重複候補")).length'),2);
  assert.equal(run('statementData(state,"2026-12").expense'),run('statementData(v85Base,"2026-12").expense'));
  assert.equal(run('statementData(state,"2026-12").books.find(b=>b.title==="購入履歴（参考）").rows.filter(r=>r.values[2].includes("相違・重複候補")).length'),2);
- console.log('PASS: explicit cross-channel conflict in payment/purchase/PDF projection, unchanged cash, monthly and yearly ledger, expense, saved P and valid backup');
+ assert.equal(run('electronicRows(state,"2026-12","PayPay").rows.filter(r=>!r.notificationReference&&r.status==="その他（要確認）").length'),1);
+ assert.equal(run('purchaseHistoryBook(state,"2026-12").rows.filter(r=>r.values[2].includes("その他（要確認）")).length'),1);
+ assert.equal(run('statementData(state,"2026-12").expenseRows.find(r=>r.name==="その他").amount'),800);
+ assert.equal(run('statementData(state,"2026-12").books.some(b=>b.rows.some(r=>r.values.some(v=>v.includes("未確認"))))'),false);
+ const ref=run('generalLedgerRows(accounting(state,"2026-12").rows)[0].editRef');
+ c.reviewRef=ref;run('openLedgerRef(reviewRef)');
+ const dialog=doc.body.querySelectorAll('dialog').filter(d=>d.open).at(-1);
+ assert.equal(dialog.querySelectorAll('select')[0].value,'');
+ dialog.querySelectorAll('select')[0].value='日用品';
+ dialog.querySelectorAll('button').find(b=>b.textContent==='保存').onclick();
+ assert.equal(run('accounting(state,"2026-12").totals.expense.get("日用品")'),800);
+ assert.equal(run('accounting(state,"2026-12").totals.expense.get("その他")'),undefined);
+ assert.equal(run('state.paypayTransactions[0].out'),800);
+ assert.equal(run('valid(JSON.parse(JSON.stringify(state)))'),true);
+ assert.equal(run('dataP(state)'),'P201');
+ assert.equal(run('state.notificationRecords.length'),2);
+ c.newConflict={...v85Device,id:hash('projection-new-conflict'),amount:1000};
+ run('commit(LedgerNotifications.plan(state,[newConflict]).next,false,false)');
+ assert.equal(run('accounting(state,"2026-12").totals.expense.get("その他")'),800);
+ assert.equal(run('statementData(state,"2026-12").expense'),800);
+ console.log('PASS: explicit cross-channel conflict in payment/purchase/PDF, one provisional posting, tap-to-review, new evidence reopens, unchanged authoritative value and valid backup');
  console.log('PASS: stage 7 idle cache, no ack when consent revoked, backup/restore exclusion, recovery');
  console.log('PASS: stage 6-D au PAY totals and wallet, order-only KATO purchase logo row, duplicate notice, backup and P');
  console.log('PASS: stage 5 Home/assets, service ledger, category, general ledger, purchase, PDF, backup and P consistency; cash untouched');
