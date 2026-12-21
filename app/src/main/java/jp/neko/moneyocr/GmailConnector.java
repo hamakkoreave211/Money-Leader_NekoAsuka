@@ -142,7 +142,8 @@ final class GmailConnector {
                 else if(!"off".equals(status))diagnostic=GmailDiagnostics.failure(activeStage,"json");
             }catch(HttpFailure e){
                 status=GmailDiagnostics.outcome(e.code,e.reason);diagnostic=GmailDiagnostics.http(activeStage,e.code,e.reason);
-                if(e.code==401&&current(g))try{Identity.getAuthorizationClient(c).clearToken(com.google.android.gms.auth.api.identity.ClearTokenRequest.builder().setToken(token).build());}catch(RuntimeException ignored){}
+                // Older Play services auth does not expose ClearTokenRequest.
+                // Stop automatic sync; require the user to renew or revoke the grant explicitly.
             }catch(UnknownHostException e){diagnostic=GmailDiagnostics.failure(activeStage,"dns");}
             catch(SocketTimeoutException e){diagnostic=GmailDiagnostics.failure(activeStage,"timeout");}
             catch(SSLException e){diagnostic=GmailDiagnostics.failure(activeStage,"tls");}
