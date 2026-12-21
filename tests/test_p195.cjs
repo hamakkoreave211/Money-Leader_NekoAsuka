@@ -180,6 +180,16 @@ const savedUI=JSON.stringify(run('state'));const pBefore=run('dataP(state)');
 nodes.get('month').value='2026-12';run("paymentRange='month';paymentSelection='PayPay';switchTab('paidy')");
 const serviceMenu=()=>nodes.get('paidy').querySelectorAll('select').find(x=>x.id==='paymentLedgerService');
 assert.equal(serviceMenu().value,'PayPay');
+const expectedUnimplemented=['楽天ペイ','d払い','au PAY','Suica','ICOCA','PASMO','WAON','nanaco','楽天Edy','FamiPay','QUICPay','iD'];
+assert.deepEqual(Array.from(run('unimplementedPaymentServices()')),expectedUnimplemented);
+assert.deepEqual(serviceMenu().children.filter(o=>!o.disabled).map(o=>o.value),['PayPay','Amazon','Paidy','Uber Eats','メルペイ','Google Play']);
+for(const name of expectedUnimplemented){const o=serviceMenu().children.find(o=>o.value===name);assert(o.disabled);assert.equal(o.textContent,name+'（未実装）');assert.equal(o.className,'payment-unimplemented')}
+const pendingCatalog=nodes.get('paidy').querySelectorAll('details').find(d=>d.className==='payment-unimplemented-catalog');
+assert.equal(pendingCatalog.querySelectorAll('strong').length,12);
+assert(pendingCatalog.querySelectorAll('strong').every(x=>x.textContent==='（未実装）'&&x.className==='payment-unimplemented'));
+assert.match(html,/\.payment-unimplemented\{color:#8b0000!important;font-weight:900!important\}/);
+serviceMenu().value='楽天ペイ';serviceMenu().onchange();assert.equal(serviceMenu().value,'PayPay');assert.equal(run('paymentSelection'),'PayPay');
+assert.equal(JSON.stringify(run('state')),savedUI);assert.equal(run('dataP(state)'),pBefore);
 assert.equal(nodes.get('paidy').querySelectorAll('table').filter(t=>t.className==='ledger-table pay-table').length,1);
 assert(!nodes.get('paidy').textContent.includes('Amazon注文帳'));
 const selectService=n=>{const menu=serviceMenu();menu.value=n;menu.onchange()};
@@ -403,7 +413,7 @@ console.log('PASS: monthly statement totals equal accounting, all category share
 // Ver.1.0.38: payment menu order and removed shortcut (Data import remains).
 const paymentMenuSnapshot=JSON.stringify(run('state'));
 run("paymentSelection='PayPay';switchTab('paidy')");
-const paymentMenuOptions=nodes.get('paidy').querySelectorAll('select').find(e=>e.id==='paymentLedgerService').options.map(e=>e.value);
+const paymentMenuOptions=nodes.get('paidy').querySelectorAll('select').find(e=>e.id==='paymentLedgerService').options.filter(e=>!e.disabled).map(e=>e.value);
 assert.deepEqual(paymentMenuOptions,['PayPay','Amazon','Paidy','Uber Eats','メルペイ','Google Play']);
 assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
