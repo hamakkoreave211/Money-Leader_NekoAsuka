@@ -1485,7 +1485,6 @@ const statementSources=Object.freeze({
  resona:{name:'りそな銀行',note:'マイゲートの入出金明細PDFを複数選択し、自動照合・科目推定後に一括確認し帳簿へ登録。銀行APIは未接続。',guide:true},
  yucho:{name:'ゆうちょ銀行',note:'ゆうちょダイレクトの入出金明細CSVを複数選択し、自動照合・科目推定後に一括確認し帳簿へ登録。ZIPは解凍してCSVを選択。銀行APIは未接続。',guide:true},
  paypay:{name:'PayPay',note:'公式アプリからCSVを取得し、確認画面を経て帳簿に反映。チャージ・還元と支出を区別。',guide:true},
- merpay:{name:'メルペイ',note:'メルカリアプリのおさいふから残高・支払い履歴を確認。直接取得は未接続。',guide:true},
 });
 let statementToken=0,statementBusy=false;
 function clearStatementPreview(){
@@ -1698,14 +1697,14 @@ function initOfficialConnectionPanel(){
   finally{officialPanelLoading=false}
  };
  service.onchange=describe;
- root.append(el('h3','公式サイト連携'),service,open,note,el('h3','定期接続チェック'),interval,health,el('p','通知接続を自動点検し、まだ端末に残っている許可済みの取引通知を再確認します。既に消えた通知や未配信の通知は取得できません。銀行・決済サイトへの直接APIは未接続です。その他の購入・決済サイトの取引メールは下のメール連携に統合します。実行時刻はAndroidの制御により前後します。','muted'));
+ root.append(el('h3','公式サイト連携'),service,open,note,el('h3','定期接続チェック'),interval,health,el('p','通知接続を自動点検し、まだ端末に残っている許可済みの取引通知を再確認します。既に消えた通知や未配信の通知は取得できません。銀行・決済サイトへの直接APIは未接続です。メルカリ・メルペイを含むその他の購入・決済サイトの取引メールは下のメール連携に統合します。実行時刻はAndroidの制御により前後します。','muted'));
  if(window.ledgerFiles.gmailStatus){
   const mail=el('p','Gmail連携：確認中','muted');
   mail.id='gmailConnectionStatus';
   const detail=el('p','','muted');detail.id='gmailDiagnostic';detail.setAttribute('role','status');
   const connect=button('Gmail連携を許可・再認証／取得',async()=>{try{await window.ledgerFiles.gmailConnect();mail.textContent='Googleの許可画面を確認してください。'}catch(e){status(String(e.message||e))}});
   const disconnect=button('Gmail自動取得を停止',async()=>{try{await window.ledgerFiles.gmailDisconnect();mail.textContent='Gmail連携：停止（保存済みデータは保持）'}catch(e){status(String(e.message||e))}});
-  root.append(el('h3','メール連携'),el('h4','Gmail API連携'),mail,detail,connect,disconnect,el('p','注文・領収・決済・返金・チャージ・請求等の取引メールを読み取り専用で検索します。差出人・件名とプレビューで判定した既知サービスの取引候補のみ、必要に応じて本文を端末上で解析し、日付・金額・商品名等の明細を補完します。添付ファイルは解析せず、本文・認証情報は保存しません。初回・解析更新時は過去30日間が対象です。登録済みの明細を上書きせず、残高・収支に直接加算しません。Google側の許可はGoogleアカウントの接続管理から解除できます。','muted'));
+  root.append(el('h3','メール連携'),el('h4','Gmail API連携'),mail,detail,connect,disconnect,el('p','注文・領収・定期購入・決済・返金・チャージ・請求等の取引メールを読み取り専用で検索します。メルカリ・メルペイもメールから取得します。差出人・件名とプレビューで判定した既知サービスの取引候補のみ、必要に応じて本文を端末上で解析し、日付・金額・商品名等の明細を補完します。添付ファイルは解析せず、本文・認証情報は保存しません。初回・解析更新時は過去30日間が対象です。登録済みの明細を上書きせず、残高・収支に直接加算しません。Google側の許可はGoogleアカウントの接続管理から解除できます。','muted'));
   root.append(el('h4','Yahoo!メール連携'),button('Yahoo!メールを開く',async()=>{try{await window.ledgerFiles.officialSite('yahoomail')}catch(e){status(String(e.message||e))}}),el('p','端末の通知アクセスで、Yahoo!メールの対象取引通知を取得します。Yahoo!メールの過去メール・メール本文への直接APIは未接続です。','muted'));
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});

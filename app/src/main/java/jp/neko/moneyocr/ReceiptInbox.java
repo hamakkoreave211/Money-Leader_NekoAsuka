@@ -11,7 +11,7 @@ import java.util.Set;
 /** Device-local durable handoff. Dequeue only after the ledger's own save succeeds. */
 final class ReceiptInbox {
     static final int LIMIT=500;
-    private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen", GMAIL_SEEN="gmail_seen_v3";
+    private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen", GMAIL_SEEN="gmail_seen_v4";
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
     static synchronized long activate(Context c){
         SharedPreferences p=prefs(c);

@@ -42,7 +42,7 @@ assert(N.validRecords(enrich.next.notificationRecords));
 const duplicate={...improved,id:hash('second-message')};
 const dup=N.planInbox(enrich.next,[duplicate]).next;
 assert.equal(N.reconcile(dup).duplicates.size,1);
-assert.match(read('java/jp/neko/moneyocr/ReceiptInbox.java'),/gmail_seen_v3/);
+assert.match(read('java/jp/neko/moneyocr/ReceiptInbox.java'),/gmail_seen_v4/);
 assert.match(read('java/jp/neko/moneyocr/GmailMessageBody.java'),/attachmentId/);
 console.log('PASS: same-ID detail enrichment, conservative conflicts, no duplicate posting, scoped receipt hash and old records');
 console.log('PASS: Gmail reference-only, unknown merchant and Rakuten, duplicate IDs, retained account pin and query migration');

@@ -32,6 +32,27 @@ public final class GmailReceiptTest {
             {"store@shop.example","ご注文のキャンセル","注文合計：550円"},
             {"notice@paypay.ne.jp","ログイン通知","取引金額：550円"}})
             if(GmailReceipt.parse(bad[0],bad[1],bad[2])!=null)throw new AssertionError("excluded "+bad[1]);
+        // Fictional examples reproduce the observed Japanese receipt layouts, not real transactions.
+        check("Google Play googleplay-noreply@google.com","Google Play のご注文明細（ご注文: 2026/01/08）",
+              "Google Play ありがとうございました 注文番号: GPA.1111-2222-3333-44444 注文日: 2026/01/08 09:10:00 JST アイテム 価格 架空教材 ￥800 合計: ￥800 （消費税 ￥72 込み）",
+              "Google Play","支払い",800L);
+        check("Google Play <googleplay-noreply@google.com>","「架空教材社」の定期購入を更新しました","合計: ￥1,200 （消費税 ￥109 込み）","Google Play","支払い",1200L);
+        check("\"Uber の領収書\" noreply@uber.com","土曜日 午前の Uber Eats のご注文","ご注文いただきありがとうございます 架空店舗の領収書 合計 ￥1,230 利用明細を確認するには","Uber Eats","支払い",1230L);
+        check("noreply@uber.com","木曜日 夜間の Uber Eats のご注文","","Uber Eats","支払い",null);
+        check("メルカリ notice@mercari.jp","メルペイ お支払い完了","支払い金額：800円","メルペイ","支払い",800L);
+        for(String[] bad:new String[][]{
+            {"Google Play googleplay-noreply@google.com","Google Play で保留中のお支払いを作成しました。"},
+            {"Google Play googleplay-noreply@google.com","Google Play での購入の確認に関する今後の変更"},
+            {"Google Play googleplay-noreply@google.com","架空サービス の定期購入は解約されます"},
+            {"Uber Eats uber@uber.com","人気のレストランでご注文をどうぞ"},
+            {"Uber Eats uber@uber.com","土曜日 午前の Uber Eats のご注文"},
+            {"Google Play googleplay-noreply@google.com.evil.example","Google Play のご注文明細（ご注文: 2026/01/08）"},
+            {"fake@example.com googleplay-noreply@google.com","Google Play のご注文明細（ご注文: 2026/01/08）"}})
+            if(GmailReceipt.parse(bad[0],bad[1],"合計: ￥800")!=null)throw new AssertionError("false receipt "+bad[1]);
+        if(ReceiptCandidate.activeSource("com.kouzoh.mercari")||!ReceiptCandidate.activeMailService("メルペイ")||!ReceiptCandidate.activeMailService("メルカリ")||!ReceiptCandidate.activeSource("jp.co.yahoo.android.ymail"))
+            throw new AssertionError("Mercari mail-only routing");
+        ReceiptCandidate yahoo=ReceiptCandidate.fromNotification("jp.co.yahoo.android.ymail","メルペイ","お支払い完了\n支払い金額：800円");
+        if(yahoo==null||!"メルペイ".equals(yahoo.service)||yahoo.transactionHash!=null)throw new AssertionError("Yahoo mail Merpay reference");
         System.out.println("PASS: Gmail transactional allowlist, reference only, excluded unrelated/authentication mail");
     }
     static void check(String from,String subject,String snippet,String service,String event,Long amount){

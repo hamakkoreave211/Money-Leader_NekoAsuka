@@ -62,7 +62,7 @@ final class ReceiptCandidate {
     // Retain historical decoders and labels for existing backups, but prevent
     // inactive wallets and direct shop app notifications from new collection.
     static boolean activeSource(String pkg){
-        Source s=SOURCES.get(pkg);return s!=null&&(s.mail||ACTIVE_PAYMENTS.contains(s.service));
+        Source s=SOURCES.get(pkg);return s!=null&&(s.mail||(!"メルペイ".equals(s.service)&&ACTIVE_PAYMENTS.contains(s.service)));
     }
     static boolean activeMailService(String service){return ACTIVE_PAYMENTS.contains(service)||PURCHASE_SERVICES.contains(service);}
     private static void add(Map<String,Source> m,String pkg,String label,String service,boolean mail){
@@ -190,8 +190,8 @@ final class ReceiptCandidate {
     static ReceiptCandidate fromGmailReference(String service,String event,String subject,String preview){
         if(!validService(service))return null;
         String text=normalized(subject)+"\n"+normalized(preview);
-        GmailDetails.Extracted detail=GmailDetails.extract(event,preview);
-        Long value=("要確認".equals(event)||"ポイント".equals(event))?null:detail.amountLabel?detail.amount:referenceAmount(event,text);
+        GmailDetails.Extracted detail=GmailDetails.extract(service,event,preview);
+        Long value=("要確認".equals(event)||"ポイント".equals(event))?null:detail.amountLabel?detail.amount:("Google Play".equals(service)||"Uber Eats".equals(service))?null:referenceAmount(event,text);
         ReceiptCandidate r=new ReceiptCandidate(service,event,"Gmail API（取引メール）",value,hash(text));
         r.gmailAmountExplicit=detail.amountLabel&&detail.amount!=null;
         if(!detail.conflict)applyGmailDetails(r,detail);
@@ -200,7 +200,7 @@ final class ReceiptCandidate {
     /** Enrich from a single bounded text part; conflicting amounts remain unknown. */
     static ReceiptCandidate enrichGmailReference(ReceiptCandidate base,String body){
         if(base==null||!"Gmail API（取引メール）".equals(base.origin)||base.transactionHash!=null||body==null)return base;
-        GmailDetails.Extracted d=GmailDetails.extract(base.event,body);
+        GmailDetails.Extracted d=GmailDetails.extract(base.service,base.event,body);
         boolean conflict=d.conflict||base.gmailAmountExplicit&&d.amount!=null&&!d.amount.equals(base.amount);
         Long value=conflict?null:d.amountLabel?d.amount:base.amount;
         ReceiptCandidate r=new ReceiptCandidate(base.service,base.event,base.origin,value,base.fingerprint);

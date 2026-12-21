@@ -8,7 +8,6 @@
     <!-- Package visibility is limited to official apps with verified identifiers. -->
     <queries>
         <package android:name="jp.ne.paypay.android.app"/>
-        <package android:name="com.kouzoh.mercari"/>
         <package android:name="com.google.android.gm"/>
         <package android:name="jp.co.yahoo.android.ymail"/>
     </queries>

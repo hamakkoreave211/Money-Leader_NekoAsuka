@@ -20,4 +20,8 @@ assert.match(bridge,/v\.authorizedApiCount===0/);
 assert.match(page,/サイト自動取得は未開始/);
 assert.match(page,/ログイン状態・明細は台帳に共有されません/);
 assert.doesNotMatch(coord,/WebView|HttpURLConnection|CookieManager|ledger\.json/);
+assert.doesNotMatch(registry,/add\(s,"merpay"/);
+assert.doesNotMatch(act,/case "merpay": url=/);
+assert.doesNotMatch(page,/merpay:\{name:'メルペイ',note:/);
+assert.match(page,/メルカリ・メルペイもメールから取得します/);
 console.log('PASS: local-only scheduler, official allowlist, consent, no invented API records, and visible unconnected state');

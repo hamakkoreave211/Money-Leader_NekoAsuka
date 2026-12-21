@@ -7,21 +7,27 @@ import java.util.regex.Pattern;
 
 /** Header/preview transaction classifier. Mail is never payment proof, even from a recognized sender. */
 final class GmailReceipt {
-    static final int QUERY_VERSION=3;
-    static final String QUERY="{subject:注文 subject:購入 subject:領収書 subject:支払い subject:支払 subject:決済 subject:請求 subject:返金 subject:払い戻し subject:チャージ subject:ポイント付与 subject:ご利用 subject:利用明細 subject:入金 subject:振込 subject:引落 subject:receipt subject:invoice subject:refund subject:purchase subject:\"order confirmation\" subject:\"payment confirmation\" subject:\"payment received\" subject:\"top up\"} -in:spam -in:trash -in:sent -in:drafts";
-    private static final Pattern ADDRESS=Pattern.compile("^(?:([^<>]*)<)?([A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z0-9-]+)>?$");
+    static final int QUERY_VERSION=4;
+    static final String QUERY="{subject:注文 subject:購入 subject:定期購入 subject:取引明細 subject:領収 subject:領収書 subject:支払い subject:支払 subject:決済 subject:請求 subject:返金 subject:払い戻し subject:チャージ subject:ポイント付与 subject:ご利用 subject:利用明細 subject:入金 subject:振込 subject:引落 subject:receipt subject:invoice subject:refund subject:purchase subject:\"order confirmation\" subject:\"payment confirmation\" subject:\"payment received\" subject:\"top up\"} -in:spam -in:trash -in:sent -in:drafts";
+    // Gmail headers may use a bracketed mailbox, a bare mailbox, or a
+    // display name followed by a bare mailbox. Reject multiple mailboxes.
+    private static final String MAILBOX="[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z0-9-]+";
+    private static final Pattern ADDRESS=Pattern.compile("^(?:[^<>@\\r\\n]*<("+MAILBOX+")>|(?:[^<>@\\r\\n]+[ \\t]+)?("+MAILBOX+"))$");
     private static Pattern p(String s){return Pattern.compile(s,Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);}
     private static boolean has(Pattern p,String s){return p.matcher(s).find();}
     private static final Pattern SECURITY=p("認証|確認コード|承認コード|ワンタイム|ログインコード|ログイン通知|パスワード|セキュリティ|不正利用|本人確認|暗証|verification|password|passcode|security alert|one.time code|sign.in|otp");
     private static final Pattern FAILED=p("注文(?:が|を)キャンセル(?:されました|しました)|決済(?:が)?失敗(?:しました|しました。)|支払(?:い)?(?:が)?失敗(?:しました|しました。)|payment (?:has failed|was declined)|order (?:was|has been) cancel[l]?ed");
     private static final Pattern REJECT=p("クーポン|キャンペーン|広告|セール|おすすめ|特価|値下げ|発売|販売開始|抽選|発送|配送|配達|売れました|購入されました|出品|買取査定|落札されました|キャンセル|取り消し|取消|決済失敗|支払い失敗|未完了|支払い方法変更|promotion|coupon|campaign|shipping|dispatch|delivery update|your item sold|listing|cancelled|canceled|payment failed|declined");
-    private static final Pattern ORDER=p("注文(?:の確認|確認|完了|確定|受付|を受け付け|を承り|しました)|ご注文(?:ありがとう|を確認|の確認|内容)|購入(?:完了|しました|の確認)|ご購入(?:ありがとう|の確認)|order (?:confirmed|confirmation|received|placed)|thank you for your order|purchase (?:complete|confirmation)");
+    private static final Pattern ORDER=p("注文(?:明細|の確認|確認|完了|確定|受付|を受け付け|を承り|しました)|ご注文(?:ありがとう|を確認|の確認|内容)|購入(?:が完了|完了|しました|の確認)|ご購入(?:ありがとう|の確認)|order (?:confirmed|confirmation|received|placed)|thank you for your order|purchase (?:complete|confirmation)");
     private static final Pattern PAYMENT=p("領収書|支払(?:い)?(?:が|を)?(?:完了|しました|されました|のお知らせ)|決済(?:が|を)?(?:完了|しました|されました|のお知らせ)|ご利用(?:内容)?(?:のお知らせ|がありました|通知|明細)|利用明細|receipt|payment (?:confirmation|complete|successful|received)|paid successfully");
     private static final Pattern REFUND=p("返金(?:が|を)?(?:完了|されました|しました|のお知らせ)|払い戻し(?:が|を)?(?:完了|されました|のお知らせ)|refund(?:ed| complete| processed| confirmation)");
     private static final Pattern CHARGE=p("チャージ(?:が|を)?(?:完了|しました|されました|のお知らせ)|top.?up (?:complete|successful|confirmation)");
     private static final Pattern BILL=p("請求(?:書|額|金額|確定|のお知らせ|明細)|お支払い(?:期限|予定)|invoice|bill(?:ing)? statement|payment due");
     private static final Pattern POINT=p("ポイント(?:が)?(?:付与|獲得|還元)(?:されました|しました|完了|のお知らせ)|points (?:earned|awarded)");
     private static final Pattern BANK=p("入金(?:のお知らせ|確認|通知|されました)|振込(?:のお知らせ|受付|完了)|引落(?:し)?(?:のお知らせ|結果)");
+    private static final Pattern NON_TRANSACTION=p("保留中|未払い|支払(?:い)?の作成|支払い方法の変更|購入の確認に関する|定期購入.{0,60}(?:解約|キャンセル|終了|停止)|購入をどうぞ|ご注文をどうぞ|payment pending|pending payment|subscription.{0,60}(?:cancel|expired)|payment method change");
+    private static final Pattern GOOGLE_PLAY_RECEIPT=p("^Google Play\\s*(?:の)?\\s*ご?注文明細(?:\\s*\\(.*\\))?$|^「[^」]{1,160}」の定期購入を更新しました[。.]?$|^Google Play\\s*(?:の)?\\s*定期購入(?:の更新|を更新しました)$");
+    private static final Pattern UBER_EATS_RECEIPT=p("^(?:[月火水木金土日]曜日\\s+(?:午前|午後|昼間|夜間|早朝|深夜)\\s+の\\s+)?Uber Eats\\s*の\\s*ご注文[。.]?$");
     private static final Pattern OTHER_AMOUNT=p("(?:注文合計|注文金額|合計金額|支払い金額|お支払い金額|決済金額|支払金額|ご利用金額|利用金額|返金金額|返金額|請求金額|請求額|チャージ金額|入金額|振込金額|引落金額|total|amount paid|refund amount)\\s*[:：]\\s*(?:[¥￥]\\s*[0-9][0-9,]*|[0-9][0-9,]*\\s*円)");
     // Domains identify the provider, not the authenticity of an individual message.
     private static boolean domain(String a,String d){return a.equals(d)||a.endsWith("."+d);}
@@ -61,7 +67,7 @@ final class GmailReceipt {
         if(domain(d,"suruga-ya.jp"))return "駿河屋";
         if(domain(d,"joshin.co.jp"))return "Joshin web";
         if(domain(d,"abc-mart.co.jp"))return "ABC-MART";
-        if(any(d,"bookoff.co.jp","bookoffonline.co.jp"))return "ブックオフ";
+        if(any(d,"bookoff.co.jp","bookoffonline.co.jp","bookoffonline.jp"))return "ブックオフ";
         if(domain(d,"mcdonalds.co.jp"))return "マクドナルド";
         if(domain(d,"sej.co.jp"))return "セブンイレブン";
         if(domain(d,"kfc.co.jp"))return "ケンタッキーフライドチキン";
@@ -97,12 +103,16 @@ final class GmailReceipt {
 
         if(from==null||subject==null||from.length()>500||subject.length()>500||snippet==null||snippet.length()>4000)return null;
         Matcher m=ADDRESS.matcher(from.trim());if(!m.matches())return null;
-        String address=m.group(2).toLowerCase(Locale.ROOT);
+        String address=(m.group(1)!=null?m.group(1):m.group(2)).toLowerCase(Locale.ROOT);
         String title=Normalizer.normalize(subject,Normalizer.Form.NFKC),preview=Normalizer.normalize(snippet,Normalizer.Form.NFKC);
-        if(has(SECURITY,title)||has(SECURITY,preview)||has(REJECT,title)||has(FAILED,preview))return null;
-        String type=event(title);
-        if(type==null)return null;
+        if(has(SECURITY,title)||has(SECURITY,preview)||has(REJECT,title)||has(NON_TRANSACTION,title)||has(FAILED,preview))return null;
         String service=service(address,title,preview);
+        String type=event(title);
+        // Specific receipt subjects are not generic confirmation phrases.
+        // Domain alone is insufficient: require the known exact sender and title.
+        if("Google Play".equals(service)&&has(GOOGLE_PLAY_RECEIPT,title))type="支払い";
+        if("Uber Eats".equals(service)&&address.equals("noreply@uber.com")&&has(UBER_EATS_RECEIPT,title))type="支払い";
+        if(type==null)return null;
         if(service==null){
             // Do not promote spoofed/ambiguous known brands or general mail.
             if(has(KNOWN_BRAND,from+" "+title)||!has(OTHER_AMOUNT,preview)||!"注文".equals(type))return null;
