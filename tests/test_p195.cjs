@@ -969,6 +969,106 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('accounting(state,"2026-12").totals.expense.get("その他")'),800);
  assert.equal(run('statementData(state,"2026-12").expense'),800);
  console.log('PASS: explicit cross-channel conflict in payment/purchase/PDF, one provisional posting, tap-to-review, new evidence reopens, unchanged authoritative value and valid backup');
+ // Direct official PayPay CSV uses the exact same parser/IDs as offline delta import.
+ const csvTool=require('../app/src/main/assets/ledger-import.js');
+ const csvHeader='取引日,出金金額（円）,入金金額（円）,取引内容,取引先,取引方法,取引番号,利用者';
+ const csvPayment='2026/12/20 09:00:00,800,-,支払い,仮店舗,PayPay残高,synthetic-csv-transaction,synthetic-private-user';
+ const csvReward='2026/12/20 09:00:01,-,8,"ポイント、残高の獲得",仮店舗,PayPayポイント,synthetic-csv-transaction,synthetic-private-user';
+ const csvFile=line=>({kind:'csv',data:Buffer.from(csvHeader+'\n'+line).toString('base64')});
+ const csvPacket=await csvTool.packet(csvTool.combineCsv([csvHeader+'\n'+csvPayment,csvHeader+'\n'+csvReward]),c.crypto);
+ const csvPayId=csvPacket.rows.find(r=>r.record.type==='支払い').id;
+ const csvNotice={id:hash('csv-notification-conflict'),service:'PayPay',origin:'PayPay',event:'支払い',amount:799,receivedAt:Date.parse('2026-12-20T09:00:01+09:00'),details:{paypayHash:csvPayId,sourcePackage:'jp.ne.paypay.android.app'}};
+ c.csvBase={version:1,opening:2000,entries:[],bankAccounts:[],bankEntries:[],dataRevision:201};
+ c.csvNotice=csvNotice;c.LedgerImport=csvTool;
+ run('commit(LedgerNotifications.plan(csvBase,[csvNotice]).next,true,false);switchTab("data");$("statementSource").value="paypay"');
+ const csvBefore=run('JSON.stringify(state)');
+ c.window.ledgerFiles.statement=async kind=>{assert.equal(kind,'csv');return [csvFile(csvPayment),csvFile(csvReward),csvFile(csvPayment)]};
+ await run('chooseStatement("csv")');
+ assert.match(nodes.get('statementPreview').textContent,/取引番号照合後 2件/);
+ assert.equal(run('JSON.stringify(state)'),csvBefore);
+ const applyCSV=()=>nodes.get('deltaPreview').querySelectorAll('button').find(b=>b.textContent==='確認した明細を登録');
+ assert(applyCSV());applyCSV().onclick();
+ assert.equal(run('dataP(state)'),'P202');
+ assert.equal(run('state.paypayTransactions.length'),2);
+ assert.equal(run('state.paypayTransactions.filter(r=>r.type==="支払い")[0].id'),csvPayId);
+ assert.equal(run('accounting(state,"2026-12").totals.expense.get("その他")'),800);
+ assert.equal(run('statementData(state,"2026-12").expense'),800);
+ assert.equal(run('cashBalance()'),2000);
+ assert.equal(run('state.notificationRecords.length'),1);
+ assert(!run('JSON.stringify(state)').includes('synthetic-csv-transaction'));
+ assert(!run('JSON.stringify(state)').includes('synthetic-private-user'));
+ const csvSaved=run('JSON.stringify(state)');
+ await run('chooseStatement("csv")');assert(!applyCSV());assert.equal(run('JSON.stringify(state)'),csvSaved);
+ c.window.ledgerFiles.statement=async()=>csvFile(csvPayment.replace(',800,',',900,'));
+ await run('chooseStatement("csv")');assert(!applyCSV());assert.match(nodes.get('deltaPreview').textContent,/異なります/);assert.equal(run('JSON.stringify(state)'),csvSaved);
+ c.window.ledgerFiles.statement=async()=>[csvFile(csvPayment),{kind:'csv',data:Buffer.from('日付,金額\n2026/12/20,500').toString('base64')}];
+ await run('chooseStatement("csv")');assert(!applyCSV());assert.match(nodes.get('statementPreview').textContent,/見出し/);assert.equal(run('JSON.stringify(state)'),csvSaved);
+ // Invalid type and stale picker selection never stage a transaction.
+ await run('chooseStatement("pdf")');assert.match(nodes.get('statementPreview').textContent,/公式取引CSV/);assert(!applyCSV());
+ let finishPicker;c.window.ledgerFiles.statement=()=>new Promise(resolve=>finishPicker=resolve);
+ const stillPicking=run('chooseStatement("csv")');run('switchTab("home")');finishPicker(csvFile(csvPayment));await stillPicking;
+ assert.equal(nodes.get('statementPreview').textContent,'');assert(!applyCSV());assert.equal(run('JSON.stringify(state)'),csvSaved);
+ // A state change during asynchronous hashing must invalidate the preview.
+ run('switchTab("data");$("statementSource").value="paypay"');
+ c.window.ledgerFiles.statement=async()=>csvFile(csvPayment);
+ let finishHash;c.LedgerImport={...csvTool,packet:()=>new Promise(resolve=>finishHash=resolve)};
+ const hashing=run('chooseStatement("csv")');await new Promise(setImmediate);
+ assert(finishHash);run('commit({...state,opening:2500})');finishHash(csvPacket);await hashing;
+ assert.match(nodes.get('statementPreview').textContent,/帳簿が変更/);assert(!applyCSV());assert.equal(run('state.opening'),2500);assert.equal(run('dataP(state)'),'P202');
+ c.LedgerImport=csvTool;
+ console.log('PASS: direct PayPay CSV, multi-file payment/reward overlap, exact-ID notice conflict, explicit save, all-ledger projection, preserved cash, replay/conflicting/invalid CSV refusal, stale-picker/hash protection');
+ // Exact-ID matched notifications fill in only missing product information
+ // as a projection, except when source evidence conflicts or user has edited.
+ const cleanPay=csvPacket.rows.find(r=>r.record.type==='支払い').record;
+ const productRef={id:hash('supplement-verified-reference'),service:'PayPay',origin:'Gmail API（取引メール）',event:'支払い',amount:800,receivedAt:Date.parse('2026-12-20T09:00:02+09:00'),details:{paypayHash:cleanPay.id,date:cleanPay.date,dateBasis:'取引日',merchant:cleanPay.merchant,productName:'弁当',time:cleanPay.time,method:'PayPay残高'}};
+ c.cleanPayBase={...c.csvBase,paypayTransactions:[cleanPay]};c.productRef=productRef;
+ run('commit(LedgerNotifications.plan(cleanPayBase,[productRef]).next,true,false)');
+ const supplementBefore=run('JSON.stringify(state)');
+ assert.equal(run('LedgerNotifications.paypayEvidence(state).supplements.get(state.paypayTransactions[0].id).productName'),'弁当');
+ assert.equal(run('state.paypayTransactions[0].productName'),undefined);
+ assert.equal(run('accounting(state,"2026-12").totals.expense.get("食料品")'),800);
+ assert.match(run('generalLedgerRows(accounting(state,"2026-12").rows)[0].values[3]'),/弁当/);
+ assert.match(run('electronicRows(state,"2026-12","PayPay").rows[0].memo'),/弁当/);
+ assert.match(run('purchaseHistoryBook(state,"2026-12").rows[0].values[2]'),/弁当/);
+ assert.match(run('purchaseHistoryDisplay({site:"仮店舗",memo:"商品名未確認",links:["paypay:"+state.paypayTransactions[0].id]},state).memo'),/弁当/);
+ assert.match(run('purchaseHistoryDisplay({site:"仮店舗",memo:"手動の購入メモ",links:["paypay:"+state.paypayTransactions[0].id]},state).memo'),/手動の購入メモ/);
+ assert.match(run('statementData(state,"2026-12").books.find(b=>b.title==="総勘定元帳").rows[0].values[3]'),/弁当/);
+ assert.equal(run('statementData(state,"2026-12").expense'),800);
+ assert.equal(run('JSON.stringify(state)'),supplementBefore);
+ // Amount/date resemblance without explicit ID cannot supplement.
+ c.noId={...productRef,id:hash('supplement-unidentified'),details:{...productRef.details}};delete c.noId.details.paypayHash;
+ assert.equal(run('LedgerNotifications.paypayEvidence(LedgerNotifications.plan(cleanPayBase,[noId]).next).supplements.size'),0);
+ // A known product name cannot be overwritten by a different reference.
+ c.manualPayBase={...c.cleanPayBase,paypayTransactions:[{...cleanPay,productName:'手動の品名'}]};
+ assert.equal(run('LedgerNotifications.paypayEvidence(LedgerNotifications.plan(manualPayBase,[productRef]).next).supplements.size'),0);
+ assert.equal(run('accounting(LedgerNotifications.plan(manualPayBase,[productRef]).next,"2026-12").totals.expense.get("その他")'),800);
+ // Cell editing of ordinary transactions now also offers explicit category.
+ run('openLedgerRef("paypay:"+state.paypayTransactions[0].id)');
+ let supplementDialog=doc.body.querySelectorAll('dialog').filter(x=>x.open).at(-1);
+ assert.equal(supplementDialog.querySelectorAll('input').find(x=>x.type==='text').value,'弁当');
+ supplementDialog.querySelectorAll('select')[0].value='日用品';
+ supplementDialog.querySelectorAll('button').find(b=>b.textContent==='保存').onclick();
+ assert.equal(run('state.paypayTransactions[0].review.category'),'日用品');
+ assert.equal(run('state.paypayTransactions[0].review.evidence.length'),0);
+ assert.equal(run('state.paypayTransactions[0].productName'),'弁当');
+ assert.equal(run('accounting(state,"2026-12").totals.expense.get("日用品")'),800);
+ assert.equal(run('state.paypayTransactions[0].out'),800);
+ assert.equal(run('dataP(state)'),'P201');
+ // New conflicting evidence overrides the automatic inference, not the
+ // original financial facts; an open stale editor cannot approve new evidence.
+ run('openLedgerRef("paypay:"+state.paypayTransactions[0].id)');
+ supplementDialog=doc.body.querySelectorAll('dialog').filter(x=>x.open).at(-1);
+ c.changedProduct={...productRef,id:hash('supplement-disagreement'),details:{...productRef.details,productName:'洗剤'}};
+ run('commit(LedgerNotifications.plan(state,[changedProduct]).next,false,false)');
+ assert.equal(run('LedgerNotifications.paypayEvidence(state).supplements.size'),0);
+ assert.equal(run('accounting(state,"2026-12").totals.expense.get("その他")'),800);
+ supplementDialog.querySelectorAll('select')[0].value='食料品';
+ supplementDialog.querySelectorAll('button').find(b=>b.textContent==='保存').onclick();
+ assert.equal(run('state.paypayTransactions[0].review.category'),'日用品');
+ assert.equal(run('accounting(state,"2026-12").totals.expense.get("その他")'),800);
+ assert.equal(run('valid(JSON.parse(JSON.stringify(state)))'),true);
+ assert.equal(run('state.paypayTransactions[0].out'),800);
+ console.log('PASS: exact-ID nonconflicting product/category supplement in all projections, no-ID refusal, manual authority, stale editor protection and new conflict review');
  console.log('PASS: stage 7 idle cache, no ack when consent revoked, backup/restore exclusion, recovery');
  console.log('PASS: stage 6-D au PAY totals and wallet, order-only KATO purchase logo row, duplicate notice, backup and P');
  console.log('PASS: stage 5 Home/assets, service ledger, category, general ledger, purchase, PDF, backup and P consistency; cash untouched');
