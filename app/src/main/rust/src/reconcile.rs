@@ -94,6 +94,12 @@ fn complete(e: &Evidence) -> bool {
     e.status == Status::Settled && e.date.is_some() && e.amount.is_some()
         && !matches!(e.funding, Funding::Unknown | Funding::Mixed)
 }
+// Orders, bills and points are not financial postings. Exact reference
+// identities can be matched without inventing settlement or funding.
+fn identity_complete(e: &Evidence) -> bool {
+    complete(e) || (e.provider >= 2 && e.provider <= 6 && e.date.is_some() && e.amount.is_some()
+        && (!movement(e.event) || (!official(e.channel) && e.status == Status::Unknown && e.funding == Funding::Unknown)))
+}
 fn same_scope(a: &Evidence, b: &Evidence) -> bool {
     a.provider == b.provider && a.account == b.account
 }
@@ -117,7 +123,13 @@ fn plausible(a: &Evidence, b: &Evidence) -> bool {
     if incoming(a.event) != incoming(b.event) { return false; }
     if same_scope(a, b) && a.event == b.event
         && a.provider_ref.is_some() && b.provider_ref.is_some()
-        && a.provider_ref != b.provider_ref { return false; }
+        && a.provider_ref != b.provider_ref {
+        // Direct wallet proof and reference-only receipts use different ID
+        // namespaces for Merpay/Google Play. Unequal hashes are not evidence
+        // of distinct payments across those namespaces.
+        let proof = |e: &Evidence| e.channel == Channel::Notification && e.status == Status::Settled && e.funding == Funding::Balance;
+        if !((a.provider == 5 || a.provider == 6) && (proof(a) != proof(b))) { return false; }
+    }
     if let (Some(x), Some(y)) = (a.amount, b.amount) {
         if x != y { return false; }
     }
@@ -150,7 +162,7 @@ pub fn classify(candidate: &Evidence, known: &[Evidence]) -> Decision {
             continue;
         }
         if same_event_identity(candidate, old) {
-            if !consistent(candidate, old) || !complete(candidate) {
+            if !consistent(candidate, old) || !identity_complete(candidate) {
                 return NeedsReview(Review::ConflictingIdentity);
             }
             if exact.replace(i).is_some() { return NeedsReview(Review::MultipleMatches); }
@@ -160,6 +172,9 @@ pub fn classify(candidate: &Evidence, known: &[Evidence]) -> Decision {
     }
     if seen == 1 { return AlreadySeen; }
     if let Some(i) = exact { return LinkedExisting(i); }
+    if movement(candidate.event) && candidate.status == Status::Unknown && candidate.date.is_some() && candidate.amount.is_some() && overlap {
+        return NeedsReview(Review::PossibleOverlap);
+    }
     if !movement(candidate.event) || candidate.status != Status::Settled {
         return ReferenceOnly;
     }
@@ -186,11 +201,11 @@ fn same_source(a: &Evidence, b: &Evidence) -> bool {
     same_scope(a, b) && a.channel == b.channel && a.source_ref == b.source_ref
 }
 fn same_group(a: &Evidence, b: &Evidence) -> bool {
-    a == b || same_event_identity(a, b) && consistent(a, b) && complete(a)
+    a == b || same_event_identity(a, b) && consistent(a, b) && identity_complete(a)
 }
 fn conflict(a: &Evidence, b: &Evidence) -> Option<Review> {
     if same_source(a, b) && a != b { return Some(Review::SourceChanged); }
-    if a != b && same_event_identity(a, b) && (!consistent(a, b) || !complete(a)) {
+    if a != b && same_event_identity(a, b) && (!consistent(a, b) || !identity_complete(a)) {
         return Some(Review::ConflictingIdentity);
     }
     None
@@ -260,7 +275,7 @@ pub fn classify_batch(
     for i in 0..incoming.len() {
         if leaders[i] != i { continue; }
         let candidate = &incoming[i];
-        let weak_overlap = movement(candidate.event) && candidate.status == Status::Settled
+        let weak_overlap = movement(candidate.event) && (candidate.status == Status::Settled || (candidate.status == Status::Unknown && candidate.date.is_some() && candidate.amount.is_some()))
             && incoming.iter().any(|b| !same_group(candidate, b) && plausible(candidate, b));
         if weak_overlap && matches!(out[i], Classified(Decision::NewCandidate | Decision::ReferenceOnly)) {
             hold(&mut held[i], Review::PossibleOverlap);
