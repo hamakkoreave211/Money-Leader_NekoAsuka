@@ -1,8 +1,8 @@
-name: Build Ver.1.0.84 cross-channel receipt reconciliation APK
+name: Build Ver.1.0.85 cross-channel receipt reconciliation APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-migration-v2, ledger-v84-reconciliation-hardening, ledger-v84-native-cpp-candidate]
+    branches: [ledger-v85-rust-candidate]
 permissions:
   contents: read
 jobs:
@@ -29,20 +29,25 @@ jobs:
             python3 tools/prepare_handwriting.py "$RUNNER_TEMP/KleeOne-SemiBold.ttf" app/src/main/assets/ledger-pen-ja.ttf
           fi
       - name: JS regression
-        run: node tests/test_p195.cjs && node tests/test_paypay.cjs && node tests/test_statement_import.cjs && node tests/test_bank_import.cjs && node tests/test_native_assets.cjs && node tests/test_receipt_wiring.cjs && node tests/test_auto_notifications.cjs && node tests/test_pdf_export.cjs && node tests/test_official_connections.cjs && node tests/test_official_sync.cjs && node tests/test_official_transaction.cjs && node tests/test_expanded_notifications.cjs && node tests/test_stage7_reliability.cjs && node tests/test_gmail_diagnostics.cjs
+        run: node tests/test_p195.cjs && node tests/test_paypay.cjs && node tests/test_statement_import.cjs && node tests/test_bank_import.cjs && node tests/test_native_assets.cjs && node tests/test_receipt_wiring.cjs && node tests/test_auto_notifications.cjs && node tests/test_pdf_export.cjs && node tests/test_official_connections.cjs && node tests/test_official_sync.cjs && node tests/test_official_transaction.cjs && node tests/test_expanded_notifications.cjs && node tests/test_stage7_reliability.cjs && node tests/test_gmail_diagnostics.cjs && node tests/test_yahoo_screen_reference.cjs
       - name: Verify logo geometry in headless Chrome (when available)
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.84-kato-preview
+          name: ledger-v1.0.85-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
-      - name: Test native C++ amount parser and JNI
+      - name: Install pinned Rust compiler
+        run: rustup toolchain install 1.85.1 --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - name: Build and test Rust amount parser and JNI
         run: |
           mkdir -p "$RUNNER_TEMP/ledger-native-test"
           g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/native_amount_test.cpp -o "$RUNNER_TEMP/ledger-native-test/amount-test"
           "$RUNNER_TEMP/ledger-native-test/amount-test"
-          g++ -std=c++17 -O2 -shared -fPIC -Wall -Wextra -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" app/src/main/cpp/ledger_native.cpp -o "$RUNNER_TEMP/ledger-native-test/libledger_native.so"
+          cargo +1.85.1 test --locked --manifest-path app/src/main/rust/Cargo.toml
+          cargo +1.85.1 build --locked --release --manifest-path app/src/main/rust/Cargo.toml
+          g++ -std=c++17 -O2 -shared -fPIC -Wall -Wextra -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" app/src/main/cpp/ledger_native.cpp app/src/main/rust/target/release/libledger_amount.a -o "$RUNNER_TEMP/ledger-native-test/libledger_native.so" -Wl,--exclude-libs,ALL
+          bash tools/build-rust-android.sh
           javac -encoding UTF-8 -d "$RUNNER_TEMP/ledger-native-test" app/src/main/java/jp/neko/moneyocr/LedgerNative.java tests/LedgerNativeTest.java
           java -cp "$RUNNER_TEMP/ledger-native-test" jp.neko.moneyocr.LedgerNativeTest
           java -Djava.library.path="$RUNNER_TEMP/ledger-native-test" -cp "$RUNNER_TEMP/ledger-native-test" jp.neko.moneyocr.LedgerNativeTest --native
@@ -62,13 +67,13 @@ jobs:
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.84-gmail-unsigned
+          name: ledger-v1.0.85-gmail-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.84-offline-apksigner
+          name: ledger-v1.0.85-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
       - name: Compile native PDF smoke test
