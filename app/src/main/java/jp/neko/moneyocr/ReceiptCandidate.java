@@ -88,7 +88,7 @@ final class ReceiptCandidate {
     String detailDate, dateBasis, productName, detailMerchant, referenceHash, orderId, purchaseHash, gmailReceiptHash;
     boolean gmailAmountExplicit,deliveryConfirmed,codOrder,gmailBodyRead;
     String deliveryCarrier,trackingHash;
-    Long shippingFee;
+    Long shippingFee,codFee;
     Long afterBalance;
     private ReceiptCandidate withProof(String id,String date,String time,String merchant,String method){
         ReceiptCandidate result=new ReceiptCandidate(service,event,origin,amount,fingerprint,id,date,time,merchant,method);
@@ -216,6 +216,7 @@ final class ReceiptCandidate {
         DeliveryMail.applyOrder(r,body);
         r.deliveryCarrier=agree(base.deliveryCarrier,r.deliveryCarrier);
         r.shippingFee=base.shippingFee==null?r.shippingFee:r.shippingFee==null||base.shippingFee.equals(r.shippingFee)?base.shippingFee:null;
+        r.codFee=agreeAmount(base.codFee,r.codFee);
         r.trackingHash=agree(base.trackingHash,r.trackingHash);
         r.codOrder=!DeliveryMail.contradicted(body)&&(base.codOrder||r.codOrder);
         r.gmailAmountExplicit=d.amount!=null||base.gmailAmountExplicit;
@@ -235,7 +236,7 @@ final class ReceiptCandidate {
     static ReceiptCandidate delivery(String carrier,String origin,String text){
         ReceiptCandidate r=new ReceiptCandidate(carrier,"代引き",origin,DeliveryMail.cod(text)?DeliveryMail.total(text):null,hash(text));
         r.deliveryCarrier=carrier;r.deliveryConfirmed=DeliveryMail.cod(text);
-        r.shippingFee=DeliveryMail.fee(text);r.trackingHash=DeliveryMail.tracking(carrier,text);
+        r.shippingFee=DeliveryMail.fee(text);r.codFee=DeliveryMail.codFee(text);r.trackingHash=DeliveryMail.tracking(carrier,text);
         return r;
     }
     static ReceiptCandidate enrichDelivery(ReceiptCandidate base,String body){
@@ -247,9 +248,11 @@ final class ReceiptCandidate {
         ReceiptCandidate result=new ReceiptCandidate(base.service,base.event,base.origin,amount,base.fingerprint);
         result.deliveryConfirmed=true;result.gmailBodyRead=true;result.deliveryCarrier=base.service;
         result.shippingFee=base.shippingFee==null?r.shippingFee:r.shippingFee==null||base.shippingFee.equals(r.shippingFee)?base.shippingFee:null;
+        result.codFee=agreeAmount(base.codFee,r.codFee);
         result.trackingHash=agree(base.trackingHash,r.trackingHash);
         return result;
     }
+    private static Long agreeAmount(Long old,Long value){return old==null?value:value==null||old.equals(value)?old:null;}
     private static String agree(String old,String value){
         return old==null?value:value==null||old.equals(value)?old:null;
     }

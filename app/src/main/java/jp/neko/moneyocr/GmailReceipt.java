@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 /** Header/preview transaction classifier. Mail is never payment proof, even from a recognized sender. */
 final class GmailReceipt {
-    static final int QUERY_VERSION=5;
+    static final int QUERY_VERSION=6;
     static final String QUERY="{subject:注文 subject:購入 subject:定期購入 subject:取引明細 subject:領収 subject:領収書 subject:支払い subject:支払 subject:決済 subject:請求 subject:返金 subject:払い戻し subject:チャージ subject:ポイント付与 subject:ご利用 subject:利用明細 subject:入金 subject:振込 subject:引落 subject:receipt subject:invoice subject:refund subject:purchase subject:\"order confirmation\" subject:\"payment confirmation\" subject:\"payment received\" subject:\"top up\" "+DeliveryMail.QUERY+"} -in:spam -in:trash -in:sent -in:drafts";
     // Gmail headers may use a bracketed mailbox, a bare mailbox, or a
     // display name followed by a bare mailbox. Reject multiple mailboxes.
@@ -90,7 +90,7 @@ final class GmailReceipt {
     }
     static boolean needsBody(ReceiptCandidate r){
         // Unknown senders and ambiguous subject types never cause a full-message request.
-        return r!=null&&!r.gmailBodyRead&&(DeliveryMail.isCarrier(r.service)||r.codOrder||!"その他".equals(r.service)&&!"要確認".equals(r.event)&&
+        return r!=null&&!r.gmailBodyRead&&(DeliveryMail.isCarrier(r.service)||r.codOrder||r.codFee!=null||!"その他".equals(r.service)&&!"要確認".equals(r.event)&&
             (r.amount==null||!r.gmailAmountExplicit||r.detailDate==null||
                 (("注文".equals(r.event)||"支払い".equals(r.event))&&(r.productName==null||r.detailMerchant==null||r.gmailReceiptHash==null||ReceiptCandidate.shippingSite(r.service)&&(r.deliveryCarrier==null||r.shippingFee==null)))));
     }

@@ -42,7 +42,7 @@ assert(N.validRecords(enrich.next.notificationRecords));
 const duplicate={...improved,id:hash('second-message')};
 const dup=N.planInbox(enrich.next,[duplicate]).next;
 assert.equal(N.reconcile(dup).duplicates.size,1);
-assert.match(read('java/jp/neko/moneyocr/ReceiptInbox.java'),/gmail_seen_v5/);
+assert.match(read('java/jp/neko/moneyocr/ReceiptInbox.java'),/gmail_seen_v6/);
 assert.match(read('java/jp/neko/moneyocr/GmailMessageBody.java'),/attachmentId/);
 console.log('PASS: same-ID detail enrichment, conservative conflicts, no duplicate posting, scoped receipt hash and old records');
 console.log('PASS: Gmail reference-only, unknown merchant and Rakuten, duplicate IDs, retained account pin and query migration');
@@ -51,8 +51,8 @@ console.log('PASS: bounded candidate-only Gmail body calls, safe diagnostics, re
 // Shipping reference from the same carrier-scoped tracking hash takes priority.
 // A COD total is a reference, not a shipping fee or payment.
 const shipHash='a'.repeat(64),stamp=Date.parse('2026-12-21T09:00:00+09:00');
-const carrierRow={id:'b'.repeat(64),service:'佐川急便',origin:'Gmail API（取引メール）',event:'代引き',amount:5100,receivedAt:stamp,details:{deliveryCarrier:'佐川急便',shippingFee:500,trackingHash:shipHash}};
-const purchaseRow={id:'c'.repeat(64),service:'モノタロウ',origin:'Gmail API（取引メール）',event:'注文',amount:5100,receivedAt:stamp,details:{deliveryCarrier:'佐川急便',shippingFee:600,trackingHash:shipHash,codOrder:true}};
+const carrierRow={id:'b'.repeat(64),service:'佐川急便',origin:'Gmail API（取引メール）',event:'代引き',amount:5100,receivedAt:stamp,details:{deliveryCarrier:'佐川急便',shippingFee:500,codFee:330,trackingHash:shipHash}};
+const purchaseRow={id:'c'.repeat(64),service:'モノタロウ',origin:'Gmail API（取引メール）',event:'注文',amount:5100,receivedAt:stamp,details:{deliveryCarrier:'佐川急便',shippingFee:600,codFee:390,trackingHash:shipHash,codOrder:true}};
 const deliveryState=N.plan(state,[carrierRow,purchaseRow]).next;
 assert(N.validRecords(deliveryState.notificationRecords));
 assert.equal(deliveryState.paypayTransactions.length,0);
@@ -70,3 +70,25 @@ assert.equal(N.shippingEvidence(deliveryState,override).fee,0);
 assert(!N.validRecords([{...carrierRef,disposition:'posted'}]));
 assert(!N.validRecords([{...carrierRef,details:{...carrierRef.details,deliveryCarrier:'日本郵便'}}]));
 console.log('PASS: exact-tracking delivery priority, purchase fallback, unconfirmed shipping, edit override, reference-only');
+
+assert.equal(N.shippingEvidence(deliveryState,purchaseRef).codFee,330);
+assert.equal(N.shippingEvidence({notificationRecords:[purchaseRef]},purchaseRef).codFee,390);
+assert.equal(N.shippingEvidence(deliveryState,override).codFee,330);
+assert.match(N.displayMemo(carrierRef,x=>'¥'+x,deliveryState),/代引き手数料：¥330/);
+assert.match(N.displayMemo({...carrierRef,details:{deliveryCarrier:'佐川急便'}},x=>'¥'+x,{notificationRecords:[]}),/代引き手数料（未確認）/);
+const oldOverride={...purchaseRef,details:{...purchaseRef.details,shippingOverride:{carrier:'佐川急便',fee:500}}};
+assert(N.validRecords([oldOverride]));
+assert(!N.validRecords([{...oldOverride,details:{...oldOverride.details,shippingOverride:{carrier:'佐川急便',fee:500,codFee:-1}}}]));
+const D=require('../app/src/main/assets/ledger-data.js');
+const nr={type:'notification-cod-correction',id:'fee',targetId:purchaseRef.id,expected:purchaseRef,corrected:{carrier:'佐川急便',fee:500,codFee:330},evidence:['注文明細書画像','手書きノート']};
+const imageDelta={schema:D.schema,batchId:'cod-image-ref',rows:[nr]};
+const edited=D.prepare(deliveryState,imageDelta);
+assert.equal(edited.changes,1);
+assert.equal(edited.next.notificationRecords[1].amount,purchaseRef.amount);
+assert.equal(edited.next.notificationRecords[1].details.codFee,390);
+assert.equal(N.shippingEvidence(edited.next,edited.next.notificationRecords[1]).codFee,330);
+assert.equal(edited.next.paypayTransactions.length,0);
+assert(N.validRecords(edited.next.notificationRecords));
+assert.equal(D.prepare(edited.next,imageDelta).changes,0);
+assert.throws(()=>D.prepare(deliveryState,{...imageDelta,rows:[{...nr,corrected:{carrier:null,fee:0,codFee:-1}}]}),/不正/);
+console.log('PASS: explicit COD fee separate from shipping, compatible old override, exact-reference image delta, no financial posting');

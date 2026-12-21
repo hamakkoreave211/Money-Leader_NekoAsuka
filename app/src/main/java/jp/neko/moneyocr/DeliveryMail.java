@@ -46,6 +46,7 @@ final class DeliveryMail {
         }
         return value;
     }
+    static Long codFee(String text){return money(text,"代引き手数料|代引手数料|代金引換手数料",true);}
     static Long fee(String text){return money(text,"送料|配送料|配送料金|運賃",true);}
     static Long total(String text){return money(text,"代引き金額|代引金額|代引き代金|代金引換額|代金引換金額|お支払い金額",false);}
     static String tracking(String carrier,String text){
@@ -58,6 +59,6 @@ final class DeliveryMail {
     static void applyOrder(ReceiptCandidate r,String text){
         if(!"注文".equals(r.event)&&!"支払い".equals(r.event))return;
         r.deliveryCarrier=carrier(text);r.shippingFee=fee(text);r.trackingHash=tracking(r.deliveryCarrier,text);
-        r.codOrder=cod(text);
+        r.codOrder=cod(text);r.codFee=codFee(text);
     }
 }

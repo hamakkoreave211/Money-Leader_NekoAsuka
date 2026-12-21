@@ -694,6 +694,29 @@ assert.throws(()=>api.prepare(correctionBase,{...correctionPacket,rows:[{...corr
 assert.equal(correctionBase.entries[0].items[1].name,'差額未確認');
 console.log('PASS: atomic description correction only, preserved values and links, old-snapshot validation and idempotence');
 
+// Image-derived COD breakdown correction: split a verified existing cash total only.
+const codOriginal={id:'cod-cash',date:'2026-11-20',kind:'expense',category:'趣味',memo:'商品一式',amount:5330,store:'例示店'};
+const codPurchase={...originalPurchase,id:'cod-purchase',date:'2026-11-20',site:'例示店',amount:5330,links:['entry:cod-cash']};
+const codBase={...correctionBase,entries:[codOriginal],purchaseRecords:[codPurchase]};
+const codRow={id:'cod-fee',type:'cash-cod-breakdown-correction',targetId:codOriginal.id,expected:codOriginal,corrected:{memo:'模型・送料・代引き手数料',items:[{name:'模型',amount:4500},{name:'送料【佐川急便】',amount:500},{name:'代引き手数料',amount:330}]},evidence:['手書きノート','注文明細書画像']};
+const codPacket={schema:api.schema,batchId:'cod-image-example',rows:[codRow,{id:'cod-reference',type:'purchase-detail-correction',targetId:codPurchase.id,expected:codPurchase,corrected:{memo:'模型・送料【佐川急便】・代引き手数料',status:'画像照合済み'},evidence:['注文明細書画像']}]};
+const codPlan=api.prepare(codBase,codPacket);c.codBase=codBase;c.codPlan=codPlan.next;
+assert.equal(codPlan.changes,2);
+assert.equal(codPlan.next.entries.length,1);assert.equal(codPlan.next.entries[0].amount,5330);
+assert.equal(codPlan.next.entries[0].items[2].amount,330);assert.equal(codOriginal.items,undefined);
+assert.equal(codPlan.next.entries[0].importHistory[0].type,'cod-fee-image');
+assert.deepEqual(codPlan.next.purchaseRecords[0].links,codPurchase.links);
+assert.equal(run('valid(codPlan)'),true);
+assert.equal(run("statementData(codPlan,'2026-11').expense"),run("statementData(codBase,'2026-11').expense"));
+assert.equal(run("accounting(codPlan,'2026-11').asset"),run("accounting(codBase,'2026-11').asset"));
+assert.match(run("JSON.stringify(statementData(codPlan,'2026-11').books)"),/代引き手数料/);
+assert.equal(api.prepare(codPlan.next,codPacket).changes,0);
+assert.throws(()=>api.prepare(codBase,{...codPacket,rows:[{...codRow,corrected:{...codRow.corrected,items:[{name:'代引き手数料',amount:330}]}}]}),/総額/);
+assert.throws(()=>api.prepare({...codBase,entries:[{...codOriginal,memo:'既に訂正済み'}]},codPacket),/一致しません/);
+assert.throws(()=>api.prepare(codBase,{...codPacket,rows:[{...codRow,evidence:[]}]}),/根拠/);
+assert.throws(()=>api.prepare(codBase,{...codPacket,rows:[{...codRow,corrected:{...codRow.corrected,items:codRow.corrected.items.map((x,i)=>i===2?{...x,category:'その他'}:x)}}]}),/勘定科目/);
+console.log('PASS: image-confirmed itemized COD fee, original total/movement/category preserved, purchase links & sources, PDF and atomic replay');
+
 // Ver.1.0.57: adopted local artwork; all visual changes preserve persisted accounting.
 const manifest53=require('../app/src/main/assets/logos/manifest.json');
 assert.equal(Object.keys(manifest53).length,36);

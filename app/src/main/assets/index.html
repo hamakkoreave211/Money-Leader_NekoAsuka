@@ -823,7 +823,7 @@ function storeDisplay(value){
 }
 const shippingCarrierNames=Object.freeze({'ヤマト運輸':'ヤマト運輸','クロネコヤマト':'ヤマト運輸','佐川急便':'佐川急便','日本郵便':'日本郵便','ゆうパック':'日本郵便'});
 function shippingMemo(value,amountKnown=true){
- return String(value||'').replace(/(^|[\n／・]|\s)送料(?:[ \t　]*[【（(]([^】）)\n]+)[】）)])?(?:[ \t　]*（未確認）)?(?=$|[\n／・【：:・ \t　])/g,(m,p,c)=>{
+ return String(value||'').replace(/代金引換手数料|代引手数料|代引き料金手数料/g,'代引き手数料').replace(/(^|[\n／・]|\s)送料(?:[ \t　]*[【（(]([^】）)\n]+)[】）)])?(?:[ \t　]*（未確認）)?(?=$|[\n／・【：:・ \t　])/g,(m,p,c)=>{
   const carrier=shippingCarrierNames[c?.trim()];
   if(m.endsWith('（未確認）')&&carrier)return p+'送料【'+carrier+'】（未確認）';
   // An unrelated store suffix is not evidence of a carrier.
@@ -1232,7 +1232,7 @@ function groupedProductMemo(names,store){
  const normalized=LedgerPayPay.storeName(store),suffix='【'+normalized+'】';
  const clean=names.map(x=>String(x||'').replace(/\s*\r?\n\s*/g,' ').trim()).filter(Boolean);
  if(!normalized)return clean.map(LedgerPayPay.displayStoreSuffix).join(' ／ ');
- const fees=clean.filter(x=>/^送料【/.test(x)),products=clean.filter(x=>!/^送料【/.test(x));
+ const feeItem=x=>/^送料【|^代引き手数料/.test(x),fees=clean.filter(feeItem),products=clean.filter(x=>!feeItem(x));
  const items=products.map(x=>{const m=x.match(/^(.*)【([^】]+)】$/);return m&&LedgerPayPay.storeName(m[2])===normalized?m[1].trim():x}).filter(Boolean);
  return [items.length?LedgerPayPay.productLabel(items.join(' ／ '),normalized):fees.length?'':LedgerPayPay.productLabel('商品名未確認',normalized),...fees].filter(Boolean).join(' ／ ');
 }
@@ -1292,13 +1292,14 @@ function editOfficialPayPay(e){
  });
 }
 function editShippingReference(e){
- bankDialog('送料・配送業者の編集（参考記録）',(f,d)=>{
+ bankDialog('送料・代引き手数料・配送業者の編集（参考記録）',(f,d)=>{
   const current=LedgerNotifications.shippingEvidence(state,e);
-  f.append(el('p','メールの原本情報と代引き代金は保持します。ここで確認した送料・配送業者は参考情報のみで、収支に自動加算しません。','muted'));
+  f.append(el('p','メールの原本情報と代引き代金は保持します。ここで確認した送料・代引き手数料・配送業者は参考情報のみで、収支に自動加算しません。','muted'));
   const carrier=bankField(f,'配送業者（未確認は空欄）','text',current.carrier||'');carrier.maxLength=60;
   const fee=bankField(f,'送料（¥・未確認は空欄）','number',current.fee??'');fee.min='0';fee.step='1';
-  f.append(button('保存',()=>{const v=fee.value===''?null:Number(fee.value);if(v!==null&&(!Number.isSafeInteger(v)||v<0||v>999999999))return alert('送料を確認してください。');
-   const next={...e,details:{...e.details,shippingOverride:{carrier:carrier.value.trim()||null,fee:v}}};
+  const codFee=bankField(f,'代引き手数料（¥・未確認は空欄）','number',current.codFee??'');codFee.min='0';codFee.step='1';
+  f.append(button('保存',()=>{const v=fee.value===''?null:Number(fee.value),c=codFee.value===''?null:Number(codFee.value);if([v,c].some(x=>x!==null&&(!Number.isSafeInteger(x)||x<0||x>999999999)))return alert('送料と代引き手数料を確認してください。');
+   const next={...e,details:{...e.details,shippingOverride:{carrier:carrier.value.trim()||null,fee:v,codFee:c}}};
    const records=(state.notificationRecords||[]).map(x=>x.id===e.id?next:x);
    if(!LedgerNotifications.validRecords(records))return alert('確認内容を保存できません。');
    if(commit({...state,notificationRecords:records}))d.close();
@@ -1646,10 +1647,13 @@ function showDelta(raw){
     if(x.balanceOut&&x.pointsOut)box.append(el('p','残高 '+yen(x.balanceOut)+' ／ ポイント '+yen(x.pointsOut),'muted'));
     box.append(el('p','支払いは会計表・集計に記帳します。チャージ・ポイント獲得は収支対象外。重複候補は追加計上保留。','muted'));
    }
-   if(row.before&&row.result==='内訳・照合情報を訂正'){box.append(el('p','訂正前：'+(row.before.status||row.before.memo),'muted'),el('p','訂正後：'+(x.status||x.memo),'muted'))}
+   if(row.table==='notificationRecords'){const d=LedgerNotifications.shippingEvidence(plan.next,x);box.replaceChildren(el('p','配送・代引き参考明細 ／ '+x.service+' ／ '+LedgerNotifications.displayDate(x)),el('p',LedgerNotifications.shippingLabel(d.carrier,d.fee)+(d.fee===null?'':'：'+yen(d.fee))+' ／ 代引き手数料：'+(d.codFee==null?'未確認':yen(d.codFee))),el('p','収支・金額は変更しません。','muted'))}
+   if(row.before&&row.result==='内訳・照合情報を訂正'&&row.table!=='notificationRecords'){box.append(el('p','訂正前：'+(row.before.status||row.before.memo),'muted'),el('p','訂正後：'+(x.status||x.memo),'muted'))}
    if(row.table==='supportPlans')box.append(el('p','生活費 '+yen(x.life)+' ／ 散髪代 '+yen(x.hair),'muted'));
+   if(row.before&&row.table==='entries'&&row.result==='内訳・照合情報を訂正'&&row.before.items?.length){box.append(el('p','訂正前の内訳','muted'));for(const item of row.before.items)box.append(el('p',item.name+' '+(item.amount==null?'未入力':yen(item.amount)),'muted'));box.append(el('p','訂正後の内訳（支払総額は変更しません）','muted'))}
    if(x.items?.length)for(const item of x.items)box.append(el('p',item.name+' '+(item.amount==null?'未入力':yen(item.amount)),'muted'));
    if(x.schedule?.length)for(const item of x.schedule)box.append(el('p','支払予定 '+item.date+' '+yen(item.amount),'muted'));
+   if(row.evidence)box.append(el('p','照合根拠：'+row.evidence.join('・'),'muted'));
    box.append(el('p',row.result+(row.candidate?'（同日・同額の関連取引を要確認）':''),'muted'));root.append(box);
   }
   if(!plan.changes)return;
@@ -1675,8 +1679,9 @@ let officialPanelLoading=false,officialPanelState=null;
 function initOfficialConnectionPanel(){
  const root=$('officialConnectionPanel');if(!root||root.dataset.officialInitialized)return;root.dataset.officialInitialized="1";
  if(!window.ledgerFiles?.available()||!window.ledgerFiles.connectionStatus){root.append(el('p','公式サイト連携・定期接続チェックはAndroidアプリで利用できます。','muted'));return;}
+ const bankSiteIds=new Set(['resona','yucho']);
  const interval=el('select'),service=el('select'),note=el('p','連携先を確認中','muted'),health=el('p','定期実行を確認中','muted');
- interval.setAttribute('aria-label','定期連携間隔');service.setAttribute('aria-label','公式連携先');
+ interval.setAttribute('aria-label','定期連携間隔');service.id='bankConnectionSource';service.setAttribute('aria-label','銀行の自動連携先');
  for(const [v,label] of [[60,'1時間ごと＋起動時'],[30,'30分ごと＋起動時'],[15,'15分ごと＋起動時'],[1440,'1日1回＋起動時'],[0,'定期チェック停止']])interval.append(option(String(v),label));
  interval.disabled=true;service.disabled=true;
  const open=button('公式ログイン・案内を開く',async()=>{
@@ -1688,7 +1693,7 @@ function initOfficialConnectionPanel(){
  });
  open.disabled=true;
  function describe(){
-  const site=officialPanelState?.sites.find(s=>s.id===service.value);
+  const site=officialPanelState?.sites.find(s=>bankSiteIds.has(s.id)&&s.id===service.value);
   if(!site){note.textContent='連携先を選択してください。';open.disabled=true;return}
   open.textContent=site.mode==='web'?'公式ログイン・会員ページを開く':site.mode==='app'?'公式アプリ・案内を開く':site.mode==='guide'?'公式案内を開く':'公式ログイン先未確認';
   open.disabled=!site.openable;
@@ -1697,12 +1702,12 @@ function initOfficialConnectionPanel(){
  function apply(v){
   officialPanelState=v;interval.value=String(v.minutes);interval.disabled=false;
   const previous=service.value;service.replaceChildren();
-  let last='',group=null;
-  for(const site of v.sites.filter(s=>s.kind!=='領収メール')){if(last!==site.kind){group=el('optgroup');group.label=site.kind;service.append(group);last=site.kind}group.append(option(site.id,site.name))}
-  if(v.sites.some(s=>s.id===previous&&s.kind!=='領収メール'))service.value=previous;service.disabled=false;describe();
+  const banks=v.sites.filter(s=>bankSiteIds.has(s.id));
+  for(const site of banks)service.append(option(site.id,site.name));
+  if(banks.some(s=>s.id===previous))service.value=previous;service.disabled=!banks.length;describe();
   let prefix=v.minutes===0?'定期接続チェック：停止':!v.allowed?'通知アクセスの初回許可待ち':v.scheduled?'定期接続チェック：予約済み':'定期接続チェック：Androidの予約待ち';
   if(v.lastHealthCheck){const label={active_scanned:'通知を再確認済み',connected:'接続確認済み',rebind_requested:'再接続要求済み',not_connected:'接続未確認'}[v.lastHealthResult]||'接続確認';prefix+=' ／ '+label+' '+new Date(v.lastHealthCheck).toLocaleString('ja-JP')}
-  health.textContent=prefix+' ／ 銀行・決済サイト直接API接続 '+v.authorizedApiCount+'件（サイト自動取得は未開始）';
+  health.textContent=prefix+' ／ 銀行直接API接続 '+v.authorizedApiCount+'件（サイト自動取得は未開始）';
  }
  async function refresh(){
   if(officialPanelLoading||document.hidden||$('data').hidden)return;
@@ -1717,15 +1722,22 @@ function initOfficialConnectionPanel(){
   finally{officialPanelLoading=false}
  };
  service.onchange=describe;
- root.append(el('h3','公式サイト連携'),service,open,note,el('h3','定期接続チェック'),interval,health,el('p','通知接続を自動点検し、まだ端末に残っている許可済みの取引通知を再確認します。既に消えた通知や未配信の通知は取得できません。銀行・決済サイトへの直接APIは未接続です。PayPay・メルカリ・メルペイを含むその他の購入・決済サイトの取引メールは下のメール連携に統合します。実行時刻はAndroidの制御により前後します。','muted'));
+ root.append(el('h3','銀行の自動連携'),service,open,note,el('h3','定期接続チェック'),interval,health,el('p','通知接続を自動点検し、まだ端末に残っている許可済みの取引通知を再確認します。既に消えた通知や未配信の通知は取得できません。銀行への直接APIは未接続です。PayPay・メルカリ・メルペイを含むその他の購入・決済サイトの取引メールは下のメール連携に統合します。実行時刻はAndroidの制御により前後します。','muted'));
  if(window.ledgerFiles.gmailStatus){
+  const mailSource=el('select');mailSource.id='mailRecognitionSource';mailSource.setAttribute('aria-label','メール認識の連携先');mailSource.append(option('gmail','Gmail'),option('yahoomail','Yahoo!メール'));mailSource.value='gmail';
+  const gmailPanel=el('div'),yahooPanel=el('div');gmailPanel.id='gmailRecognitionPanel';yahooPanel.id='yahooRecognitionPanel';
   const mail=el('p','Gmail連携：確認中','muted');
   mail.id='gmailConnectionStatus';
   const detail=el('p','','muted');detail.id='gmailDiagnostic';detail.setAttribute('role','status');
   const connect=button('Gmail連携を許可・再認証／取得',async()=>{try{await window.ledgerFiles.gmailConnect();mail.textContent='Googleの許可画面を確認してください。'}catch(e){status(String(e.message||e))}});
   const disconnect=button('Gmail自動取得を停止',async()=>{try{await window.ledgerFiles.gmailDisconnect();mail.textContent='Gmail連携：停止（保存済みデータは保持）'}catch(e){status(String(e.message||e))}});
-  root.append(el('h3','メール連携'),el('h4','Gmail API連携'),mail,detail,connect,disconnect,el('p','注文・領収・定期購入・決済・返金・チャージ・請求等の取引メールを読み取り専用で検索します。PayPay・メルカリ・メルペイもメールから取得します。PayPayの全取引・残高がメールに届くとは限りません。代引きはヤマト運輸・佐川急便・日本郵便の配送通知を検索し、同じ配送識別情報が確認できれば配送通知を優先します。配送情報がない場合は取得済みの購入サイト明細・注文メールを参照します。購入サイトへの直接自動アクセスは未接続です。送料・配送業者は不明なら未確認とし、代引き代金を送料と見なしません。差出人・件名とプレビューで判定した既知サービスの取引候補のみ、必要に応じて本文を端末上で解析し、日付・金額・商品名等の明細を補完します。添付ファイルは解析せず、本文・認証情報は保存しません。初回・解析更新時は過去30日間が対象です。登録済みの明細を上書きせず、残高・収支に直接加算しません。Google側の許可はGoogleアカウントの接続管理から解除できます。','muted'));
-  root.append(el('h4','Yahoo!メール連携'),button('Yahoo!メールを開く',async()=>{try{await window.ledgerFiles.officialSite('yahoomail')}catch(e){status(String(e.message||e))}}),el('p','端末の通知アクセスで、Yahoo!メールの対象取引通知（明示された代引き配送通知を含む）を取得します。Yahoo!メールの過去メール・メール本文への直接APIは未接続です。','muted'));
+  gmailPanel.append(mail,detail,connect,disconnect,el('p','注文・領収・定期購入・決済・返金・チャージ・請求等の取引メールを読み取り専用で検索します。PayPay・メルカリ・メルペイもメールから取得します。PayPayの全取引・残高がメールに届くとは限りません。代引きはヤマト運輸・佐川急便・日本郵便の配送通知を検索し、同じ配送識別情報が確認できれば配送通知を優先します。配送情報がない場合は取得済みの購入サイト明細・注文メールを参照します。購入サイトへの直接自動アクセスは未接続です。送料・配送業者は不明なら未確認とし、代引き代金を送料と見なしません。差出人・件名とプレビューで判定した既知サービスの取引候補のみ、必要に応じて本文を端末上で解析し、日付・金額・商品名等の明細を補完します。添付ファイルは解析せず、本文・認証情報は保存しません。初回・解析更新時は過去30日間が対象です。登録済みの明細を上書きせず、残高・収支に直接加算しません。Google側の許可はGoogleアカウントの接続管理から解除できます。','muted'));
+  yahooPanel.append(button('Yahoo!メールを開く',async()=>{try{await window.ledgerFiles.officialSite('yahoomail')}catch(e){status(String(e.message||e))}}),el('p','端末の通知アクセスで、Yahoo!メールの対象取引通知（明示された代引き配送通知を含む）を取得します。Yahoo!メールの過去メール・メール本文への直接APIは未接続です。','muted'));
+  const showMail=()=>{gmailPanel.hidden=mailSource.value!=='gmail';yahooPanel.hidden=mailSource.value!=='yahoomail'};
+  mailSource.onchange=showMail;showMail();
+  root.append(el('h3','メール認識'),mailSource,gmailPanel,yahooPanel);
+  root.append(el('p','連携先の切替は操作欄の表示のみです。許可済みのメール自動取得は継続します。','muted'));
+
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
  window.addEventListener('focus',refresh);

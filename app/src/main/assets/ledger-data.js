@@ -1,5 +1,5 @@
 /* Independent, local-only transaction delta format. No network or image access. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./ledger-paypay.js'):root.LedgerPayPay);if(typeof module==='object'&&module.exports)module.exports=api;else root.LedgerData=api})(globalThis,PayPay=>{
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./ledger-paypay.js'):root.LedgerPayPay,()=>typeof module==='object'&&module.exports?require('./ledger-notifications.js'):root.LedgerNotifications);if(typeof module==='object'&&module.exports)module.exports=api;else root.LedgerData=api})(globalThis,(PayPay,notifications)=>{
 'use strict';
 const schema='neko-money-delta-v1',limit=2000;
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
@@ -85,6 +85,53 @@ function descriptionCorrection(stage,r){
  if(!unchanged)stage[table][stage[table].indexOf(old)]=next;
  return {table,value:next,before:old,result:unchanged?'登録済み':'内訳・照合情報を訂正',candidate:false};
 }
+// Image-derived corrections are prepared privately by the user's assistant.
+// Require an exact saved snapshot, explicit evidence kinds and a unique target.
+// Never create payments, change their date/total/funding, or infer a fee from a difference.
+const imageSources=new Set(['手書きノート','注文明細書画像']);
+const evidenceValid=v=>Array.isArray(v)&&v.length>=1&&v.length<=2&&new Set(v).size===v.length&&v.every(x=>imageSources.has(x));
+const codFeeItem=n=>/^(?:代引き|代引|代金引換)手数料(?:[ 　]*[【（(][^】）)]+[】）)])?$/.test(n);
+function imageCorrection(stage,r){
+ const table=r.type==='cash-cod-breakdown-correction'?'entries':r.type==='purchase-detail-correction'?'purchaseRecords':'notificationRecords';
+ if(!str(r.targetId,300)||!r.targetId.trim()||!obj(r.expected)||!obj(r.corrected)||!evidenceValid(r.evidence))fail('画像照合差分の対象・根拠が不正です。');
+ const rows=stage[table]||[],matches=rows.filter(x=>x.id===r.targetId);
+ if(matches.length!==1)fail('画像照合の訂正対象が一意に見つかりません。');
+ const old=matches[0],after=r.corrected;
+ if(stable(old)!==stable(r.expected))fail('画像照合前の明細が一致しません。登録済みデータを確認してください。');
+ let next;
+ if(table==='entries'){
+  if(old.kind!=='expense'||old.transfer||old.transferId||old.walletMode||['現金振替','口座間振替'].includes(old.category)||!amount(old.amount)||Object.keys(after).some(k=>!['memo','items'].includes(k))||!str(after.memo)||!after.memo.trim()||!Array.isArray(after.items)||!after.items.length||after.items.length>100)fail('代引き内訳の訂正形式が不正です。');
+  if(after.items.some(x=>!obj(x)||!str(x.name)||!x.name.trim()||Object.keys(x).some(k=>!['name','amount','category'].includes(k))||!Number.isSafeInteger(x.amount)||x.amount<0||x.amount>999999999||x.category!==undefined&&(!str(x.category,100)||!x.category.trim())))fail('画像で確認した各内訳の金額を指定してください。');
+  if(!after.items.some(x=>codFeeItem(x.name)))fail('代引き手数料の内訳を指定してください。');
+  if(after.items.reduce((n,x)=>n+x.amount,0)!==old.amount)fail('画像で確認した内訳と元の支払総額が一致しません。');
+  // Preserve existing category totals; do not move funds between categories in a fee correction.
+  const categoryTotals=items=>{
+   const totals=new Map();for(const x of items){const k=x.category||old.category;totals.set(k,(totals.get(k)||0)+x.amount)}
+   return [...totals].filter(([,v])=>v!==0).sort(([a],[b])=>a.localeCompare(b));
+  };
+  const complete=Array.isArray(old.items)&&old.items.length&&old.items.every(x=>Number.isSafeInteger(x.amount)&&x.amount>=0)&&old.items.reduce((n,x)=>n+x.amount,0)===old.amount;
+  const previous=complete?old.items:[{amount:old.amount,category:old.category}];
+  if(stable(categoryTotals(previous))!==stable(categoryTotals(after.items)))fail('代引き内訳訂正では勘定科目別金額を変更できません。');
+  const items=after.items.map(x=>({name:x.name,amount:x.amount,...(x.category===undefined?{}:{category:x.category})}));
+  if(stable(old.items)===stable(items)&&old.memo===after.memo)next=old;
+  else{
+   const history={type:'cod-fee-image',line:r.evidence.join('・')+'による内訳照合（支払総額維持）'};
+   next={...old,memo:after.memo,items,importHistory:[...(old.importHistory||[]),history]};
+  }
+ }else if(table==='purchaseRecords'){
+  if(Object.keys(after).some(k=>!['memo','status'].includes(k))||!str(after.memo,2000)||!after.memo.trim()||!str(after.status,200)||!after.status.trim())fail('購入履歴の画像照合訂正形式が不正です。');
+  next={...old,memo:after.memo,status:after.status,sources:[...new Set([...old.sources,...r.evidence])]};
+  if(!purchaseValid(next))fail('購入履歴の画像照合結果が不正です。');
+ }else{
+  // An existing mail reference can be enriched manually; original reference and payment status are unchanged.
+  if(old.disposition!=='reference'||old.transactionHash||Object.keys(after).some(k=>!['carrier','fee','codFee'].includes(k))||!own(after,'carrier')||!own(after,'fee')||!own(after,'codFee'))fail('代引き参考明細の画像照合訂正形式が不正です。');
+  next={...old,details:{...old.details,shippingOverride:{carrier:after.carrier,fee:after.fee,codFee:after.codFee}}};
+  if(!notifications().validRecords([next]))fail('送料・代引き手数料の画像照合結果が不正です。');
+ }
+ const unchanged=stable(old)===stable(next);
+ if(!unchanged)rows[rows.indexOf(old)]=next;
+ return {table,value:next,before:old,result:unchanged?'登録済み':'内訳・照合情報を訂正',candidate:false,evidence:r.evidence};
+}
 function prepare(state,packet){
  if(!obj(packet)||packet.schema!==schema||!key(packet.batchId)||!Array.isArray(packet.rows)||!packet.rows.length||packet.rows.length>limit)fail('明細差分ファイルの形式が不正です。');
  const ids=new Set,stage={...state},lines=[];
@@ -93,6 +140,7 @@ function prepare(state,packet){
  if(!validPurchases(state.purchaseRecords))fail('既存購入履歴が不正です。');
  if(state.walletStarts||packet.rows.some(r=>r?.type==='wallet-start'))stage.walletStarts=[...(state.walletStarts||[])];
  if(state.purchaseRecords||packet.rows.some(r=>r?.type==='purchase'))stage.purchaseRecords=[...(state.purchaseRecords||[])];
+ if(state.notificationRecords||packet.rows.some(r=>r?.type==='notification-cod-correction'))stage.notificationRecords=[...(state.notificationRecords||[])];
  if(state.paypayTransactions||packet.rows.some(r=>r?.type==='paypay'))stage.paypayTransactions=[...(state.paypayTransactions||[])];
  const batches=state.ledgerDataImports||{};
  if(!obj(batches))fail('差分登録履歴が不正です。');
@@ -101,6 +149,7 @@ function prepare(state,packet){
  }
  for(const r of packet.rows){
   if(!obj(r)||!key(r.id)||ids.has(r.id))fail('明細IDが不正または重複しています。');ids.add(r.id);
+  if(['cash-cod-breakdown-correction','purchase-detail-correction','notification-cod-correction'].includes(r.type)){lines.push(imageCorrection(stage,r));continue}
   if(['cash-description-correction','purchase-status-correction'].includes(r.type)){lines.push(descriptionCorrection(stage,r));continue}
   const t=typed(r,packet.batchId);
   const a=stage[t.table],v=t.value,old=a.find(x=>(t.table==='supportPlans'?x.date:x.id)===t.id);

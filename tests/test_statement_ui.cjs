@@ -18,8 +18,20 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
   const result=document.createElement('pre');result.id='statement-ui-result';document.body.append(result);
   try{
    const check=(condition,msg)=>{if(!condition)throw Error(msg)};window.alert=msg=>{throw Error(msg)};
-   window.ledgerFiles={available:()=>true,statement:async()=>({kind:'csv',data:${JSON.stringify(bank)}}),officialGuide:async()=>true};
+   window.ledgerFiles={available:()=>true,statement:async()=>({kind:'csv',data:${JSON.stringify(bank)}}),officialGuide:async()=>true,connectionStatus:async()=>({minutes:60,allowed:true,scheduled:true,lastHealthCheck:0,authorizedApiCount:0,sites:[{id:'resona',name:'りそな銀行',kind:'銀行',mode:'web',host:'bank',api:'未接続',openable:true},{id:'yucho',name:'ゆうちょ銀行',kind:'銀行',mode:'web',host:'bank',api:'未接続',openable:true},{id:'gmail',name:'Gmail',kind:'領収メール',mode:'app',host:'mail',api:'Gmail API',openable:true},{id:'yahoomail',name:'Yahoo!メール',kind:'領収メール',mode:'app',host:'mail',api:'通知のみ',openable:true},{id:'unrelated',name:'除外対象',kind:'銀行',mode:'web',openable:true}]}),gmailStatus:async()=>({enabled:true,rows:[],status:'ready'}),gmailConnect:async()=>true,gmailDisconnect:async()=>true,officialSite:async id=>{window.lastOfficialSite=id}};
    switchTab('data');state={...state,bankAccounts:[{id:'y',name:'ゆうちょ銀行',opening:0,manager:'自己管理'},{id:'r',name:'りそな銀行',opening:0,manager:'自己管理'}],bankEntries:[]};const before=JSON.stringify(state);
+   await Promise.resolve();await Promise.resolve();
+   const bankSource=$('bankConnectionSource'),mailSource=$('mailRecognitionSource');
+   check([...bankSource.options].map(x=>x.value).join(',')==='resona,yucho','bank menu contains only two banks');
+   check([...mailSource.options].map(x=>x.value).join(',')==='gmail,yahoomail','mail recognition has two services');
+   check(!$('gmailRecognitionPanel').hidden&&$('yahooRecognitionPanel').hidden,'Gmail default only');
+   mailSource.value='yahoomail';mailSource.onchange();
+   check($('gmailRecognitionPanel').hidden&&!$('yahooRecognitionPanel').hidden,'Yahoo only');
+   $('yahooRecognitionPanel').querySelector('button').click();await Promise.resolve();
+   check(window.lastOfficialSite==='yahoomail','Yahoo route');
+   mailSource.value='gmail';mailSource.onchange();
+   check(!$('gmailRecognitionPanel').hidden&&$('yahooRecognitionPanel').hidden,'switch back to Gmail');
+   check(JSON.stringify(state)===before,'mail display is read-only');
    const select=$('statementSource');select.value='resona';select.onchange();
    await chooseStatement('csv');
    check($('statementPreview').querySelectorAll('tr').length===30,'bank page length');
@@ -121,6 +133,6 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
   assert.equal(r.status,0,r.stderr?.slice(-300));
   const payload=r.stdout.match(/<pre id="statement-ui-result">([^<]*)<\/pre>/)?.[1];
   assert.equal(payload,'PASS','Browser result: '+payload+'; DOM tail: '+r.stdout.slice(-600)+'; Chrome: '+r.stderr?.slice(-400));
-  console.log('PASS: browser statement selection, multi-file Yucho/Resona previews, PayPay delta preview, explicit registration, all-ledger/PDF reflection, P once, duplicate protection and preview discard');
+  console.log('PASS: browser statement selection, multi-file Yucho/Resona previews, bank-only & mail-only connection menus, explicit registration, all-ledger/PDF reflection, P once, duplicate protection and preview discard');
  }finally{fs.rmSync(temp,{force:true});fs.rmSync(profile,{recursive:true,force:true})}
 })().catch(e=>{console.error(e.message);process.exit(1)})

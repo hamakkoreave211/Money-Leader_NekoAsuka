@@ -11,7 +11,7 @@ import java.util.Set;
 /** Device-local durable handoff. Dequeue only after the ledger's own save succeeds. */
 final class ReceiptInbox {
     static final int LIMIT=500;
-    private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen", GMAIL_SEEN="gmail_seen_v5";
+    private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen", GMAIL_SEEN="gmail_seen_v6";
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
     static synchronized long activate(Context c){
         SharedPreferences p=prefs(c);
@@ -75,6 +75,7 @@ final class ReceiptInbox {
             if(stable&&candidate.gmailReceiptHash!=null)details.put("gmailReceiptHash",candidate.gmailReceiptHash);
             if(candidate.deliveryCarrier!=null)details.put("deliveryCarrier",candidate.deliveryCarrier);
             if(candidate.shippingFee!=null)details.put("shippingFee",candidate.shippingFee);
+            if(candidate.codFee!=null)details.put("codFee",candidate.codFee);
             if(candidate.trackingHash!=null)details.put("trackingHash",candidate.trackingHash);
             if(candidate.codOrder)details.put("codOrder",true);
             if(details.length()>0)row.put("details",details);
