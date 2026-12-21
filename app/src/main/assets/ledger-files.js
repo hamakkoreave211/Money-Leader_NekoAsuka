@@ -40,7 +40,7 @@ if(available())native.onmessage=e=>{
  else if(p.type==='backup'&&v.saved===true&&v.verified===true)p.resolve(true);
  else if(p.type==='pdf'&&v.saved===true&&typeof v.preview==='boolean')p.resolve({saved:true,preview:v.preview});
  else if((p.type==='officialGuide'||p.type==='openPdf')&&v.opened===true)p.resolve(true);
- else if(p.type==='chatHandoff'&&['share','clipboard'].includes(v.mode))p.resolve(v.mode);
+ else if(p.type==='chatHandoff'&&['share_with_clipboard','share','clipboard','copied_only'].includes(v.mode))p.resolve(v.mode);
  else if(p.type==='officialSite'&&v.opened===true&&['app','browser'].includes(v.mode))p.resolve(v.mode);
  else if(['connectionStatus','syncConfigure'].includes(p.type)&&[0,15,30,60,1440].includes(v.minutes)&&typeof v.scheduled==='boolean'&&typeof v.allowed==='boolean'&&typeof v.listenerConnected==='boolean'&&Number.isSafeInteger(v.lastHealthCheck)&&v.lastHealthCheck>=0&&['not_checked','connected','active_scanned','rebind_requested','not_connected'].includes(v.lastHealthResult)&&Number.isSafeInteger(v.authorizedApiCount)&&v.authorizedApiCount===0&&Array.isArray(v.sites)&&v.sites.length<=60&&v.sites.every(s=>s&&/^[a-z0-9]{1,32}$/.test(s.id)&&typeof s.name==='string'&&typeof s.kind==='string'&&['web','app','guide','none'].includes(s.mode)&&typeof s.host==='string'&&typeof s.api==='string'&&typeof s.openable==='boolean'))p.resolve(v);
  else if(['autoBackupConnect','autoBackupStatus','autoBackupSync','autoBackupDisconnect','autoBackupRevalidate'].includes(p.type)&&typeof v.linked==='boolean'&&['unlinked','permission','verified','pending','conflict','error'].includes(v.result)&&Number.isSafeInteger(v.lastVerified)&&v.lastVerified>=0)p.resolve(v);

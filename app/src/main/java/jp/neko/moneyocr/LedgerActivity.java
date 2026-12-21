@@ -412,26 +412,33 @@ public final class LedgerActivity extends Activity {
     // credentials cross the application boundary. ChatGPT must receive a user turn.
     private void openChatHandoff(String id,JavaScriptReplyProxy reply){
         final String prompt=ChatHandoff.PROMPT;
-        try{
-            // Only the official Android package receives the share. Never use a
-            // chooser that could accidentally route the request elsewhere.
-            Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain")
-                .setPackage(ChatHandoff.PACKAGE).putExtra(Intent.EXTRA_TEXT,prompt);
-            startActivity(share);
-            send(reply,new JSONObject().put("id",id).put("mode","share").toString());return;
-        }catch(android.content.ActivityNotFoundException|SecurityException unavailable){
-            // Some ChatGPT versions do not receive ACTION_SEND. The fallback puts
-            // only the generic brief on the clipboard and opens the official app.
-        }catch(Exception e){error(reply,id,"依頼画面を開けませんでした。");return;}
+        // Explicit user action, fixed nonsensitive request only. Keep a paste
+        // fallback ready even if the receiver accepts but ignores EXTRA_TEXT.
+        boolean copied=false;
+        android.content.ClipData clip=android.content.ClipData.newPlainText("Aurelia Ledger連携依頼",prompt);
         try{
             android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-            if(clipboard==null)throw new IllegalStateException("clipboard");
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Aurelia Ledger連携依頼",prompt));
+            if(clipboard!=null){clipboard.setPrimaryClip(clip);copied=true;}
+        }catch(RuntimeException unavailable){ /* Sharing can still work. */ }
+        try{
+            Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .setPackage(ChatHandoff.PACKAGE).putExtra(Intent.EXTRA_TEXT,prompt);
+            share.setClipData(clip);
+            startActivity(share);
+            send(reply,new JSONObject().put("id",id).put("mode",copied?"share_with_clipboard":"share").toString());return;
+        }catch(android.content.ActivityNotFoundException|SecurityException unavailable){
+            // The official app may not support receiving plain text.
+        }catch(Exception e){error(reply,id,"依頼画面を開けませんでした。");return;}
+        try{
             Intent launch=getPackageManager().getLaunchIntentForPackage(ChatHandoff.PACKAGE);
             if(launch!=null){startActivity(launch);}
             else{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://chatgpt.com/")).addCategory(Intent.CATEGORY_BROWSABLE));}
-            send(reply,new JSONObject().put("id",id).put("mode","clipboard").toString());
-        }catch(Exception e){error(reply,id,"依頼文をコピーするか、ChatGPTを開けませんでした。");}
+            if(copied)send(reply,new JSONObject().put("id",id).put("mode","clipboard").toString());
+            else error(reply,id,"ChatGPTは開きましたが依頼文を渡せませんでした。");
+        }catch(Exception e){
+            if(copied)try{send(reply,new JSONObject().put("id",id).put("mode","copied_only").toString());}catch(Exception ignored){error(reply,id,"依頼文をコピーしましたがChatGPTを開けませんでした。");}
+            else error(reply,id,"依頼文をコピーするか、ChatGPTを開けませんでした。");
+        }
     }
     private void startStatement(String id,String type,JavaScriptReplyProxy reply){
         if(busy()||!("csv".equals(type)||"pdf".equals(type)||"bankpdf".equals(type)||"json".equals(type)||"uberzip".equals(type))){error(reply,id,"明細の種類が不正か、別の処理中です。");return;}

@@ -1192,6 +1192,27 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  run("statementReviewPending=false;deltaReviewPending=true");assert.equal(run('!!autoDeltaBlocked()'),true);
  run("deltaReviewPending=false;$('statementPreview').replaceChildren(el('p','完了'));$('deltaPreview').replaceChildren(el('p','反映済み'))");assert.equal(run('!!autoDeltaBlocked()'),false);
  assert.ok(nodes.get('autoDeltaLastCheck').textContent.includes('最終確認'));
+ // v99: durable official order references, without any financial posting.
+ c.LedgerExportImport=require('../app/src/main/assets/ledger-export-import.js');
+ c.LedgerProjectionAudit=require('../app/src/main/assets/ledger-projection-audit.js');
+ c.referenceResult=await c.LedgerExportImport.google([JSON.stringify([{orderHistory:{orderId:'GPA.1111-2222-3333-44444',creationTime:'2026-12-20T01:00:00Z',lineItem:[{doc:{title:'テスト注文'},quantity:'1'}],totalPrice:'¥777',refundAmount:'¥0'}}])],require('node:crypto').webcrypto);
+ run("switchTab('data');clearStatementPreview();clearDeltaPreview();");
+ const originalEntries=run('JSON.stringify(state.entries)'),originalCash=run('cashBalance()'),originalP=run('dataRevision(state)');
+ run("previewExportStatement(referenceResult,$('statementPreview'),statementToken)");
+ const refButton=nodes.get('statementPreview').children.find(x=>x.tagName==='BUTTON'&&x.textContent==='照合用明細を保存');assert(refButton);
+ refButton.onclick();
+ assert.equal(run('state.officialExportReferences.length'),1);
+ assert.equal(JSON.parse(store.get('neko_money_master_v1')).officialExportReferences.length,1);
+ assert.equal(run('JSON.stringify(state.entries)'),originalEntries);assert.equal(run('cashBalance()'),originalCash);assert.equal(run('dataRevision(state)'),originalP);
+ assert.equal(run('valid(state)'),true);assert.equal(run('valid({...state,officialExportReferences:[{rawOrderId:"unsafe"}]})'),false);
+ assert.equal(refButton.disabled,true);
+ run("clearStatementPreview();previewExportStatement(referenceResult,$('statementPreview'),statementToken)");
+ const duplicateButton=nodes.get('statementPreview').children.find(x=>x.tagName==='BUTTON');duplicateButton.onclick();
+ assert.equal(run('state.officialExportReferences.length'),1);
+ assert.match(nodes.get('statementPreview').textContent,/重複追加なし/);
+ run("clearStatementPreview();");
+ assert.equal(run('state.officialExportReferences.length'),1);
+ console.log('PASS: persisted official export reference UI, duplicate prevention, old data and balance preserved');
  console.log('PASS: automatic delta actual atomic commit, cash/accounting/report projection, review memo, durable checkpoint and replay');
  console.log('PASS: Gmail and Yahoo independent queues, before-ack persistence, failure/replay, stop epoch, malformed origin isolation, no duplicate financial posting');
  console.log('PASS: stage 7 idle cache, no ack when consent revoked, backup/restore exclusion, recovery');

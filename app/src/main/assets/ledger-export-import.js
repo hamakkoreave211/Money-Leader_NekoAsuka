@@ -97,5 +97,50 @@ function compare(result,state){
   return {...display,booked:booked.length,receipts:receipt.length,exactReceipts:exact.length,confirmedReceipts:conflict.length?0:confirmed.length,conflicts:conflict.length,refundCandidates:refundCandidates.length,review:status};
  });
 }
-return Object.freeze({START,google,uber,compare});
+// Persist only normalized order evidence. Never retain raw file contents,
+// account numbers, raw order IDs, credentials, or inferred payment rows.
+const REF_LIMIT=2000;
+const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+const dateOK=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&v>=START&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+const money=v=>Number.isSafeInteger(v)&&v>=0&&v<=999999999;
+const stringOK=(v,n)=>typeof v==='string'&&v.length<=n&&!/[\x00-\x1f\x7f]/.test(v);
+const refKeys=['id','service','date','time','title','merchant','amount','refund','method','receiptHashes','providerStatus'];
+function validReference(r){
+ if(!r||typeof r!=='object'||Array.isArray(r)||!refKeys.every(k=>Object.hasOwn(r,k))||
+    !Object.keys(r).every(k=>refKeys.includes(k)||k==='purchaseMatched'||k==='sourceConflict')||
+    !hash(r.id)||!dateOK(r.date)||typeof r.time!=='string'||!/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(r.time)||
+    !stringOK(r.title,240)||!stringOK(r.merchant,160)||!r.merchant||!money(r.amount)||
+    !(r.sourceConflict===undefined||r.sourceConflict===true)||!r.receiptHashes||typeof r.receiptHashes!=='object'||Array.isArray(r.receiptHashes)||!hash(r.receiptHashes['注文']))return false;
+ const keys=Object.keys(r.receiptHashes);
+ if(r.service==='Google Play')return keys.length===2&&hash(r.receiptHashes['支払い'])&&r.merchant==='Google Play'&&!!r.title&&money(r.refund)&&r.refund<=r.amount&&typeof r.purchaseMatched==='boolean'&&['Google Play残高','コンビニ（支払実績要照合）','カード（支払実績要照合）','決済内訳要確認'].includes(r.method)&&['予約注文','全額返金','一部返金','注文記録'].includes(r.providerStatus);
+ return r.service==='Uber Eats'&&keys.length===1&&r.refund===null&&r.purchaseMatched===undefined&&r.method==='決済内訳要確認'&&['completed','failed','canceled'].includes(r.providerStatus);
+}
+function validReferences(rows){
+ return rows===undefined||Array.isArray(rows)&&rows.length<=REF_LIMIT&&rows.every(validReference)&&new Set(rows.map(r=>r.id)).size===rows.length;
+}
+function fingerprint(r){return JSON.stringify(refKeys.map(k=>k==='receiptHashes'?Object.keys(r[k]).sort().map(x=>[x,r[k][x]]):r[k]));}
+function mergeReferences(previous,result){
+ const old=previous||[];
+ if(!validReferences(previous)||!result||result.from!==START||!Array.isArray(result.rows)||!validReferences(result.rows)||!['Google Play','Uber Eats'].includes(result.service)||result.rows.some(r=>r.service!==result.service||r.sourceConflict))fail('照合用データ不正、または保存件数上限（2000件）。');
+ const byId=new Map(old.map(r=>[r.id,r]));let added=0,updated=0,conflicts=0;
+ for(const r of result.rows){
+  const prior=byId.get(r.id);
+  if(!prior){byId.set(r.id,r);added++;continue;}
+  if(fingerprint(prior)!==fingerprint(r)){conflicts++;if(!prior.sourceConflict){byId.set(r.id,{...prior,sourceConflict:true});updated++;}continue;}
+  if(!prior.purchaseMatched&&r.purchaseMatched===true&&!prior.sourceConflict){byId.set(r.id,{...prior,purchaseMatched:true});updated++;}
+ }
+ const rows=[...byId.values()].sort(sortRows);
+ if(!validReferences(rows))fail('参照明細の保存件数上限（2000件）を超えています。');
+ return {rows,added,updated,conflicts,changed:added+updated>0};
+}
+function reviewReferences(rows,state){
+ if(!validReferences(rows))fail('保存済み参照明細が不正です。');
+ const q={total:0,receiptMatched:0,booked:0,conflicts:0};
+ for(const service of ['Google Play','Uber Eats']){
+  const matches=compare({service,rows:(rows||[]).filter(r=>r.service===service)},state);
+  for(const r of matches){q.total++;if(r.sourceConflict||r.conflicts)q.conflicts++;else if(r.confirmedReceipts)q.receiptMatched++;if(r.booked)q.booked++;}
+ }
+ return q;
+}
+return Object.freeze({START,google,uber,compare,validReferences,mergeReferences,reviewReferences});
 });
