@@ -19,6 +19,15 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
   try{
    const check=(condition,msg)=>{if(!condition)throw Error(msg)};window.alert=msg=>{throw Error(msg)};
    window.ledgerFiles={available:()=>true,statement:async()=>({kind:'csv',data:${JSON.stringify(bank)}}),officialGuide:async()=>true,connectionStatus:async()=>({minutes:60,allowed:true,scheduled:true,lastHealthCheck:0,authorizedApiCount:0,sites:[{id:'resona',name:'りそな銀行',kind:'銀行',mode:'web',host:'bank',api:'未接続',openable:true},{id:'yucho',name:'ゆうちょ銀行',kind:'銀行',mode:'web',host:'bank',api:'未接続',openable:true},{id:'gmail',name:'Gmail',kind:'領収メール',mode:'app',host:'mail',api:'Gmail API',openable:true},{id:'yahoomail',name:'Yahoo!メール',kind:'領収メール',mode:'app',host:'mail',api:'通知のみ',openable:true},{id:'unrelated',name:'除外対象',kind:'銀行',mode:'web',openable:true}]}),gmailStatus:async()=>({enabled:true,rows:[],status:'ready'}),gmailConnect:async()=>true,gmailDisconnect:async()=>true,officialSite:async id=>{window.lastOfficialSite=id}};
+   switchTab('paidy');
+   const statusBefore=JSON.stringify(state),serviceMenu=$('paymentLedgerService'),pending=[...serviceMenu.options].filter(o=>o.disabled);
+   check(pending.length===12&&pending.every(o=>o.textContent.endsWith('（未実装）')),'inactive options are disabled and labeled');
+   const catalog=$('paidy').querySelector('.payment-unimplemented-catalog');catalog.open=true;
+   const marks=[...catalog.querySelectorAll('strong')];
+   check(marks.length===12&&marks.every(x=>x.textContent==='（未実装）'&&getComputedStyle(x).color==='rgb(139, 0, 0)'&&Number(getComputedStyle(x).fontWeight)>=700),'visible bold dark red pending status');
+   check(marks.every(x=>x.getBoundingClientRect().width>0),'all pending notices render visibly');
+   serviceMenu.value='ICOCA';serviceMenu.onchange();
+   check(serviceMenu.value==='PayPay'&&JSON.stringify(state)===statusBefore,'inactive option cannot change selection or data');
    switchTab('data');state={...state,bankAccounts:[{id:'y',name:'ゆうちょ銀行',opening:0,manager:'自己管理'},{id:'r',name:'りそな銀行',opening:0,manager:'自己管理'}],bankEntries:[]};const before=JSON.stringify(state);
    await Promise.resolve();await Promise.resolve();
    const bankSource=$('bankConnectionSource'),mailSource=$('mailRecognitionSource');
