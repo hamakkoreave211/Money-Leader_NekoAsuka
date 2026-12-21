@@ -2,7 +2,7 @@ name: Build Ver.1.0.84 cross-channel receipt reconciliation APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-migration-v2]
+    branches: [ledger-migration-v2, ledger-v84-reconciliation-hardening]
 permissions:
   contents: read
 jobs:
