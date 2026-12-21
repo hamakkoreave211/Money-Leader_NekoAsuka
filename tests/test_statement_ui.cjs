@@ -37,17 +37,22 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    window.ledgerFiles.reconciliationSelfTest=async()=>{throw Error('test failure')};
    await reconcileCoreTest();check($('reconcileCoreStatus').textContent.includes('動作確認失敗'),'Rust failed result visible');
    check(JSON.stringify(state)===before,'Rust failure does not change ledger');
-   const bankSource=$('bankConnectionSource'),mailSource=$('mailRecognitionSource');
-   check([...bankSource.options].map(x=>x.value).join(',')==='resona,yucho','bank menu contains only two banks');
-   check([...mailSource.options].map(x=>x.value).join(',')==='gmail,yahoomail','mail recognition has two services');
+   const connection=$('connectionSource');
+   check([...connection.options].map(x=>x.value).join(',')==='resona,yucho,gmail,yahoomail','one four-option connection menu');
    check(!$('gmailRecognitionPanel').hidden&&$('yahooRecognitionPanel').hidden,'Gmail default only');
-   mailSource.value='yahoomail';mailSource.onchange();
+   connection.value='yahoomail';connection.onchange();
    check($('gmailRecognitionPanel').hidden&&!$('yahooRecognitionPanel').hidden,'Yahoo only');
    $('yahooRecognitionPanel').querySelector('button').click();await Promise.resolve();
    check(window.lastOfficialSite==='yahoomail','Yahoo route');
-   mailSource.value='gmail';mailSource.onchange();
+   connection.value='resona';connection.onchange();
+   check(!$('bankRecognitionPanel').hidden&&$('gmailRecognitionPanel').hidden&&$('yahooRecognitionPanel').hidden,'bank only');
+   await $('bankRecognitionPanel').querySelector('button').onclick();check(window.lastOfficialSite==='resona','bank route');
+   connection.value='gmail';connection.onchange();
    check(!$('gmailRecognitionPanel').hidden&&$('yahooRecognitionPanel').hidden,'switch back to Gmail');
-   check(JSON.stringify(state)===before,'mail display is read-only');
+   check(JSON.stringify(state)===before,'connection display is read-only');
+   check([...$('data').children].map(x=>x.id).join(',')==='importChat,importConnect,importNotifications,importBackup','three integration cards and bottom backup');
+   check($('importBackup').contains($('export'))&&$('importBackup').contains($('restore'))&&$('importBackup').contains($('pasteRestore')),'all backup controls at bottom');
+   check($('reconcileCoreTest').closest('[hidden]'),'internal engine controls hidden');
    const select=$('statementSource');select.value='resona';select.onchange();
    await chooseStatement('csv');
    check($('statementPreview').querySelectorAll('tr').length===30,'bank page length');
@@ -70,7 +75,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check($('statementPreview').textContent.includes('取引後残高の連続性：一致'),'Resona balance check');
    check($('statementPreview').querySelectorAll('select').length===1,'only registration account select');
    check(JSON.stringify(state)===before,'Resona preview mutated state');
-   check([...select.options].some(o=>o.value==='paypay'),'PayPay direct CSV source restored');
+   check([...select.options].map(o=>o.value).join(',')==='resona,yucho,paidy,amazon,paypay,googleplay,merpay,ubereats','one eight-service statement menu');
    check(JSON.stringify(state)===before,'source migration did not alter historical data');
    select.value='yucho';select.onchange();window.ledgerFiles.statement=async()=>[{kind:'csv',data:${JSON.stringify(yucho)}},{kind:'csv',data:${JSON.stringify(yucho)}}];
    await chooseStatement('csv');
@@ -146,7 +151,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    await chooseStatement('csv');
    check($('statementPreview').textContent.includes('取引番号照合後 1件'),'PayPay overlapping CSVs');
    check(JSON.stringify(state)===ppBefore,'PayPay preview not committed');
-   const rustButton=()=>[...$('statementPreview').querySelectorAll('button')].find(x=>x.textContent==='Rustで登録済み明細と照合');
+   const rustButton=()=>[...$('statementPreview').querySelectorAll('button')].find(x=>x.textContent==='再照合');
    let rustCalls=0;
    window.ledgerFiles.paypayRustPreview=async data=>{
     rustCalls++;check(data.confirmed===true,'explicit account confirmation');
@@ -170,6 +175,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(dataRevision(state)===ppRevision+1&&state.paypayTransactions.length===1,'PayPay batch once');
    check(state.paypayTransactions[0].id===${JSON.stringify(packet.rows[0].id)},'same hash as offline tool');
    check(electronicRows(state,'2026-12','PayPay').payments===500,'PayPay ledger reflected');
+   window.ledgerFiles.paypayRustPreview=async data=>{check(data.known.length===1,'stored PayPay evidence');return [[2,-1]]};
    await chooseStatement('csv');
    check(![...$('deltaPreview').querySelectorAll('button')].some(x=>x.textContent==='確認した明細を登録'),'replay cannot commit');
    check(dataRevision(state)===ppRevision+1,'PayPay repeat does not increment P');
@@ -182,7 +188,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    const saveServiceState=state;
    const serviceNotice={id:'e'.repeat(64),service:'Amazon',origin:'Gmail API（取引メール）',event:'注文',amount:500,receivedAt:Date.parse('2026-12-20T10:00:00+09:00'),disposition:'reference',details:{date:'2026-12-20',dateBasis:'注文日',amazonOrderId:'123-1234567-1234567'}};
    state={...state,notificationRecords:[serviceNotice],orders:[{id:'123-1234567-1234567',date:'2026-12-20',amount:500,sources:['amazon']}]};
-   $('serviceRustMonth').value='2026-12';$('serviceRustSource').value='Amazon';
+   select.value='amazon';select.onchange();$('serviceRustMonth').value='2026-12';check(!$('serviceRustPanel').hidden&&$('serviceRustSource').value==='Amazon','reference service selected from only main menu');
    check([...$('serviceRustSource').options].map(x=>x.value).join('|')==='Amazon|Paidy|Uber Eats|メルペイ|Google Play','five real-source service selections');
    const srBefore=JSON.stringify(state),srVersion=dataRevision(state);let srCalls=0;
    window.ledgerFiles.serviceRustPreview=async data=>{srCalls++;check(data.service==='Amazon'&&data.confirmed&&data.incoming.length===1&&data.known.length>=1,'real evidence parameter');check(data.incoming[0][1]===data.known.find(x=>x[3]===1)[1]&&!JSON.stringify(data).includes('123-1234567-1234567'),'canonical order hash; original ID excluded');return [[2,-1]]};
@@ -191,7 +197,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(JSON.stringify(state)===srBefore&&dataRevision(state)===srVersion,'service preview no writes');
    window.ledgerFiles.serviceRustPreview=async()=>[[5,3]];await $('serviceRustRun').onclick();check($('serviceRustResult').textContent.includes('要確認の内訳（1件）'),'service review detail');
    window.ledgerFiles.serviceRustPreview=async()=>[[4,-1]];await $('serviceRustRun').onclick();check($('serviceRustResult').textContent.includes('照合結果が不正'),'no financial candidate via reference bridge');
-   $('serviceRustSource').value='Paidy';$('serviceRustSource').onchange();await $('serviceRustRun').onclick();check($('serviceRustResult').textContent.includes('照合可能なメール・通知がありません'),'no data honest status');
+   select.value='paidy';select.onchange();await $('serviceRustRun').onclick();check($('serviceRustResult').textContent.includes('照合可能なメール・通知がありません'),'no data honest status');
    state=saveServiceState;
    switchTab('home');check(!$('statementPreview').children.length&&!$('deltaPreview').children.length,'preview not cleared');
    result.textContent='PASS';
