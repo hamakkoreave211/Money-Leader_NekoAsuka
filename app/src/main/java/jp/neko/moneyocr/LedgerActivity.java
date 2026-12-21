@@ -143,6 +143,9 @@ public final class LedgerActivity extends Activity {
             if (!id.matches("[A-Za-z0-9_-]{1,80}")) throw new IllegalArgumentException("id");
             String type = msg.optString("type");
             switch (type) {
+                case "paypayRustPreview":
+                    if(raw.length()>3*1024*1024||busy()){error(reply,id,"照合する明細が多すぎるか、別の処理中です。");break;}
+                    runPayPayRustPreview(id,msg.optJSONObject("data"),reply);break;
                 case "reconcileSelfTest":
                     if(msg.has("data")||busy()){error(reply,id,"照合確認を実行できません。");break;}
                     try {
@@ -226,6 +229,40 @@ public final class LedgerActivity extends Activity {
         } catch (JSONException | IllegalArgumentException e) {
             if (id != null && id.matches("[A-Za-z0-9_-]{1,80}")) error(reply,id,"要求形式が不正です。");
         }
+    }
+    private static long exactLong(Object v){
+        if(!(v instanceof Integer)&&!(v instanceof Long))throw new IllegalArgumentException("number");
+        return ((Number)v).longValue();
+    }
+    private static PayPayReconciliation.Record[] paypayRows(JSONArray a,int limit)throws JSONException{
+        if(a==null||a.length()>limit)throw new IllegalArgumentException("rows");
+        PayPayReconciliation.Record[] rows=new PayPayReconciliation.Record[a.length()];
+        for(int i=0;i<rows.length;i++){
+            JSONArray r=a.getJSONArray(i);if(r.length()!=5||!(r.get(0) instanceof String))throw new IllegalArgumentException("row");
+            long date=exactLong(r.get(1)),event=exactLong(r.get(2)),amount=exactLong(r.get(3)),funding=exactLong(r.get(4));
+            if(date<20000101||date>20991231||event<1||event>8||funding<1||funding>9)throw new IllegalArgumentException("range");
+            rows[i]=new PayPayReconciliation.Record((String)r.get(0),(int)date,(int)event,amount,(int)funding);
+        }
+        return rows;
+    }
+    private void runPayPayRustPreview(String id,JSONObject data,JavaScriptReplyProxy reply){
+        if(data==null||data.length()!=3||!Boolean.TRUE.equals(data.opt("confirmed"))){error(reply,id,"同じPayPayアカウントの明細であることを確認してください。");return;}
+        writing=true;
+        try{
+            new Thread(()->{
+                String result=null;
+                try{
+                    PayPayReconciliation.Record[] incoming=paypayRows(data.optJSONArray("incoming"),1024),known=paypayRows(data.optJSONArray("known"),20000);
+                    int[] plan=PayPayReconciliation.preview(true,incoming,known);
+                    if(plan[0]!=0)throw new IllegalStateException("native preview");
+                    JSONArray decisions=new JSONArray();
+                    for(int i=0;i<incoming.length;i++){int code=plan[1+2*i],arg=plan[2+2*i];decisions.put(new JSONArray().put(code).put(code==ReconciliationEvidence.REVIEW?arg:-1));}
+                    result=new JSONObject().put("id",id).put("decisions",decisions).toString();
+                }catch(JSONException|RuntimeException|LinkageError ignored){/* fail closed, no source data logged */}
+                final String output=result;
+                runOnUiThread(()->{writing=false;if(output==null)error(reply,id,"Rust照合に失敗しました。公式明細と登録済み明細を確認してください。");else send(reply,output);});
+            },"ledger-paypay-rust-preview").start();
+        }catch(RuntimeException e){writing=false;error(reply,id,"照合を開始できませんでした。");}
     }
     private void startBackup(String id, String json, JavaScriptReplyProxy reply) {
         if (busy() || json.isEmpty() || json.getBytes(StandardCharsets.UTF_8).length > MAX_BACKUP) {
