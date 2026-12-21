@@ -32,6 +32,9 @@ const reply=(id,overrides={})=>native.onmessage({data:JSON.stringify({id,...stat
   const bad=w.ledgerFiles.paypayRustPreview({confirmed:true,incoming:[[]],known:[]});
   native.onmessage({data:JSON.stringify({id:outgoing.id,decisions})});await assert.rejects(bad);
  }
+ const svc=w.ledgerFiles.serviceRustPreview({service:'Amazon',confirmed:true,incoming:[['a'.repeat(64),null,20261220,1,500,4,9,4]],known:[]});
+ assert.equal(outgoing.type,'serviceRustPreview');native.onmessage({data:JSON.stringify({id:outgoing.id,decisions:[[3,-1]]})});assert.equal((await svc)[0][0],3);
+ const svcBad=w.ledgerFiles.serviceRustPreview({service:'Amazon',confirmed:true,incoming:[[]],known:[]});native.onmessage({data:JSON.stringify({id:outgoing.id,decisions:[[4,-1]]})});await assert.rejects(svcBad);
  const java=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/ChatSyncLink.java','utf8');
  assert.match(java,/takePersistableUriPermission\(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION\)/);
  assert.match(java,/optJSONArray\("rows"\).length\(\)!=0/);
