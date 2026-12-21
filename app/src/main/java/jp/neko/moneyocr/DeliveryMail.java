@@ -41,8 +41,8 @@ final class DeliveryMail {
         Long value=null;
         while(m.find()){
             String n=m.group(1)!=null?m.group(1):m.group(2);
-            if(!n.matches("[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+"))return null;
-            try{long v=Long.parseLong(n.replace(",",""));if(v>999999999||v<0||!zero&&v==0||value!=null&&value!=v)return null;value=v;}catch(NumberFormatException e){return null;}
+            long v=LedgerNative.parseAmount(n);
+            if(v<0||!zero&&v==0||value!=null&&value!=v)return null;value=v;
         }
         return value;
     }
