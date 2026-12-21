@@ -25,6 +25,13 @@ const reply=(id,overrides={})=>native.onmessage({data:JSON.stringify({id,...stat
  native.onmessage({data:JSON.stringify({id:outgoing.id,verified:true,checks:30})});assert.equal((await rust).checks,30);
  const wrong=w.ledgerFiles.reconciliationSelfTest();
  native.onmessage({data:JSON.stringify({id:outgoing.id,verified:true,checks:29})});await assert.rejects(wrong);
+ const preview=w.ledgerFiles.paypayRustPreview({confirmed:true,incoming:[['a'.repeat(64),20261220,2,500,2]],known:[]});
+ assert.equal(outgoing.type,'paypayRustPreview');
+ native.onmessage({data:JSON.stringify({id:outgoing.id,decisions:[[4,-1]]})});assert.equal((await preview)[0][0],4);
+ for(const decisions of [[],[[7,-1]],[[5,7]],[[2,0]]]){
+  const bad=w.ledgerFiles.paypayRustPreview({confirmed:true,incoming:[[]],known:[]});
+  native.onmessage({data:JSON.stringify({id:outgoing.id,decisions})});await assert.rejects(bad);
+ }
  const java=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/ChatSyncLink.java','utf8');
  assert.match(java,/takePersistableUriPermission\(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION\)/);
  assert.match(java,/optJSONArray\("rows"\).length\(\)!=0/);
