@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(ledger_native LANGUAGES CXX)
+add_library(ledger_native SHARED ledger_native.cpp)
+target_compile_features(ledger_native PRIVATE cxx_std_17)
+target_compile_options(ledger_native PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra)
+set_target_properties(ledger_native PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
