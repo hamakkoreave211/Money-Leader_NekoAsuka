@@ -79,7 +79,7 @@ public final class LedgerActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-notifications.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-import.js").equals(url) || (ORIGIN + "/assets/ledger-bank-import.js").equals(url)
+                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-notifications.js").equals(url) || (ORIGIN + "/assets/ledger-service-reconcile.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-import.js").equals(url) || (ORIGIN + "/assets/ledger-bank-import.js").equals(url)
                     || (ORIGIN + "/assets/ledger-official-sync.js").equals(url)
                     || (ORIGIN + "/assets/ledger-official-transaction.js").equals(url) || (ORIGIN + "/assets/ledger-pen-ja.ttf").equals(url) || ((request.getUrl().getScheme().equals("https")) && "appassets.androidplatform.net".equals(request.getUrl().getHost()) && url.matches(java.util.regex.Pattern.quote(ORIGIN)+"/assets/logos/[a-z]+\\.webp"))) {
                     WebResourceResponse response = loader.shouldInterceptRequest(request.getUrl());
@@ -143,6 +143,9 @@ public final class LedgerActivity extends Activity {
             if (!id.matches("[A-Za-z0-9_-]{1,80}")) throw new IllegalArgumentException("id");
             String type = msg.optString("type");
             switch (type) {
+                case "serviceRustPreview":
+                    if(raw.length()>4*1024*1024||busy()){error(reply,id,"照合する明細が多すぎるか、別の処理中です。");break;}
+                    runServiceRustPreview(id,msg.optJSONObject("data"),reply);break;
                 case "paypayRustPreview":
                     if(raw.length()>3*1024*1024||busy()){error(reply,id,"照合する明細が多すぎるか、別の処理中です。");break;}
                     runPayPayRustPreview(id,msg.optJSONObject("data"),reply);break;
@@ -244,6 +247,37 @@ public final class LedgerActivity extends Activity {
             rows[i]=new PayPayReconciliation.Record((String)r.get(0),(int)date,(int)event,amount,(int)funding);
         }
         return rows;
+    }
+    private static ServiceReconciliation.Record[] serviceRows(JSONArray a,int limit)throws JSONException{
+        if(a==null||a.length()>limit)throw new IllegalArgumentException("rows");
+        ServiceReconciliation.Record[] rows=new ServiceReconciliation.Record[a.length()];
+        for(int i=0;i<rows.length;i++){
+            JSONArray r=a.getJSONArray(i);
+            if(r.length()!=8||!(r.get(0) instanceof String)||(!r.isNull(1)&&!(r.get(1) instanceof String)))throw new IllegalArgumentException("row");
+            long date=exactLong(r.get(2)),event=exactLong(r.get(3)),amount=exactLong(r.get(4)),status=exactLong(r.get(5)),funding=exactLong(r.get(6)),channel=exactLong(r.get(7));
+            if(date<0||date>20991231||event<1||event>8||status<1||status>4||funding<1||funding>9||channel<4||channel>6)throw new IllegalArgumentException("range");
+            rows[i]=new ServiceReconciliation.Record((String)r.get(0),r.isNull(1)?null:(String)r.get(1),(int)date,(int)event,amount,(int)status,(int)funding,(int)channel);
+        }
+        return rows;
+    }
+    private void runServiceRustPreview(String id,JSONObject data,JavaScriptReplyProxy reply){
+        if(data==null||data.length()!=4||!Boolean.TRUE.equals(data.opt("confirmed"))||!(data.opt("service") instanceof String)){error(reply,id,"同じサービスアカウントの明細であることを確認してください。");return;}
+        writing=true;
+        try{
+            new Thread(()->{
+                String result=null;
+                try{
+                    ServiceReconciliation.Record[] incoming=serviceRows(data.optJSONArray("incoming"),1024),known=serviceRows(data.optJSONArray("known"),20000);
+                    int[] plan=ServiceReconciliation.preview(data.getString("service"),true,incoming,known);
+                    if(plan[0]!=0)throw new IllegalStateException("native preview");
+                    JSONArray decisions=new JSONArray();
+                    for(int i=0;i<incoming.length;i++){int code=plan[1+2*i],arg=plan[2+2*i];if(code==ReconciliationEvidence.NEW_CANDIDATE)throw new IllegalStateException("reference-only input");decisions.put(new JSONArray().put(code).put(code==ReconciliationEvidence.REVIEW?arg:-1));}
+                    result=new JSONObject().put("id",id).put("decisions",decisions).toString();
+                }catch(JSONException|RuntimeException|LinkageError ignored){/* no source data logged */}
+                final String output=result;
+                runOnUiThread(()->{writing=false;if(output==null)error(reply,id,"Rust照合に失敗しました。メール・通知・登録済み明細を確認してください。");else send(reply,output);});
+            },"ledger-service-rust-preview").start();
+        }catch(RuntimeException e){writing=false;error(reply,id,"照合を開始できませんでした。");}
     }
     private void runPayPayRustPreview(String id,JSONObject data,JavaScriptReplyProxy reply){
         if(data==null||data.length()!=3||!Boolean.TRUE.equals(data.opt("confirmed"))){error(reply,id,"同じPayPayアカウントの明細であることを確認してください。");return;}
