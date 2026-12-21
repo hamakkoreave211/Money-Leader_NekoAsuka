@@ -23,7 +23,7 @@ final class LogoArtwork {
             case "joshin":return new Profile(13,12,499,146,"red");
             case "kato":return new Profile(22,12,490,116,"kato");
             case "katoonline":return new Profile(30,8,483,115,"kato");
-            case "kfc":return new Profile(98,8,435,152,"light");
+            case "kfc":return new Profile(98,8,427,152,"light");
             case "mcdonalds":return new Profile(12,11,500,149,"red");
             case "mercari":return new Profile(17,8,496,80,"red");
             case "merpay":return new Profile(16,11,496,122,"light");

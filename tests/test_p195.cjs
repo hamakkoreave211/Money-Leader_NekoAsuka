@@ -808,7 +808,8 @@ assert.equal(run("storeColors['Yahoo!フリマ'][0]"),'#ef1630');
 assert.equal(run("payTag('PayPay').textContent"),'PayPay');
 assert.equal(run("merchantPlate('マクドナルド 非常に長い店舗名称の表示試験東口特別店舗').children[0].children[1].style.transform").startsWith('scaleX('),true);
 assert.match(brandsNative,/storeBadgeAt\(c,name,branch,x\+CELL_PAD/);
-assert.match(brandsNative,/ColorMatrixColorFilter/);
+assert.match(brandsNative,/LogoArtwork.foreground/);
+assert.match(brandsNative,/flatArtwork\(bitmap,slug\)/);
 console.log('PASS: uniform 4:1 logo treatment, centered badge/branch in cells, PDF fixed rectangle and non-clipping suffix flow');
 // Bank CSV/PDF registration uses the actual shared accounting, cash and report state.
 c.B61=require('../app/src/main/assets/ledger-bank-import.js');
@@ -1229,3 +1230,12 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  console.log('PASS: stage 5 Home/assets, service ledger, category, general ledger, purchase, PDF, backup and P consistency; cash untouched');
  console.log('PASS: automatic ledger sync, reference-only purchase, payment/PDF, before-ack persistence, replay and P/cash preservation');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// 1.0.101: target opens the original conversation; URL never changes accounting.
+const target101="https://chatgpt.com/c/11111111-2222-3333-4444-555555555555";
+c.target101=target101;
+assert.equal(run("normalizeChatTarget(target101+'/?x=1#fragment')"),target101);
+assert.equal(run("normalizeChatTarget('https://chatgpt.com/share/11111111-2222-3333-4444-555555555555')"),null);
+assert.equal(run("normalizeChatTarget('https://chatgpt.com.evil.test/c/11111111-2222-3333-4444-555555555555')"),null);
+assert.equal(run("normalizeChatTarget('')"),'');
+console.log("PASS: safe original conversation URL normalization");

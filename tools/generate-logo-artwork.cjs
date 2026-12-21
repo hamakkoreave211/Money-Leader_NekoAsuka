@@ -8,7 +8,7 @@ const profile={
  googleplay:[12,8,500,87,'light'],icoca:[13,10,499,112,'light'],
  id:[30,10,482,112,'dark'],joshin:[13,12,499,146,'red'],
  kato:[22,12,490,116,'kato'],katoonline:[30,8,483,115,'kato'],
- kfc:[98,8,435,152,'light'],mcdonalds:[12,11,500,149,'red'],
+ kfc:[98,8,427,152,'light'],mcdonalds:[12,11,500,149,'red'],
  mercari:[17,8,496,80,'red'],merpay:[16,11,496,122,'light'],
  monotaro:[15,13,497,147,'light'],nanaco:[52,9,460,101,'dark'],
  other:[15,12,499,146,'yellow'],paidy:[16,13,496,120,'light'],
