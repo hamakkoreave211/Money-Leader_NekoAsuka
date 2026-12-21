@@ -194,7 +194,7 @@ assert.equal(run("electronicRows(state,'2026-12','Amazon').payments"),0);
 selectService('Paidy');
 assert(nodes.get('paidy').textContent.includes('後払いの支払予定・実績'));
 assert(!nodes.get('paidy').textContent.includes('工具'));
-selectService('ICOCA');assert(nodes.get('paidy').textContent.includes('対象期間の取引明細はありません'));
+assert(!run("electronicServiceOptions(state).includes('ICOCA')"));
 selectService('Amazon');run("paymentRange='year';paymentYear='2026';renderPaidy()");
 assert(nodes.get('paidy').textContent.includes('注文合計（支払と別集計）¥5,000'));
 run("accountingMonth='2026-12';switchTab('accounts')");
@@ -404,7 +404,7 @@ console.log('PASS: monthly statement totals equal accounting, all category share
 const paymentMenuSnapshot=JSON.stringify(run('state'));
 run("paymentSelection='PayPay';switchTab('paidy')");
 const paymentMenuOptions=nodes.get('paidy').querySelectorAll('select').find(e=>e.id==='paymentLedgerService').options.map(e=>e.value);
-assert.deepEqual(paymentMenuOptions.slice(0,7),['PayPay','Amazon','Paidy','Uber Eats','Google Play','メルペイ','楽天ペイ']);
+assert.deepEqual(paymentMenuOptions,['PayPay','Amazon','Paidy','Uber Eats','メルペイ','Google Play']);
 assert.equal(paymentMenuOptions.filter(v=>v==='メルペイ').length,1);
 assert(!nodes.get('paidy').querySelectorAll('button').some(b=>b.textContent==='購入・支払明細を反映'));
 assert(!html.includes('documentImportPanel'));
@@ -874,6 +874,9 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('walletData(state,"2026-12-31").balances.get("au PAY")'),1500);
  assert.equal(run('cashBalance(state)'),2000);
  assert.equal(run('electronicRows(state,"2026-12","au PAY").payments'),500);
+ assert(!run("electronicServiceOptions(state).includes('au PAY')"));
+ assert(run("legacyElectronicServices(state).includes('au PAY')"));
+ assert(run('statementData(state,"2026-12").books.some(b=>b.title==="電子決済帳 — au PAY")'));
  assert.equal(run('purchaseHistoryBook(state,"2026-12").rows.filter(r=>r.values[1]==="ホビーセンターカトー（オンライン）").length'),1);
  assert.equal(run('electronicServiceOptions(state).includes("ホビーセンターカトー（オンライン）")'),false);
  assert.equal(run('valid(JSON.parse(JSON.stringify(state)))'),true);

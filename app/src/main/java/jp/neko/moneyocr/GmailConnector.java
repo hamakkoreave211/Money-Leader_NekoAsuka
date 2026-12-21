@@ -26,6 +26,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Locale;
+import java.util.Set;
 import javax.net.ssl.HttpsURLConnection;
 
 /** Google manages account consent and cached tokens. No token or raw message is persisted. */
@@ -80,7 +81,7 @@ final class GmailConnector {
         return new JSONObject().put("enabled",enabled).put("linked",enabled&&!p.getString("accountHash","").isEmpty())
             .put("status",running?"syncing":persisted).put("lastSuccess",p.getLong("lastSuccess",0))
             .put("diagnostic",p.getString("diagnostic","")).put("lastAttempt",p.getLong("lastAttempt",0))
-            .put("scanned",p.getInt("scanCount",0)).put("matched",p.getInt("matchCount",0)).put("saved",p.getInt("saveCount",0))
+            .put("scanned",p.getInt("scanCount",0)).put("matched",p.getInt("matchCount",0)).put("saved",p.getInt("saveCount",0)).put("bodyRead",p.getInt("bodyCount",0))
             .put("scheduled",schedule(c)).put("rows",enabled?ReceiptInbox.gmailList(c):new JSONArray());
     }
     static void connect(Activity a){
@@ -140,7 +141,7 @@ final class GmailConnector {
             String status="retry",diagnostic="";
             try{
                 status=fetch(c,g,token,interactive);
-                if("ready".equals(status)||"more".equals(status))diagnostic="Google認可・Gmail API通信成功。"+("more".equals(status)?"検索の続きがあります。":"検索完了。");
+                if("ready".equals(status)||"more".equals(status))diagnostic="Google認可・Gmail API通信成功。"+("more".equals(status)?(prefs(c).getInt("queryVersion",0)!=GmailReceipt.QUERY_VERSION?"旧版の未保存候補を保存後、再検索します。":"検索の続きがあります。"):"検索完了。");
                 else if("account_mismatch".equals(status))diagnostic="最初に連携したGoogleアカウントと異なります。";
                 else if("reauth".equals(status))diagnostic=GmailDiagnostics.failure(activeStage,"account");
                 else if("full".equals(status))diagnostic="未保存明細の受信上限に達しました。";
@@ -175,14 +176,15 @@ final class GmailConnector {
             // Expand the past-30-day search once, keeping the original account pin,
             // queued records and stable message identities intact across upgrades.
             if(p.getInt("queryVersion",0)!=GmailReceipt.QUERY_VERSION){
+                if(ReceiptInbox.hasLegacyGmailPending(c))return "more";
                 if(!p.edit().putInt("queryVersion",GmailReceipt.QUERY_VERSION).remove("scanAnchor").remove("scanStart").remove("page").remove("completedAnchor")
-                    .remove("scanCount").remove("matchCount").remove("saveCount").commit())return "storage_error";
+                    .remove("scanCount").remove("matchCount").remove("saveCount").remove("bodyCount").commit())return "storage_error";
             }
             schedule(c);
             anchor=p.getLong("scanAnchor",0);start=p.getLong("scanStart",0);page=p.getString("page","");
             if(anchor<=0||start<=0){anchor=System.currentTimeMillis();long completed=p.getLong("completedAnchor",0);start=completed<=0?anchor-30*DAY:Math.max(anchor-30*DAY,completed-DAY);page="";}
             SharedPreferences.Editor window=p.edit().putLong("scanAnchor",anchor).putLong("scanStart",start).putString("page",page);
-            if(p.getLong("scanAnchor",0)<=0)window.putInt("scanCount",0).putInt("matchCount",0).putInt("saveCount",0);
+            if(p.getLong("scanAnchor",0)<=0)window.putInt("scanCount",0).putInt("matchCount",0).putInt("saveCount",0).putInt("bodyCount",0);
             if(!window.commit())return "storage_error";
         }
         // Process one bounded page per run; fixed window and persisted cursor avoid starving old messages.
@@ -194,12 +196,14 @@ final class GmailConnector {
         catch(HttpFailure e){if(e.code==400&&!page.isEmpty()){synchronized(GmailConnector.class){if(current(g))p.edit().putString("page","").commit();}return "cursor_retry";}throw e;}
         JSONArray rows=list.optJSONArray("messages");if(rows==null)rows=new JSONArray();
         if(rows.length()>25)return "retry";
-        int matched=0,savedCount=0;
+        int matched=0,savedCount=0,bodyCount=0;
+        Set<String> known=ReceiptInbox.knownGmail(c);
         for(int i=0;i<rows.length();i++){
             if(!current(g))return "off";
             String id=rows.getJSONObject(i).getString("id");if(!id.matches("[A-Za-z0-9_-]{1,128}"))return "retry";
+            if(known.contains(ReceiptCandidate.hash("gmail:"+pin+":"+id))){matched++;continue;}
             JSONObject msg;progress(c,g,"message");
-            // METADATA still restricts the response to headers and preview, no full body or attachments.
+            // First classify using only metadata. The second read is strictly candidate-gated.
             try{msg=get("messages/"+id+"?format=metadata&metadataHeaders=From&metadataHeaders=Subject",token);}
             catch(HttpFailure e){if(e.code==404)continue;throw e;}
             JSONObject payload=msg.optJSONObject("payload");if(payload==null)continue;
@@ -209,6 +213,19 @@ final class GmailConnector {
             ReceiptCandidate r=GmailReceipt.parse(from,subject,msg.optString("snippet",""));
             if(r==null)continue;
             long time=msg.optLong("internalDate",0);if(time<=0||time>System.currentTimeMillis()+DAY)continue;
+            if(GmailReceipt.needsBody(r)&&current(g)){
+                progress(c,g,"body");
+                try{
+                    // Full response may include inline MIME data. Keep it only in memory, never
+                    // decode non-text parts or follow attachment IDs/URLs. Bound the response.
+                    JSONObject full=get("messages/"+id+"?format=full",token);
+                    if(!current(g))return "off";
+                    String content=GmailMessageBody.read(full.optJSONObject("payload"));
+                    if(content!=null){bodyCount++;r=GmailReceipt.withBody(r,content);}
+                }catch(ResponseTooLarge e){/* Keep the metadata candidate. */}
+                catch(HttpFailure e){if(e.code==404)continue;if(e.code!=400&&e.code!=413)throw e;}
+                if(r==null)continue;
+            }
             synchronized(GmailConnector.class){
                 if(!current(g))return "off";
                 ReceiptInbox.Result saved=ReceiptInbox.addGmail(c,r,"gmail:"+pin+":"+id,time);
@@ -221,7 +238,7 @@ final class GmailConnector {
         synchronized(GmailConnector.class){
             if(!current(g))return "off";
             SharedPreferences.Editor edit=p.edit().putLong("scanAnchor",next.isEmpty()?0:anchor).putString("page",next).putLong("lastSuccess",System.currentTimeMillis())
-                .putInt("scanCount",p.getInt("scanCount",0)+rows.length()).putInt("matchCount",p.getInt("matchCount",0)+matched).putInt("saveCount",p.getInt("saveCount",0)+savedCount);
+                .putInt("scanCount",p.getInt("scanCount",0)+rows.length()).putInt("matchCount",p.getInt("matchCount",0)+matched).putInt("saveCount",p.getInt("saveCount",0)+savedCount).putInt("bodyCount",p.getInt("bodyCount",0)+bodyCount);
             if(next.isEmpty())edit.putLong("completedAnchor",anchor).remove("scanStart");
             if(next.length()>4096)return "retry";
             if(!edit.commit()){progress(c,g,"save");return "storage_error";}
@@ -229,6 +246,7 @@ final class GmailConnector {
         return next.isEmpty()?"ready":"more";
     }
     private static String enc(String s)throws Exception{return URLEncoder.encode(s,"UTF-8");}
+    private static final class ResponseTooLarge extends IOException {}
     private static final class HttpFailure extends IOException {
         final int code;final String reason;
         HttpFailure(int code,String reason){this.code=code;this.reason=reason;}
@@ -259,7 +277,7 @@ final class GmailConnector {
             c.setRequestMethod("GET");c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Accept","application/json");
             int code=c.getResponseCode();if(code!=200)throw new HttpFailure(code,errorReason(c.getErrorStream()));
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>1024*1024)throw new IOException();out.write(b,0,n);}
+                byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>1024*1024)throw new ResponseTooLarge();out.write(b,0,n);}
                 return new JSONObject(out.toString("UTF-8"));
             }
         }finally{c.disconnect();}

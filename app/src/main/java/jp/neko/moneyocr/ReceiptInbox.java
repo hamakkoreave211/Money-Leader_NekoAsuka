@@ -11,7 +11,7 @@ import java.util.Set;
 /** Device-local durable handoff. Dequeue only after the ledger's own save succeeds. */
 final class ReceiptInbox {
     static final int LIMIT=500;
-    private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen";
+    private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen", GMAIL_SEEN="gmail_seen_v3";
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
     static synchronized long activate(Context c){
         SharedPreferences p=prefs(c);
@@ -25,6 +25,20 @@ final class ReceiptInbox {
     static synchronized JSONArray list(Context c)throws JSONException{return array(prefs(c),ITEMS);}
     static SharedPreferences gmailPrefs(Context c){return c.getSharedPreferences("ledger_gmail_inbox_v1",Context.MODE_PRIVATE);}
     static synchronized JSONArray gmailList(Context c)throws JSONException{return array(gmailPrefs(c),ITEMS);}
+    // Separate receipt-parser epoch; original ledger IDs are unchanged.
+    // Older queued rows are allowed to drain before the upgraded 30-day scan.
+    static synchronized boolean hasLegacyGmailPending(Context c)throws JSONException{
+        JSONArray items=gmailList(c);
+        for(int i=0;i<items.length();i++)if(items.getJSONObject(i).optInt("gmailDetailVersion",0)!=GmailReceipt.QUERY_VERSION)return true;
+        return false;
+    }
+    static synchronized Set<String> knownGmail(Context c)throws JSONException{
+        SharedPreferences p=gmailPrefs(c);Set<String> ids=new HashSet<>();
+        JSONArray seen=array(p,GMAIL_SEEN),items=array(p,ITEMS);
+        for(int i=0;i<seen.length();i++)ids.add(seen.getString(i));
+        for(int i=0;i<items.length();i++)ids.add(items.getJSONObject(i).getString("id"));
+        return ids;
+    }
     static synchronized Result addGmail(Context c,ReceiptCandidate candidate,String identity,long time){
         if(candidate==null||candidate.transactionHash!=null)return Result.ERROR;
         return store(gmailPrefs(c),candidate,identity,time,true);
@@ -33,12 +47,12 @@ final class ReceiptInbox {
     static synchronized Result add(Context c,ReceiptCandidate candidate,String identity,long time,String pkg){
         if(candidate==null)return Result.ERROR;
         long since=prefs(c).getLong("automaticSince",0);
-        if(!ReceiptCandidate.SOURCES.containsKey(pkg)||since<=0||time<since)return Result.DISABLED;
+        if(!ReceiptCandidate.activeSource(pkg)||!ReceiptCandidate.activeMailService(candidate.service)||since<=0||time<since)return Result.DISABLED;
         return store(prefs(c),candidate,identity,time,false);
     }
     private static Result store(SharedPreferences p,ReceiptCandidate candidate,String identity,long time,boolean stable){
         try{
-            JSONArray items=array(p,ITEMS),seen=array(p,SEEN);
+            JSONArray items=array(p,ITEMS),seen=array(p,stable?GMAIL_SEEN:SEEN);
             String id=ReceiptCandidate.hash(stable?identity:identity+"\n"+candidate.fingerprint);
             for(int i=0;i<items.length();i++)if(id.equals(items.getJSONObject(i).optString("id")))return Result.DUPLICATE;
             for(int i=0;i<seen.length();i++)if(id.equals(seen.optString(i)))return Result.DUPLICATE;
@@ -46,6 +60,7 @@ final class ReceiptInbox {
             JSONObject row=new JSONObject().put("id",id).put("service",candidate.service)
                 .put("event",candidate.event).put("origin",candidate.origin).put("receivedAt",time)
                 .put("amount",candidate.amount==null?JSONObject.NULL:candidate.amount);
+            if(stable)row.put("gmailDetailVersion",GmailReceipt.QUERY_VERSION);
             if(candidate.transactionHash!=null)row.put("proof",new JSONObject()
                 .put("id",candidate.transactionHash).put("date",candidate.transactionDate)
                 .put("time",candidate.transactionTime).put("merchant",candidate.merchant).put("method",candidate.method));
@@ -57,27 +72,28 @@ final class ReceiptInbox {
             if(candidate.referenceHash!=null)details.put("paypayHash",candidate.referenceHash);
             if(candidate.orderId!=null)details.put("amazonOrderId",candidate.orderId);
             if(candidate.purchaseHash!=null)details.put("purchaseHash",candidate.purchaseHash);
+            if(stable&&candidate.gmailReceiptHash!=null)details.put("gmailReceiptHash",candidate.gmailReceiptHash);
             if(details.length()>0)row.put("details",details);
             items.put(row);
             return p.edit().putString(ITEMS,items.toString()).commit()?Result.SAVED:Result.ERROR;
         }catch(JSONException|RuntimeException e){return Result.ERROR;}
     }
     static synchronized boolean acknowledge(Context c,JSONArray ids){
-        return acknowledge(prefs(c),ids);
+        return acknowledge(prefs(c),ids,false);
     }
-    static synchronized boolean acknowledgeGmail(Context c,JSONArray ids){return acknowledge(gmailPrefs(c),ids);}
-    private static boolean acknowledge(SharedPreferences p,JSONArray ids){
+    static synchronized boolean acknowledgeGmail(Context c,JSONArray ids){return acknowledge(gmailPrefs(c),ids,true);}
+    private static boolean acknowledge(SharedPreferences p,JSONArray ids,boolean gmail){
         if(ids==null||ids.length()>LIMIT)return false;
         try{
             Set<String> done=new HashSet<>();
             for(int i=0;i<ids.length();i++){String id=ids.getString(i);if(!id.matches("[a-f0-9]{64}"))return false;done.add(id);}
-            JSONArray old=array(p,ITEMS),kept=new JSONArray(),seen=array(p,SEEN);
+            JSONArray old=array(p,ITEMS),kept=new JSONArray(),seen=array(p,gmail?GMAIL_SEEN:SEEN);
             for(int i=0;i<old.length();i++){
                 JSONObject item=old.getJSONObject(i);String id=item.getString("id");
-                if(done.contains(id))seen.put(id);else kept.put(item);
+                if(done.contains(id)){if(!gmail||item.optInt("gmailDetailVersion",0)==GmailReceipt.QUERY_VERSION)seen.put(id);}else kept.put(item);
             }
             JSONArray nextSeen=new JSONArray();for(int i=Math.max(0,seen.length()-2000);i<seen.length();i++)nextSeen.put(seen.getString(i));
-            return p.edit().putString(ITEMS,kept.toString()).putString(SEEN,nextSeen.toString()).commit();
+            return p.edit().putString(ITEMS,kept.toString()).putString(gmail?GMAIL_SEEN:SEEN,nextSeen.toString()).commit();
         }catch(JSONException|RuntimeException e){return false;}
     }
     static boolean missedBecauseFull(Context c){return prefs(c).getBoolean("full",false);}

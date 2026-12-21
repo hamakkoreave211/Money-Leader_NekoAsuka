@@ -8,13 +8,14 @@ public final class GmailReceiptTest {
         for(String s:new String[]{"ご注文の確認コード","ご注文の発送通知","ご注文のキャンペーン"})
             if(GmailReceipt.parse("order@amazon.co.jp",s,"注文合計：1,234円")!=null)throw new AssertionError("excluded subject");
         if(GmailReceipt.parse("order@amazon.co.jp","ご注文の確認","ログインコード 123456")!=null)throw new AssertionError("excluded content");
-        check("Google Play <googleplay-noreply@google.com>","Google Play のご注文の領収書","支払い金額：1,821円","Google Play","支払い",1821L);
+        check("Google Play <googleplay-noreply@google.com>","Google Play のご注文の領収書","支払い金額：2,345円","Google Play","支払い",2345L);
         check("noreply@paidy.com","ご請求金額のお知らせ","請求額：3,900円","Paidy","請求・支払予定",3900L);
         check("noreply@uber.com","Uber Eats のご注文の確認","注文合計：2,100円","Uber Eats","注文",2100L);
         check("notice@mercari.jp","メルペイ お支払い完了","支払い金額：660円","メルペイ","支払い",660L);
         check("notice@mercari.jp","ご購入ありがとうございます","注文金額：660円","メルカリ","注文",660L);
         check("order@rakuten.co.jp","楽天市場 ご注文の確認","注文合計：880円","楽天市場","注文",880L);
-        check("notice@rakuten.co.jp","楽天ペイ 決済完了","決済金額：880円","楽天ペイ","支払い",880L);
+        if(GmailReceipt.parse("notice@rakuten.co.jp","楽天ペイ 決済完了","決済金額：880円")!=null)throw new AssertionError("inactive Rakuten Pay");
+        check("hobbycenter@kato-train.co.jp","ご注文の確認","注文合計：910円","ホビーセンターカトー（オンライン）","注文",910L);
         check("shopping-order-master@mail.yahoo.co.jp","ご注文の確認","注文合計：910円","Yahoo!ショッピング","注文",910L);
         check("notice@mail.yahoo.co.jp","Yahoo!フリマ 購入完了","注文合計：910円","Yahoo!フリマ","注文",910L);
         check("notice@abc-mart.co.jp","ご注文ありがとうございます","注文合計：3,400円","ABC-MART","注文",3400L);

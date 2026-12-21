@@ -13,7 +13,7 @@ public final class OfficialConnectionsTest {
                 require("https".equals(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null);
             }
         }
-        require(ids.size()==39&&count==37);
+        require(ids.equals(new HashSet<>(java.util.Arrays.asList("resona","yucho","paypay","merpay","gmail","yahoomail")))&&count==6);
         require(OfficialConnections.find("resona").url.startsWith("https://ib.resonabank.co.jp/"));
         require(OfficialConnections.find("yucho").url.startsWith("https://direct3.jp-bank.japanpost.jp/"));
         require(!OfficialConnections.openable(OfficialConnections.find("https://arbitrary.invalid")));
@@ -29,6 +29,6 @@ public final class OfficialConnectionsTest {
         }
         require(AutoSyncPolicy.due(60000,0,false)&&!AutoSyncPolicy.due(99999,40000,false));
         require(AutoSyncPolicy.due(100000,40000,false)&&AutoSyncPolicy.due(10000,40000,false));
-        System.out.println("PASS: 39 official entries, 37 routes, strict IDs, zero authorized API, consent-aware intervals and throttle");
+        System.out.println("PASS: six priority official entries, six routes, strict IDs, zero authorized API, consent-aware intervals and throttle");
     }
 }

@@ -8,6 +8,7 @@ final class GmailDiagnostics {
             case "profile":return "アカウント確認";
             case "list":return "取引メール検索";
             case "message":return "明細の取得";
+            case "body":return "対象メール本文の解析";
             case "save":return "明細保存";
             case "schedule":return "定期取得";
             default:return "Gmail連携";

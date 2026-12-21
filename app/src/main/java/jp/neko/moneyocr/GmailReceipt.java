@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 /** Header/preview transaction classifier. Mail is never payment proof, even from a recognized sender. */
 final class GmailReceipt {
-    static final int QUERY_VERSION=2;
+    static final int QUERY_VERSION=3;
     static final String QUERY="{subject:注文 subject:購入 subject:領収書 subject:支払い subject:支払 subject:決済 subject:請求 subject:返金 subject:払い戻し subject:チャージ subject:ポイント付与 subject:ご利用 subject:利用明細 subject:入金 subject:振込 subject:引落 subject:receipt subject:invoice subject:refund subject:purchase subject:\"order confirmation\" subject:\"payment confirmation\" subject:\"payment received\" subject:\"top up\"} -in:spam -in:trash -in:sent -in:drafts";
     private static final Pattern ADDRESS=Pattern.compile("^(?:([^<>]*)<)?([A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z0-9-]+)>?$");
     private static Pattern p(String s){return Pattern.compile(s,Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);}
@@ -66,6 +66,7 @@ final class GmailReceipt {
         if(domain(d,"sej.co.jp"))return "セブンイレブン";
         if(domain(d,"kfc.co.jp"))return "ケンタッキーフライドチキン";
         if(domain(d,"evastore.jp"))return "EVANGELION STORE";
+        if(address.equals("hobbycenter@kato-train.co.jp"))return "ホビーセンターカトー（オンライン）";
         return null;
     }
     private static final Pattern KNOWN_BRAND=p("amazon|アマゾン|paidy|ペイディ|paypay|ペイペイ|uber|ウーバー|メルカリ|mercari|メルペイ|merpay|楽天|rakuten|yahoo|google play|グーグルプレイ|d払い|au pay|suica|icoca|pasmo|waon|nanaco|famipay|ファミペイ|quicpay|monotaro|モノタロウ|駿河屋|suruga|joshin|abc-mart|bookoff|ブックオフ|mcdonald|マクドナルド|セブンイレブン|セブン-イレブン|kfc|ケンタッキー|ホビーセンターカトー|kato-online|evangelion|evastore|タグアーツ");
@@ -81,7 +82,19 @@ final class GmailReceipt {
         if(has(BANK,s))return "要確認"; // receipt != confirmed bank movement
         return null;
     }
+    static boolean needsBody(ReceiptCandidate r){
+        // Unknown senders and ambiguous subject types never cause a full-message request.
+        return r!=null&&!"その他".equals(r.service)&&!"要確認".equals(r.event)&&
+            (r.amount==null||!r.gmailAmountExplicit||r.detailDate==null||
+                (("注文".equals(r.event)||"支払い".equals(r.event))&&(r.productName==null||r.detailMerchant==null||r.gmailReceiptHash==null)));
+    }
+    static ReceiptCandidate withBody(ReceiptCandidate candidate,String text){
+        if(text==null)return candidate;
+        if(has(FAILED,text))return null;
+        return ReceiptCandidate.enrichGmailReference(candidate,text);
+    }
     static ReceiptCandidate parse(String from,String subject,String snippet){
+
         if(from==null||subject==null||from.length()>500||subject.length()>500||snippet==null||snippet.length()>4000)return null;
         Matcher m=ADDRESS.matcher(from.trim());if(!m.matches())return null;
         String address=m.group(2).toLowerCase(Locale.ROOT);
@@ -92,9 +105,10 @@ final class GmailReceipt {
         String service=service(address,title,preview);
         if(service==null){
             // Do not promote spoofed/ambiguous known brands or general mail.
-            if(has(KNOWN_BRAND,from+" "+title)||!has(OTHER_AMOUNT,preview))return null;
+            if(has(KNOWN_BRAND,from+" "+title)||!has(OTHER_AMOUNT,preview)||!"注文".equals(type))return null;
             service="その他";
         }
+        if(!"その他".equals(service)&&!ReceiptCandidate.activeMailService(service))return null;
         ReceiptCandidate candidate=ReceiptCandidate.fromGmailReference(service,type,title,preview);
         if(candidate==null||candidate.transactionHash!=null)return null;
         // A generic candidate must have an unambiguous amount, except bank-like notices

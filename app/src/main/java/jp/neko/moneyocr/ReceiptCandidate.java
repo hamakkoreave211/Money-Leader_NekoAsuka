@@ -58,6 +58,13 @@ final class ReceiptCandidate {
         add(m,"jp.dreambrain.adiorama","ケンタッキーフライドチキン","ケンタッキーフライドチキン",false);
         SOURCES=Collections.unmodifiableMap(m);
     }
+    private static final Set<String> ACTIVE_PAYMENTS=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("PayPay","Amazon","Paidy","Uber Eats","メルペイ","Google Play")));
+    // Retain historical decoders and labels for existing backups, but prevent
+    // inactive wallets and direct shop app notifications from new collection.
+    static boolean activeSource(String pkg){
+        Source s=SOURCES.get(pkg);return s!=null&&(s.mail||ACTIVE_PAYMENTS.contains(s.service));
+    }
+    static boolean activeMailService(String service){return ACTIVE_PAYMENTS.contains(service)||PURCHASE_SERVICES.contains(service);}
     private static void add(Map<String,Source> m,String pkg,String label,String service,boolean mail){
         m.put(pkg,new Source(pkg,label,service,mail));
     }
@@ -77,7 +84,8 @@ final class ReceiptCandidate {
     final String service,event,origin, fingerprint;
     final Long amount;
     final String transactionHash, transactionDate, transactionTime, merchant, method;
-    String detailDate, dateBasis, productName, detailMerchant, referenceHash, orderId, purchaseHash;
+    String detailDate, dateBasis, productName, detailMerchant, referenceHash, orderId, purchaseHash, gmailReceiptHash;
+    boolean gmailAmountExplicit;
     Long afterBalance;
     private ReceiptCandidate withProof(String id,String date,String time,String merchant,String method){
         ReceiptCandidate result=new ReceiptCandidate(service,event,origin,amount,fingerprint,id,date,time,merchant,method);
@@ -100,8 +108,8 @@ final class ReceiptCandidate {
     /** Mail sender display names are not authenticated. Require a recognizable label in the visible title. */
     private static String mailService(String title){
         String t=title.trim().toLowerCase(Locale.ROOT);
-        String[] names={"amazon.co.jp","amazon","paypay","ペイペイ","paidy","ペイディ","uber eats","ウーバーイーツ","メルペイ","メルカリ","楽天ペイ","d払い","google play","yahoo!ショッピング","yahoo! japan ショッピング","yahooショッピング","yahoo!フリマ","paypayフリマ","モノタロウ","monotaro","駿河屋","joshin web","abc-mart","ブックオフ","bookoff","マクドナルド","セブンイレブン","セブン-イレブン","ケンタッキーフライドチキン","kfc","ホビーセンターカトー(オンライン)","ホビーセンターカトーオンラインショップ","ホビーセンターカトー","katoオンライン","evangelion store","エヴァンゲリオンストア","タグアーツ","東豊精工","au pay","モバイルsuica","suica","モバイルicoca","icoca","モバイルpasmo","pasmo","waon","nanaco","ファミペイ","famipay","楽天edy","quicpay","id決済"};
-        String[] out={"Amazon","Amazon","PayPay","PayPay","Paidy","Paidy","Uber Eats","Uber Eats","メルペイ","メルカリ","楽天ペイ","d払い","Google Play","Yahoo!ショッピング","Yahoo!ショッピング","Yahoo!ショッピング","Yahoo!フリマ","Yahoo!フリマ","モノタロウ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","ブックオフ","マクドナルド","セブンイレブン","セブンイレブン","ケンタッキーフライドチキン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","ホビーセンターカトー（オンライン）","ホビーセンターカトー（オンライン）","ホビーセンターカトー（オンライン）","EVANGELION STORE","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","Suica","ICOCA","ICOCA","PASMO","PASMO","WAON","nanaco","FamiPay","FamiPay","楽天Edy","QUICPay","iD"};
+        String[] names={"amazon.co.jp","amazon","paypay","ペイペイ","paidy","ペイディ","uber eats","ウーバーイーツ","メルペイ","メルカリ","楽天ペイ","d払い","google play","楽天市場","yahoo!ショッピング","yahoo! japan ショッピング","yahooショッピング","yahoo!フリマ","paypayフリマ","モノタロウ","monotaro","駿河屋","joshin web","abc-mart","ブックオフ","bookoff","マクドナルド","セブンイレブン","セブン-イレブン","ケンタッキーフライドチキン","kfc","ホビーセンターカトー(オンライン)","ホビーセンターカトーオンラインショップ","ホビーセンターカトー","katoオンライン","evangelion store","エヴァンゲリオンストア","タグアーツ","東豊精工","au pay","モバイルsuica","suica","モバイルicoca","icoca","モバイルpasmo","pasmo","waon","nanaco","ファミペイ","famipay","楽天edy","quicpay","id決済"};
+        String[] out={"Amazon","Amazon","PayPay","PayPay","Paidy","Paidy","Uber Eats","Uber Eats","メルペイ","メルカリ","楽天ペイ","d払い","Google Play","楽天市場","Yahoo!ショッピング","Yahoo!ショッピング","Yahoo!ショッピング","Yahoo!フリマ","Yahoo!フリマ","モノタロウ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","ブックオフ","マクドナルド","セブンイレブン","セブンイレブン","ケンタッキーフライドチキン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","ホビーセンターカトー（オンライン）","ホビーセンターカトー（オンライン）","ホビーセンターカトー（オンライン）","EVANGELION STORE","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","Suica","ICOCA","ICOCA","PASMO","PASMO","WAON","nanaco","FamiPay","FamiPay","楽天Edy","QUICPay","iD"};
         for(int i=0;i<names.length;i++){
             String name=names[i];
             if(t.equals(name)||t.startsWith(name+" ")||t.startsWith(name+":")||t.startsWith(name+"：")||t.startsWith(name+"【")||t.startsWith("【"+name+"】"))return out[i];
@@ -182,20 +190,54 @@ final class ReceiptCandidate {
     static ReceiptCandidate fromGmailReference(String service,String event,String subject,String preview){
         if(!validService(service))return null;
         String text=normalized(subject)+"\n"+normalized(preview);
-        Long value="要確認".equals(event)?null:referenceAmount(event,text);
+        GmailDetails.Extracted detail=GmailDetails.extract(event,preview);
+        Long value=("要確認".equals(event)||"ポイント".equals(event))?null:detail.amountLabel?detail.amount:referenceAmount(event,text);
         ReceiptCandidate r=new ReceiptCandidate(service,event,"Gmail API（取引メール）",value,hash(text));
-        details(r,text);
-        if("Amazon".equals(service)&&"注文".equals(event))
-            r.orderId=field(text,"注文番号|注文ID","[0-9]{3}-[0-9]{7}-[0-9]{7}");
-        if(PURCHASE_SERVICES.contains(service)&&"注文".equals(event)){
-            String order=field(text,"注文番号|注文ID|購入ID|注文識別番号","[A-Za-z0-9][A-Za-z0-9._-]{5,127}");
-            if(order!=null)r.purchaseHash=hash("purchase:"+service+":"+order);
-        }
-        if("PayPay".equals(service)&&"支払い".equals(event)){
-            String id=field(text,"取引番号","[A-Za-z0-9-]{8,128}");
-            if(id!=null)r.referenceHash=hash("paypay:"+id);
-        }
+        r.gmailAmountExplicit=detail.amountLabel&&detail.amount!=null;
+        if(!detail.conflict)applyGmailDetails(r,detail);
         return r;
+    }
+    /** Enrich from a single bounded text part; conflicting amounts remain unknown. */
+    static ReceiptCandidate enrichGmailReference(ReceiptCandidate base,String body){
+        if(base==null||!"Gmail API（取引メール）".equals(base.origin)||base.transactionHash!=null||body==null)return base;
+        GmailDetails.Extracted d=GmailDetails.extract(base.event,body);
+        boolean conflict=d.conflict||base.gmailAmountExplicit&&d.amount!=null&&!d.amount.equals(base.amount);
+        Long value=conflict?null:d.amountLabel?d.amount:base.amount;
+        ReceiptCandidate r=new ReceiptCandidate(base.service,base.event,base.origin,value,base.fingerprint);
+        if(conflict)return r;
+        r.gmailAmountExplicit=d.amount!=null||base.gmailAmountExplicit;
+        // Full fields must agree with any already extracted preview fields.
+        r.detailDate=agree(base.detailDate,d.date);
+        r.dateBasis=r.detailDate==null?null:d.date!=null?d.basis:base.dateBasis;
+        r.productName=agree(base.productName,d.product);
+        r.detailMerchant=agree(base.detailMerchant,d.merchant);
+        ReceiptCandidate full=new ReceiptCandidate(base.service,base.event,base.origin,value,base.fingerprint);
+        applyGmailDetails(full,d);
+        r.referenceHash=agree(base.referenceHash,full.referenceHash);
+        r.orderId=agree(base.orderId,full.orderId);
+        r.purchaseHash=agree(base.purchaseHash,full.purchaseHash);
+        r.gmailReceiptHash=agree(base.gmailReceiptHash,full.gmailReceiptHash);
+        return r;
+    }
+    private static String agree(String old,String value){
+        return old==null?value:value==null||old.equals(value)?old:null;
+    }
+    private static void applyGmailDetails(ReceiptCandidate r,GmailDetails.Extracted d){
+        r.detailDate=d.date;r.dateBasis=d.date==null?null:d.basis;
+        r.productName=d.product;r.detailMerchant=d.merchant;
+        if("Amazon".equals(r.service)&&"注文".equals(r.event)&&d.orderId!=null&&d.orderId.matches("[0-9]{3}-[0-9]{7}-[0-9]{7}"))
+            r.orderId=d.orderId;
+        if(PURCHASE_SERVICES.contains(r.service)&&"注文".equals(r.event)&&d.orderId!=null)
+            r.purchaseHash=hash("purchase:"+r.service+":"+d.orderId);
+        if("PayPay".equals(r.service)&&"支払い".equals(r.event)&&d.transactionId!=null&&d.transactionId.matches("[A-Za-z0-9-]{8,128}"))
+            r.referenceHash=hash("paypay:"+d.transactionId);
+        // Scoped hash only, never the raw reference for new providers. Refund/charge/payment identities
+        // cannot share an order identifier, since a single order can generate multiple movements.
+        String id="注文".equals(r.event)?d.orderId:d.transactionId;
+        if(id==null&&"請求・支払予定".equals(r.event))id=d.receiptHashId;
+        if(id==null&&"支払い".equals(r.event)&&"Google Play".equals(r.service)&&d.orderId!=null&&d.orderId.matches("GPA[.][0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{5}(?:[.][.][0-9]+)?"))id=d.orderId;
+        if(id!=null&&!"その他".equals(r.service))
+            r.gmailReceiptHash=hash("gmail-reference:"+r.service+":"+r.event+":"+id);
     }
     private static Long explicitNonnegative(String raw){
         if(raw==null)return null;

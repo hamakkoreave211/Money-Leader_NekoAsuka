@@ -233,10 +233,7 @@ public final class LedgerActivity extends Activity {
             case "resona": url="https://www.resonabank.co.jp/direct/faq/faq_mygate_0117.html";break;
             case "yucho": url="https://faq.jp-bank.japanpost.jp/faq_detail.html?category=102&id=134&page=1";break;
             case "paypay": url="https://paypay.ne.jp/help/c0447/";break;
-            case "googleplay": url="https://support.google.com/googleplay/answer/2850369?hl=ja";break;
-            case "paidy": url="https://cs-support.paidy.com/support/solutions/articles/150000040581";break;
             case "merpay": url="https://help.jp.mercari.com/guide/articles/746/";break;
-            case "ubereats": url="https://help.uber.com/ja-JP/ubereats/restaurants/article/%E9%A0%98%E5%8F%8E%E6%9B%B8%E3%82%84%E3%83%A1%E3%83%BC%E3%83%AB%E3%81%8C%E5%B1%8A%E3%81%8B%E3%81%AA%E3%81%84?nodeId=8a0ddeab-b2f0-44f3-af77-bf2ecf0afb99";break;
             default: error(reply,id,"公式手順が未確認です。");return;
         }
         try{

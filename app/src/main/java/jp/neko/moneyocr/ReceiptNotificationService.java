@@ -50,13 +50,14 @@ public final class ReceiptNotificationService extends NotificationListenerServic
         try{
             String pkg=sbn.getPackageName();long time=sbn.getPostTime();
             // Filter the fixed allowlist before accessing any message content.
-            if(!ReceiptCandidate.SOURCES.containsKey(pkg)||time<since)return;
+            if(!ReceiptCandidate.SOURCES.containsKey(pkg)||time<since||!ReceiptCandidate.activeSource(pkg))return;
             Notification n=sbn.getNotification();
             if(n==null||(n.flags&(Notification.FLAG_GROUP_SUMMARY|Notification.FLAG_ONGOING_EVENT))!=0||n.extras==null)return;
             Bundle extra=n.extras;
             CharSequence title=extra.getCharSequence(Notification.EXTRA_TITLE),body=extra.getCharSequence(Notification.EXTRA_BIG_TEXT);
             if(body==null)body=extra.getCharSequence(Notification.EXTRA_TEXT);
             ReceiptCandidate candidate=ReceiptCandidate.fromNotification(pkg,title==null?"":title.toString(),body==null?"":body.toString());
+            if(candidate!=null&&!ReceiptCandidate.activeMailService(candidate.service))return;
             if(candidate!=null)ReceiptInbox.add(this,candidate,pkg+"\n"+sbn.getKey()+"\n"+time,time,pkg);
         }catch(RuntimeException ignored){/* no raw notification logging */}
     }
