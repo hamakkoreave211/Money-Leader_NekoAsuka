@@ -340,8 +340,7 @@ final class ReceiptCandidate {
     private static Long explicitNonnegative(String raw){
         if(raw==null)return null;
         String v=raw.replace("¥","").replace("￥","").replace("円","").trim();
-        if(!v.matches("(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)"))return null;
-        try{long n=Long.parseLong(v.replace(",",""));return n>=0&&n<=999999999L?n:null;}catch(NumberFormatException ignored){return null;}
+        long n=LedgerNative.parseAmount(v);return n>=0?n:null;
     }
     private static String field(String text,String label,String value){
         Matcher m=Pattern.compile("(?m)^\\s*(?:"+label+")\\s*[:：]\\s*("+value+")[ \\t]*$").matcher(text);
@@ -400,8 +399,7 @@ final class ReceiptCandidate {
         Matcher m=MONEY.matcher(text);
         while(m.find()){
             String number=m.group(1)!=null?m.group(1):m.group(2);
-            if(!number.matches("(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)"))continue;
-            try{long v=Long.parseLong(number.replace(",",""));if(v>0&&v<=999999999L)values.add(v);}catch(NumberFormatException ignored){}
+            long v=LedgerNative.parseAmount(number);if(v>0)values.add(v);
         }
         return values.size()==1?values.iterator().next():null;
     }
