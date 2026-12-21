@@ -29,21 +29,40 @@ final class LogoBranchStyle {
         switch(name){
             case "ホビーセンターカトー":return new int[]{0xffffffff,0xff033701};
             case "モノタロウ":return new int[]{0xffd71920,0xfffff2c7};
-            case "Yahooショッピング":case "Yahoo!フリマ":return new int[]{0xffef1630,0xffffffff};
+            case "Yahooショッピング":return new int[]{0xffef1630,0xffffffff};
+            case "Yahoo!フリマ":return new int[]{0xffef1630,0xffffffff};
             case "マクドナルド":return new int[]{0xffffcb05,0xffdf0804};
             case "セブンイレブン":return new int[]{0xff106a2e,0xffffffff};
             case "Google Play":return new int[]{0xff252525,0xffffffff};
-            case "Amazon":return new int[]{0xff232323,0xfffff2c7};
-            case "Uber Eats":return new int[]{0xffffffff,0xff178e35};
+            case "Amazon":return new int[]{0xff382416,0xfffff2c7};
+            case "Uber Eats":return new int[]{0xff172014,0xff42bd25};
             case "メルカリ":return new int[]{0xffffffff,0xffe93636};
-            case "ABC-MART":return new int[]{0xffd72019,0xfffce807};
+            case "ABC-MART":return new int[]{0xffa51a18,0xfffce807};
             case "ケンタッキーフライドチキン":return new int[]{0xff171717,0xffffffff};
-            case "EVANGELION STORE":return new int[]{0xffffffff,0xff460076};
+            case "EVANGELION STORE":return new int[]{0xffe8d6ff,0xff460076};
             case "ブックオフ":return new int[]{0xff174a93,0xffffe332};
             case "駿河屋":return new int[]{0xff183d9b,0xffffffff};
-            case "タグアーツ":return new int[]{0xffffffff,0xff459fa2};
-            case "東豊精工":return new int[]{0xffffffff,0xff7cabe0};
+            case "タグアーツ":return new int[]{0xff59341b,0xffa4dfdc};
+            case "東豊精工":return new int[]{0xff183d9b,0xffc8def5};
             case "Joshin web":return new int[]{0xffffffff,0xffe90e0e};
+            case "PayPay":return new int[]{0xffffffff,0xffed1528};
+            case "Paidy":return new int[]{0xffd61355,0xfffce0e8};
+            case "メルペイ":return new int[]{0xff007e83,0xfffff8e6};
+            case "楽天ペイ":return new int[]{0xffb70017,0xfffce2dc};
+            case "d払い":return new int[]{0xffffffff,0xffb90027};
+            case "au PAY":return new int[]{0xffffffff,0xffed4b0a};
+            case "Suica":return new int[]{0xffffffff,0xff25852e};
+            case "ICOCA":return new int[]{0xff154b9b,0xffdcf4fb};
+            case "PASMO":return new int[]{0xffdf1367,0xfff3edf0};
+            case "WAON":return new int[]{0xff193780,0xffdcf4fb};
+            case "nanaco":return new int[]{0xff171717,0xfffff4b5};
+            case "楽天Edy":return new int[]{0xff252525,0xffffffff};
+            case "FamiPay":return new int[]{0xff006d37,0xffffffff};
+            case "QUICPay":return new int[]{0xff182b8e,0xffd9f0ff};
+            case "iD":return new int[]{0xff27211d,0xffffe641};
+            case "りそな銀行":return new int[]{0xff17672a,0xfff1f9d0};
+            case "ゆうちょ銀行":return new int[]{0xffffffff,0xff188332};
+            case "その他電子決済":return new int[]{0xff59341b,0xfffff3d9};
             default:return new int[]{0xff292929,0xffffffff};
         }
     }

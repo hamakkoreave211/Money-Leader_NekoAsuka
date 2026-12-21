@@ -82,8 +82,8 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
                          c.left<b.left-1||c.right>b.right+1||c.bottom>b.bottom+1||c.top<m.top)return 'FAIL geometry '+name;
                       const style=getComputedStyle(caption);
                       if(style.fontWeight!=='900'||ink&&style.color!==ink||bg&&getComputedStyle(badge).backgroundColor!==bg)return 'FAIL palette '+name;
-                      if(name.startsWith('Yahoo!')&&!getComputedStyle(im).filter.includes('ledger-yahoo-red'))return 'FAIL red '+name;
-                      if(name==='モノタロウ'&&!getComputedStyle(im).filter.includes('ledger-monotaro-cream'))return 'FAIL cream '+name;
+                      if(!im.getAttribute('data-flat-artwork'))return 'WAIT';
+                      if(getComputedStyle(im).filter!=='none')return 'FAIL decorated filter '+name;
                     }
                     table.remove();return 'PASS';
                   }catch(e){return 'WAIT '+e.message;}

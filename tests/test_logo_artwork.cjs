@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),cp=require('node:child_process');
+const a='app/src/main/assets/',j='app/src/main/java/jp/neko/moneyocr/';
+const c={};vm.createContext(c);vm.runInContext(fs.readFileSync(a+'ledger-logo-artwork.js','utf8'),c);
+const {profiles,inkAlpha}=c.ledgerLogoArtwork,manifest=JSON.parse(fs.readFileSync(a+'logos/manifest.json'));
+const native=fs.readFileSync(j+'LogoArtwork.java','utf8');
+for(const slug of [...Object.values(manifest),'katoonline']){
+ const p=profiles[slug];assert(p,slug);
+ const [l,t,r,b,mode]=p;assert(l>=0&&t>=0&&r<=512&&b<=160&&r>l&&b>t,slug);
+ assert(native.includes('case "'+slug+'":return new Profile('+[l,t,r,b].join(',')+',"'+mode+'");'),slug+' native profile mismatch');
+}
+assert(profiles.katoonline[3]<120);assert(profiles.waon[3]<70);
+assert.equal(inkAlpha('light',255,255,255),0);assert.equal(inkAlpha('red',245,30,30),0);assert.equal(inkAlpha('kato',0,55,0),0);
+assert.equal(inkAlpha('kato',255,255,255),255);assert.equal(inkAlpha('light',20,50,90),255);assert.equal(inkAlpha('red',250,210,30),255);
+assert.equal(inkAlpha('blue',160,190,230),0);assert.equal(inkAlpha('tag',110,230,220),0);
+assert(fs.readFileSync(a+'index.html','utf8').includes('window.ledgerLogoArtwork.apply(image)'));
+console.log('PASS: all original artwork crop/key profiles mirrored in Java and JS; background and icon preservation');

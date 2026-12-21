@@ -1,7 +1,6 @@
 package jp.neko.moneyocr;
 
 import android.graphics.Canvas;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Base64;
@@ -80,12 +79,12 @@ final class ReportPdf {
                 if(!slug.matches("[a-z]+"))continue;
                 try(java.io.InputStream image=assets.open("logos/"+slug+".webp")){
                     Bitmap bitmap=BitmapFactory.decodeStream(image);
-                    if(bitmap!=null&&bitmap.getWidth()<=512&&bitmap.getHeight()<=160)logos.put(key,bitmap);
+                    if(bitmap!=null&&bitmap.getWidth()<=512&&bitmap.getHeight()<=160)logos.put(key,flatArtwork(bitmap,slug));
                 }catch(IOException ignored){}
             }
         }catch(IOException|JSONException ignored){}
         try(java.io.InputStream in=assets.open("logos/katoonline.webp")){
-            Bitmap online=BitmapFactory.decodeStream(in);if(online!=null)logos.put("KATO-online",online);
+            Bitmap online=BitmapFactory.decodeStream(in);if(online!=null)logos.put("KATO-online",flatArtwork(online,"katoonline"));
         }catch(IOException ignored){}
     }
     private void loadLogos(JSONObject values){
@@ -105,27 +104,37 @@ final class ReportPdf {
     }
     private String retailerName(String value){return LogoBranchStyle.name(value);}
     private String retailerBranch(String value,String name){return LogoBranchStyle.branch(value,name);}
+    private Bitmap flatArtwork(Bitmap source,String slug){
+        LogoArtwork.Profile p=LogoArtwork.profile(slug);if(p==null)return source;
+        int w=Math.min(p.right,source.getWidth())-p.left,h=Math.min(p.bottom,source.getHeight())-p.top;
+        if(w<1||h<1)return source;
+        int[] pixels=new int[w*h];source.getPixels(pixels,0,w,p.left,p.top,w,h);int count=0;
+        for(int i=0;i<pixels.length;i++){pixels[i]=LogoArtwork.foreground(p.mode,pixels[i]);if((pixels[i]>>>24)>150)count++;}
+        if(count<w*h*.025||count>w*h*.9)return source;
+        Bitmap result=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);source.recycle();return result;
+    }
     private void storeBadgeAt(Canvas c,String name,String branch,float x,float cy,float width){
         Bitmap im=logos.get(name);
         if(name.equals("ホビーセンターカトー")&&branch.equals("オンライン")&&!customLogos.contains(name)&&logos.containsKey("KATO-online"))im=logos.get("KATO-online");
-        if(im==null){fittedAt(c,name+LogoBranchStyle.caption(branch),x+width/2,cy,BOOK_SIZE,width,INK,true,Paint.Align.CENTER);return;}
+        if(im==null){fittedAt(c,name+(branch.isEmpty()?"":LogoBranchStyle.caption(branch)),x+width/2,cy,BOOK_SIZE,width,INK,true,Paint.Align.CENTER);return;}
         float w=Math.min(LOGO_WIDTH,Math.max(.5f,width-4)),h=w*LOGO_HEIGHT/LOGO_WIDTH,cx=x+width/2,top=cy-h/2;
         RectF bounds=new RectF(cx-w/2,top,cx+w/2,top+h);int[] colors=LogoBranchStyle.colors(name);
-        paint.setColor(colors[1]);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,h*.16f,h*.16f,paint);
-        c.save();Path border=new Path();border.addRoundRect(bounds,h*.16f,h*.16f,Path.Direction.CW);c.clipPath(border);
+        paint.setColor(colors[1]);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,h*.1f,h*.1f,paint);
+        c.save();Path border=new Path();border.addRoundRect(bounds,h*.1f,h*.1f,Path.Direction.CW);c.clipPath(border);
         paint.setColor(Color.WHITE);paint.setFilterBitmap(true);
-        float imgW=w,imgH=h*.68f;
-        if(customLogos.contains(name)){float scale=Math.min(imgW/im.getWidth(),imgH/im.getHeight());imgW=im.getWidth()*scale;imgH=im.getHeight()*scale;}
-        float[] matrix=customLogos.contains(name)?null:LogoBranchStyle.matrix(name);
-        if(matrix!=null)paint.setColorFilter(new ColorMatrixColorFilter(matrix));
-        c.drawBitmap(im,null,new RectF(cx-imgW/2,top+h*.34f-imgH/2,cx+imgW/2,top+h*.34f+imgH/2),paint);
-        paint.setColorFilter(null);
-        String label=LogoBranchStyle.caption(branch);float size=h*.297f;
-        Typeface bold=Typeface.DEFAULT_BOLD;
-        float base=inkBaseline(label,top+h*.84f,size,bold);
-        paint.setTypeface(bold);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);
-        paint.setFakeBoldText(true);paint.setTextScaleX(Math.min(1.26f,w*.91f/Math.max(.1f,paint.measureText(label))));paint.setColor(colors[0]);
-        c.drawText(label,cx,base,paint);paint.setFakeBoldText(false);paint.setTextScaleX(1f);c.restore();
+        float imgW=w*.92f,imgH=h*(branch.isEmpty()?.88f:.60f);
+        float scale=Math.min(imgW/im.getWidth(),imgH/im.getHeight());imgW=im.getWidth()*scale;imgH=im.getHeight()*scale;
+        float imgY=branch.isEmpty()?cy:top+h*.34f;
+        c.drawBitmap(im,null,new RectF(cx-imgW/2,imgY-imgH/2,cx+imgW/2,imgY+imgH/2),paint);
+        if(!branch.isEmpty()){
+            String label=LogoBranchStyle.caption(branch);float size=h*.30f;
+            Typeface bold=KATO_LABEL;
+            float base=inkBaseline(label,top+h*.80f,size,bold);
+            paint.setTypeface(bold);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);
+            paint.setFakeBoldText(true);paint.setTextScaleX(Math.min(1.26f,w*.90f/Math.max(.1f,paint.measureText(label))));paint.setColor(colors[0]);
+            c.drawText(label,cx,base,paint);paint.setFakeBoldText(false);paint.setTextScaleX(1f);
+        }
+        c.restore();paint.setColor(colors[0]);paint.setStrokeWidth(Math.min(.4f,h*.04f));paint.setStyle(Paint.Style.STROKE);c.drawRoundRect(bounds,h*.1f,h*.1f,paint);paint.setStyle(Paint.Style.FILL);
     }
     private float imageWidth(Bitmap im,float size){return Math.min(size*8f, size*1.12f*im.getWidth()/im.getHeight());}
     private void imageLabel(Canvas c,Bitmap im,float x,float baseline,float size,float width){
@@ -141,13 +150,7 @@ final class ReportPdf {
         Bitmap im=logos.get(value);float full=im==null?measure(value,size)+8:LOGO_WIDTH+4;
         float fitted=Math.min(width,full),left=center?x+(width-fitted)/2:x;
         if(im!=null){
-            if(LogoBranchStyle.online(value)){storeBadgeAt(c,value,"オンライン",left,cy,fitted);return;}
-            // Only exceptional narrow slots shrink the entire frame; the normal
-            // store/brand cell always has a full-size 52 x 13 pt badge.
-            float w=Math.max(.5f,Math.min(fitted-4,LOGO_WIDTH)),h=w*LOGO_HEIGHT/LOGO_WIDTH;
-            if(customLogos.contains(value)){float scale=Math.min(w/im.getWidth(),h/im.getHeight());w=im.getWidth()*scale;h=im.getHeight()*scale;}
-            paint.setColor(Color.WHITE);paint.setStyle(Paint.Style.FILL);paint.setFilterBitmap(true);
-            c.drawBitmap(im,null,new RectF(left+(fitted-w)/2,cy-h/2,left+(fitted+w)/2,cy+h/2),paint);return;
+            storeBadgeAt(c,value,LogoBranchStyle.online(value)?"オンライン":"",left,cy,fitted);return;
         }
         float half=(size+2f)/2;
         RectF bounds=new RectF(left,cy-half,left+fitted,cy+half);

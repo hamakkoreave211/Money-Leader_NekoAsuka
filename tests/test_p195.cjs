@@ -793,7 +793,7 @@ assert.equal(run("merchantPlate('ホビーセンターカトー オンライン'
 assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'【オンライン】');
 assert.match(brandsNative,/LOGO_WIDTH=52f, LOGO_HEIGHT=13f/);
 assert.match(brandsNative,/h=w\*LOGO_HEIGHT\/LOGO_WIDTH/);
-assert.match(brandsNative,/left\+\(fitted-w\)\/2,cy-h\/2,left\+\(fitted\+w\)\/2,cy\+h\/2/);
+assert.match(brandsNative,/storeBadgeAt\(c,value,LogoBranchStyle.online\(value\)/);
 assert.match(brandsNative,/firstCenter=y\+height\/2-\(lines.size\(\)-1\)\*BOOK_LINE\/2/);
 assert.match(brandsNative,/l.add\(b.name\);l.addAll\(wrap\(suffix.trim\(\),width,BOOK_SIZE\)\)/);
 // 1.0.98: fixed centered captions, online/physical distinction and shared revised palette.

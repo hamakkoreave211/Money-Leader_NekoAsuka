@@ -94,7 +94,7 @@ public final class LedgerActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-notifications.js").equals(url) || (ORIGIN + "/assets/ledger-service-reconcile.js").equals(url) || (ORIGIN + "/assets/ledger-auto-delta.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-import.js").equals(url) || (ORIGIN + "/assets/ledger-bank-import.js").equals(url) || (ORIGIN + "/assets/ledger-export-import.js").equals(url) || (ORIGIN + "/assets/ledger-projection-audit.js").equals(url)
+                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-logo-artwork.js").equals(url) || (ORIGIN + "/assets/ledger-notifications.js").equals(url) || (ORIGIN + "/assets/ledger-service-reconcile.js").equals(url) || (ORIGIN + "/assets/ledger-auto-delta.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-import.js").equals(url) || (ORIGIN + "/assets/ledger-bank-import.js").equals(url) || (ORIGIN + "/assets/ledger-export-import.js").equals(url) || (ORIGIN + "/assets/ledger-projection-audit.js").equals(url)
                     || (ORIGIN + "/assets/ledger-official-sync.js").equals(url)
                     || (ORIGIN + "/assets/ledger-official-transaction.js").equals(url) || (ORIGIN + "/assets/ledger-pen-ja.ttf").equals(url) || ((request.getUrl().getScheme().equals("https")) && "appassets.androidplatform.net".equals(request.getUrl().getHost()) && url.matches(java.util.regex.Pattern.quote(ORIGIN)+"/assets/logos/[a-z]+\\.webp"))) {
                     WebResourceResponse response = loader.shouldInterceptRequest(request.getUrl());
@@ -231,8 +231,10 @@ public final class LedgerActivity extends Activity {
                     catch(Exception e){error(reply,id,"定期連携状態を確認できませんでした。");}
                     break;
                 case "chatHandoff":
-                    if(busy()||msg.has("data")){error(reply,id,"別の処理中か、依頼形式が不正です。");break;}
-                    openChatHandoff(id,reply);break;
+                    if(busy()){error(reply,id,"別の処理中です。");break;}
+                    String target=msg.has("data")?ChatHandoff.normalizeTarget(msg.opt("data")):null;
+                    if(msg.has("data")&&target==null){error(reply,id,"連携先URLが不正です。");break;}
+                    openChatHandoff(id,reply,target);break;
                 case "chatSyncCheck": case "chatSyncDisconnect":
                     if(busy()){error(reply,id,"別の処理が実行中です。");break;}
                     runChatLink(id,reply,null,"chatSyncDisconnect".equals(type));break;
@@ -410,7 +412,7 @@ public final class LedgerActivity extends Activity {
     }
     // A fixed, non-sensitive brief: no ledger contents, session tokens or account
     // credentials cross the application boundary. ChatGPT must receive a user turn.
-    private void openChatHandoff(String id,JavaScriptReplyProxy reply){
+    private void openChatHandoff(String id,JavaScriptReplyProxy reply,String target){
         final String prompt=ChatHandoff.PROMPT;
         // Explicit user action, fixed nonsensitive request only. Keep a paste
         // fallback ready even if the receiver accepts but ignores EXTRA_TEXT.
@@ -420,6 +422,17 @@ public final class LedgerActivity extends Activity {
             android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
             if(clipboard!=null){clipboard.setPrimaryClip(clip);copied=true;}
         }catch(RuntimeException unavailable){ /* Sharing can still work. */ }
+        if(target!=null){
+            if(!copied){error(reply,id,"依頼文をコピーできませんでした。");return;}
+            try{
+                startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(target)).addCategory(Intent.CATEGORY_BROWSABLE));
+                send(reply,new JSONObject().put("id",id).put("mode","target_clipboard").toString());
+            }catch(Exception unavailable){
+                try{send(reply,new JSONObject().put("id",id).put("mode","target_copied_only").toString());}
+                catch(Exception ignored){error(reply,id,"依頼文をコピーしましたが指定チャットを開けませんでした。");}
+            }
+            return;
+        }
         try{
             Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain")
                 .setPackage(ChatHandoff.PACKAGE).putExtra(Intent.EXTRA_TEXT,prompt);
