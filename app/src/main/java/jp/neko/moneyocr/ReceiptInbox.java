@@ -11,7 +11,7 @@ import java.util.Set;
 /** Device-local durable handoff. Dequeue only after the ledger's own save succeeds. */
 final class ReceiptInbox {
     static final int LIMIT=500;
-    private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen", GMAIL_SEEN="gmail_seen_v6";
+    private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen", GMAIL_SEEN="gmail_seen_v7";
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
     static synchronized long activate(Context c){
         SharedPreferences p=prefs(c);
@@ -77,7 +77,10 @@ final class ReceiptInbox {
             if(candidate.referenceHash!=null)details.put("paypayHash",candidate.referenceHash);
             if(candidate.orderId!=null)details.put("amazonOrderId",candidate.orderId);
             if(candidate.purchaseHash!=null)details.put("purchaseHash",candidate.purchaseHash);
-            if(stable&&candidate.gmailReceiptHash!=null)details.put("gmailReceiptHash",candidate.gmailReceiptHash);
+            if(candidate.gmailReceiptHash!=null){
+                if(stable)details.put("gmailReceiptHash",candidate.gmailReceiptHash);
+                else if(candidate.transactionHash==null)details.put("channelReceiptHash",candidate.gmailReceiptHash);
+            }
             if(candidate.deliveryCarrier!=null)details.put("deliveryCarrier",candidate.deliveryCarrier);
             if(candidate.shippingFee!=null)details.put("shippingFee",candidate.shippingFee);
             if(candidate.codFee!=null)details.put("codFee",candidate.codFee);

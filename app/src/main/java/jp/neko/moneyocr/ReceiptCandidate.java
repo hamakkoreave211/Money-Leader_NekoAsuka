@@ -106,7 +106,18 @@ final class ReceiptCandidate {
             ref.detailDate=c.detailDate;ref.dateBasis=c.dateBasis;ref.detailMerchant=c.detailMerchant;
             ref.productName=c.productName;ref.referenceHash=c.referenceHash;
             ref.purchaseHash=c.purchaseHash;ref.orderId=c.orderId;
-            return ref;
+            c=ref;
+        }
+        if(c.transactionHash==null&&!DeliveryMail.isCarrier(c.service)){
+            GmailDetails.Extracted d=GmailDetails.extract(c.service,c.event,normalized(title)+"\n"+normalized(body));
+            if(!d.conflict&&d.amountLabel&&d.amount!=null&&d.amount.equals(c.amount)){
+                c.gmailReceiptHash=sharedReceiptHash(c.service,c.event,d);
+                if("PayPay".equals(c.service)){
+                    String exact=payPayReference(c.event,d);
+                    if(exact!=null&&(c.referenceHash==null||exact.equals(c.referenceHash)))c.referenceHash=exact;
+                }
+                if(c.detailDate==null&&d.date!=null){c.detailDate=d.date;c.dateBasis=d.basis;}
+            }
         }
         return c;
     }
@@ -197,9 +208,9 @@ final class ReceiptCandidate {
         }
         // Explicit receipt identifiers are reference-only unless the existing
         // complete direct-app proof below succeeds. Never treat a mail as payment proof.
-        if(service.equals("PayPay")&&candidate.event.equals("支払い")){
-            String id=field(text,"取引番号","[A-Za-z0-9-]{8,128}");
-            if(id!=null)candidate.referenceHash=hash("paypay:"+id);
+        if(service.equals("PayPay")){
+            GmailDetails.Extracted detail=GmailDetails.extract(service,candidate.event,text);
+            if(!detail.conflict)candidate.referenceHash=payPayReference(candidate.event,detail);
         }
         if(service.equals("Amazon")&&candidate.event.equals("注文"))
             candidate.orderId=field(text,"注文番号|注文ID","[0-9]{3}-[0-9]{7}-[0-9]{7}");
@@ -309,15 +320,22 @@ final class ReceiptCandidate {
             r.orderId=d.orderId;
         if(PURCHASE_SERVICES.contains(r.service)&&"注文".equals(r.event)&&d.orderId!=null)
             r.purchaseHash=hash("purchase:"+r.service+":"+d.orderId);
-        if("PayPay".equals(r.service)&&"支払い".equals(r.event)&&d.transactionId!=null&&d.transactionId.matches("[A-Za-z0-9-]{8,128}"))
-            r.referenceHash=hash("paypay:"+d.transactionId);
-        // Scoped hash only, never the raw reference for new providers. Refund/charge/payment identities
-        // cannot share an order identifier, since a single order can generate multiple movements.
-        String id="注文".equals(r.event)?d.orderId:d.transactionId;
-        if(id==null&&"請求・支払予定".equals(r.event))id=d.receiptHashId;
-        if(id==null&&"支払い".equals(r.event)&&"Google Play".equals(r.service)&&d.orderId!=null&&d.orderId.matches("GPA[.][0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{5}(?:[.][.][0-9]+)?"))id=d.orderId;
-        if(id!=null&&!"その他".equals(r.service))
-            r.gmailReceiptHash=hash("gmail-reference:"+r.service+":"+r.event+":"+id);
+        if("PayPay".equals(r.service))r.referenceHash=payPayReference(r.event,d);
+        r.gmailReceiptHash=sharedReceiptHash(r.service,r.event,d);
+    }
+    private static String payPayReference(String event,GmailDetails.Extracted d){
+        // Refund IDs must explicitly identify the refund, not the original payment.
+        String id="返金".equals(event)?d.refundId:("支払い".equals(event)||"チャージ".equals(event))?d.transactionId:null;
+        return id!=null&&id.matches("[A-Za-z0-9-]{8,128}")?hash("paypay:"+id):null;
+    }
+    private static String sharedReceiptHash(String service,String event,GmailDetails.Extracted d){
+        // Retain the original Gmail namespace for compatibility, now also used
+        // by recognized, reference-only Android notifications. Separate event types.
+        if("その他".equals(service)||!Arrays.asList("支払い","注文","返金","チャージ","請求・支払予定").contains(event))return null;
+        String id="注文".equals(event)?d.orderId:"返金".equals(event)?d.refundId:d.transactionId;
+        if(id==null&&"請求・支払予定".equals(event))id=d.receiptHashId;
+        if(id==null&&"支払い".equals(event)&&"Google Play".equals(service)&&d.orderId!=null&&d.orderId.matches("GPA[.][0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{5}(?:[.][.][0-9]+)?"))id=d.orderId;
+        return id==null?null:hash("gmail-reference:"+service+":"+event+":"+id);
     }
     private static Long explicitNonnegative(String raw){
         if(raw==null)return null;
@@ -349,7 +367,7 @@ final class ReceiptCandidate {
         }catch(RuntimeException ignored){}
     }
     private static Long referenceAmount(String event,String text){
-        String label=event.equals("注文")?"注文合計|注文金額|合計金額|合計":event.equals("支払い")?"支払い金額|お支払い金額|決済金額|支払金額|ご利用金額|利用金額":event.equals("返金")?"返金金額|返金額":null;
+        String label=event.equals("注文")?"注文合計|注文金額|合計金額|合計":event.equals("支払い")?"支払い金額|お支払い金額|決済金額|支払金額|ご利用金額|利用金額":event.equals("返金")?"返金金額|返金額":event.equals("チャージ")?"チャージ金額|チャージ額":null;
         if(label==null)return amount(text);
         Matcher m=Pattern.compile("(?m)^[ \\t]*(?:"+label+")[ \\t]*[:：][ \\t]*(.*)$").matcher(text);
         Set<Long> values=new LinkedHashSet<>();boolean found=false;

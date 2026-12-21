@@ -21,7 +21,7 @@ final class GmailDetails {
     static final class Extracted {
         Long amount;
         boolean amountLabel,conflict;
-        String date,basis,product,merchant,orderId,transactionId,receiptHashId;
+        String date,basis,product,merchant,orderId,transactionId,refundId,receiptHashId;
     }
     static String normal(String input){
         if(input==null)return "";
@@ -136,7 +136,8 @@ final class GmailDetails {
             Set<String> ids=new LinkedHashSet<>();while(order.find())ids.add(order.group(1));
             if(ids.size()==1)r.orderId=ids.iterator().next();
         }
-        r.transactionId=field(text,"取引番号|決済番号|取引ID|返金取引番号|transaction id|transaction number","[A-Za-z0-9][A-Za-z0-9._-]{7,127}").unique();
+        r.transactionId=field(text,"取引番号|決済番号|取引ID|transaction id|transaction number","[A-Za-z0-9][A-Za-z0-9._-]{7,127}").unique();
+        r.refundId=field(text,"返金取引番号|返金番号|refund id|refund number","[A-Za-z0-9][A-Za-z0-9._-]{7,127}").unique();
         r.receiptHashId=field(text,"領収書番号|請求書番号|receipt number|invoice number","[A-Za-z0-9][A-Za-z0-9._-]{5,127}").unique();
         return r;
     }

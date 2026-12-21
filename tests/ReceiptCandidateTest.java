@@ -99,6 +99,26 @@ public final class ReceiptCandidateTest {
             {"お支払い完了","支払い金額：500円\n支払い金額：600円"},
             {"お支払い完了","支払い金額：500円\nキャンペーン"}
         })check(ReceiptCandidate.fromDeviceNotification("test.unknown.app",bad[0],bad[1],true)==null,"unknown privacy / conflicting amount");
+        String payRef="支払い金額：500円\n取引番号：SYNTHETIC12345";
+        ReceiptCandidate cross=ReceiptCandidate.fromDeviceNotification(paypay,"支払い完了",payRef,false);
+        ReceiptCandidate crossMail=ReceiptCandidate.fromGmailReference("PayPay","支払い","支払い完了",payRef);
+        check(cross!=null&&cross.gmailReceiptHash!=null&&cross.gmailReceiptHash.equals(crossMail.gmailReceiptHash)&&cross.referenceHash.equals(crossMail.referenceHash)&&cross.transactionHash==null,"same explicit reference on Android and Gmail");
+        String googleRef="支払い金額：800円\n注文番号：GPA.1234-5678-9012-34567";
+        cross=ReceiptCandidate.fromDeviceNotification("com.android.vending","支払い完了",googleRef,false);
+        crossMail=ReceiptCandidate.fromGmailReference("Google Play","支払い","支払い完了",googleRef);
+        check(cross!=null&&cross.gmailReceiptHash!=null&&cross.gmailReceiptHash.equals(crossMail.gmailReceiptHash)&&cross.transactionHash==null,"Google Play reference order number");
+        String charge="チャージ金額：1000円\n取引番号：CHARGE123456";
+        cross=ReceiptCandidate.fromDeviceNotification(paypay,"チャージ完了",charge,false);
+        crossMail=ReceiptCandidate.fromGmailReference("PayPay","チャージ","チャージ完了",charge);
+        check(cross!=null&&cross.referenceHash.equals(ReceiptCandidate.hash("paypay:CHARGE123456"))&&cross.referenceHash.equals(crossMail.referenceHash)&&cross.transactionHash==null,"PayPay charge to CSV");
+        String refund="返金額：500円\n返金取引番号：REFUND123456\n取引番号：ORIGINAL123456";
+        cross=ReceiptCandidate.fromDeviceNotification(paypay,"返金完了",refund,false);
+        crossMail=ReceiptCandidate.fromGmailReference("PayPay","返金","返金完了",refund);
+        check(cross!=null&&cross.referenceHash.equals(ReceiptCandidate.hash("paypay:REFUND123456"))&&cross.referenceHash.equals(crossMail.referenceHash)&&cross.transactionHash==null,"separate refund identifier");
+        cross=ReceiptCandidate.fromDeviceNotification(paypay,"返金完了","返金額：500円\n取引番号：ORIGINAL123456",false);
+        check(cross!=null&&cross.referenceHash==null&&cross.gmailReceiptHash==null,"never re-use original payment ID as refund");
+        cross=ReceiptCandidate.fromDeviceNotification("com.android.vending","支払い完了",googleRef+"\n支払い金額：900円",false);
+        check(cross!=null&&cross.gmailReceiptHash==null,"amount conflict does not create shared identity");
         System.out.println("PASS: "+count+" receipt metadata and privacy cases");
     }
 }

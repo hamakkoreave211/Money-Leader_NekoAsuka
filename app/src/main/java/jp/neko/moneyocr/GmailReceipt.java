@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 /** Header/preview transaction classifier. Mail is never payment proof, even from a recognized sender. */
 final class GmailReceipt {
-    static final int QUERY_VERSION=6;
+    static final int QUERY_VERSION=7;
     static final String QUERY="{subject:注文 subject:購入 subject:定期購入 subject:取引明細 subject:領収 subject:領収書 subject:支払い subject:支払 subject:決済 subject:請求 subject:返金 subject:払い戻し subject:チャージ subject:ポイント付与 subject:ご利用 subject:利用明細 subject:入金 subject:振込 subject:引落 subject:receipt subject:invoice subject:refund subject:purchase subject:\"order confirmation\" subject:\"payment confirmation\" subject:\"payment received\" subject:\"top up\" "+DeliveryMail.QUERY+"} -in:spam -in:trash -in:sent -in:drafts";
     // Gmail headers may use a bracketed mailbox, a bare mailbox, or a
     // display name followed by a bare mailbox. Reject multiple mailboxes.

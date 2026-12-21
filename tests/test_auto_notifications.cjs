@@ -18,6 +18,17 @@ assert.equal(N.planInbox(state,[{...unknown,details:{sourcePackage:'https://exam
 const bankNotice={...unknown,id:hash('bank-notice'),event:'入金',details:{sourcePackage:'test.bank.app'},proof:undefined};
 assert(N.validRecords(N.plan(state,[bankNotice]).next.notificationRecords));
 assert.equal(N.reconcile(N.plan(state,[bankNotice]).next).pending.size,1);
+// Charge and independently identified refund correlate with CSV, never generate new money movements.
+for(const [event,out,inc,method] of [['チャージ',0,1000,'りそな銀行'],['返金',0,500,'PayPay残高']]){
+ const id=hash('paypay:synthetic:'+event),official={id,date:'2026-12-20',time:'15:10:11',type:event,out,inc,merchant:'テスト店',method,balanceIn:inc,pointsIn:0,balanceOut:out,pointsOut:0};
+ const source={id:hash('device-ref:'+event),service:'PayPay',origin:'PayPay',event,amount:inc,receivedAt,details:{paypayHash:id,sourcePackage:'jp.ne.paypay.android.app'}};
+ const base={...state,paypayTransactions:[official]},plan=N.plan(base,[source]);
+ assert(N.validRecords(plan.next.notificationRecords));
+ assert.equal(plan.posted,0);assert.equal(N.reconcile(plan.next).matched.size,1);
+ assert.deepEqual(plan.next.paypayTransactions,base.paypayTransactions);
+ assert.equal(N.reconcile(N.plan(base,[{...source,amount:inc+1}]).next).ambiguous.size,1);
+ assert.equal(N.reconcile(N.plan(base,[{...source,event:'支払い'}]).next).ambiguous.size,1);
+}
 const payReference={...r,id:hash('direct-PayPay-ref'),proof:undefined,details:{paypayHash:r.proof.id,sourcePackage:'jp.ne.paypay.android.app'}};
 assert.equal(N.plan(state,[payReference]).posted,0);
 assert.equal(N.reconcile(N.plan(a.next,[payReference]).next).matched.size,2);

@@ -17,14 +17,15 @@ const walletMethods=Object.freeze({'メルペイ':'メルペイ残高','楽天�
 const walletOrigins=Object.freeze({'メルペイ':'メルカリ（メルペイ）','楽天ペイ':'楽天ペイ','d払い':'d払い','Google Play':'Google Play','au PAY':'au PAY'});
 const validBalance=v=>Number.isSafeInteger(v)&&v>=0&&v<=999999999;
 const sourcePackage=v=>typeof v==='string'&&v.length<=200&&/^[A-Za-z][A-Za-z0-9_]*(?:[.][A-Za-z][A-Za-z0-9_]*)+$/.test(v);
-const detailKeys=['sourcePackage','date','dateBasis','productName','merchant','category','categoryBasis','paypayHash','amazonOrderId','purchaseHash','gmailReceiptHash','time','method','walletHash','walletAfter','deliveryCarrier','shippingFee','codFee','trackingHash','codOrder','shippingOverride'];
+const detailKeys=['sourcePackage','date','dateBasis','productName','merchant','category','categoryBasis','paypayHash','amazonOrderId','purchaseHash','gmailReceiptHash','channelReceiptHash','time','method','walletHash','walletAfter','deliveryCarrier','shippingFee','codFee','trackingHash','codOrder','shippingOverride'];
+const referenceEvents=new Set(['支払い','注文','返金','チャージ','請求・支払予定']),payPayReferenceEvents=new Set(['支払い','返金','チャージ']);
 const mailOrigins=new Set([GMAIL_API,'Gmail（領収・注文通知のみ）','Yahoo!メール（領収・注文通知のみ）']);
 const shippingOverrideValid=v=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>['carrier','fee','codFee'].includes(k))&&Object.hasOwn(v,'carrier')&&Object.hasOwn(v,'fee')&&(v.carrier===null||safeText(v.carrier)&&v.carrier.length<=60)&&(v.fee===null||validBalance(v.fee))&&(v.codFee===undefined||v.codFee===null||validBalance(v.codFee));
 const validDetails=d=>d===undefined||d&&typeof d==='object'&&!Array.isArray(d)&&Object.keys(d).every(k=>detailKeys.includes(k))&&
  (d.sourcePackage===undefined||sourcePackage(d.sourcePackage))&&
  (d.date===undefined?d.dateBasis===undefined:validDate(d.date)&&dateBases.includes(d.dateBasis))&&
  ['productName','merchant'].every(k=>d[k]===undefined||safeText(d[k]))&&
- (d.paypayHash===undefined||hash(d.paypayHash))&&(d.amazonOrderId===undefined||orderId(d.amazonOrderId))&&(d.purchaseHash===undefined||hash(d.purchaseHash))&&(d.gmailReceiptHash===undefined||hash(d.gmailReceiptHash))&&(d.time===undefined||validTime(d.time))&&(d.method===undefined||['PayPay残高','PayPayポイント',...Object.values(walletMethods)].includes(d.method))&&(d.walletHash===undefined||hash(d.walletHash))&&(d.walletAfter===undefined||validBalance(d.walletAfter))&&
+ (d.paypayHash===undefined||hash(d.paypayHash))&&(d.amazonOrderId===undefined||orderId(d.amazonOrderId))&&(d.purchaseHash===undefined||hash(d.purchaseHash))&&(d.gmailReceiptHash===undefined||hash(d.gmailReceiptHash))&&(d.channelReceiptHash===undefined||hash(d.channelReceiptHash))&&(d.time===undefined||validTime(d.time))&&(d.method===undefined||['PayPay残高','PayPayポイント',...Object.values(walletMethods)].includes(d.method))&&(d.walletHash===undefined||hash(d.walletHash))&&(d.walletAfter===undefined||validBalance(d.walletAfter))&&
  (d.deliveryCarrier===undefined||deliveryServices.has(d.deliveryCarrier))&&(d.shippingFee===undefined||validBalance(d.shippingFee))&&(d.codFee===undefined||validBalance(d.codFee))&&(d.trackingHash===undefined||deliveryServices.has(d.deliveryCarrier)&&hash(d.trackingHash))&&(d.codOrder===undefined||d.codOrder===true)&&(d.shippingOverride===undefined||shippingOverrideValid(d.shippingOverride))&&
  (d.category===undefined?d.categoryBasis===undefined:safeText(d.category)&&['登録済み商品','品名ルール'].includes(d.categoryBasis));
 const RULES=[
@@ -57,10 +58,11 @@ function classify(s,r){
  if(validDate(d.date)&&dateBases.includes(d.dateBasis)&&d.date<=receiptDate(r.receivedAt))Object.assign(result,{date:d.date,dateBasis:d.dateBasis});
  if(safeText(d.productName))result.productName=d.productName;
  if(safeText(d.merchant))result.merchant=d.merchant;
- if(r.service==='PayPay'&&['支払い','返金'].includes(r.event)&&hash(d.paypayHash))result.paypayHash=d.paypayHash;
+ if(r.service==='PayPay'&&payPayReferenceEvents.has(r.event)&&hash(d.paypayHash))result.paypayHash=d.paypayHash;
  if(r.service==='Amazon'&&r.event==='注文'&&orderId(d.amazonOrderId))result.amazonOrderId=d.amazonOrderId;
  if(purchaseServices.has(r.service)&&r.event==='注文'&&hash(d.purchaseHash))result.purchaseHash=d.purchaseHash;
  if(r.origin===GMAIL_API&&r.service!=='その他'&&hash(d.gmailReceiptHash))result.gmailReceiptHash=d.gmailReceiptHash;
+ if(r.origin!==GMAIL_API&&r.origin!=='その他のアプリ通知'&&r.service!=='その他'&&referenceEvents.has(r.event)&&sourcePackage(d.sourcePackage)&&!r.proof&&hash(d.channelReceiptHash))result.channelReceiptHash=d.channelReceiptHash;
  if(mailOrigins.has(r.origin)&&r.service!=='その他'&&['支払い','注文','代引き'].includes(r.event)){
   if(deliveryServices.has(d.deliveryCarrier))result.deliveryCarrier=d.deliveryCarrier;
   if(validBalance(d.shippingFee))result.shippingFee=d.shippingFee;
@@ -99,7 +101,7 @@ function displayMemo(r,format,s){const d=r.details||{};
 const validBase=r=>r&&hash(r.id)&&services.has(r.service)&&origins.has(r.origin)&&events.has(r.event)&&money(r.amount)&&(deliveryServices.has(r.service)===(r.event==='代引き'))&&(r.event!=='代引き'||mailOrigins.has(r.origin)&&r.details?.deliveryCarrier===r.service)
  &&(r.origin!=='その他のアプリ通知'||r.service==='その他'&&sourcePackage(r.details?.sourcePackage)&&r.amount!==null)&&(!['入金','出金'].includes(r.event)||r.origin==='その他のアプリ通知')
  &&Number.isSafeInteger(r.receivedAt)&&r.receivedAt>=946684800000&&r.receivedAt<=4102444800000;
-function validRecords(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=LIMIT&&rows.every(r=>validBase(r)&&dispositions.has(r.disposition)&&(r.origin!=='その他のアプリ通知'||r.disposition==='reference'&&r.transactionHash===undefined&&Object.keys(r.details||{}).every(k=>k==='sourcePackage'))&&(r.origin!=='Gmail API（取引メール）'||r.disposition==='reference'&&r.transactionHash===undefined)&&(r.transactionHash===undefined||hash(r.transactionHash))&&validDetails(r.details)&&(r.event!=='代引き'||r.disposition==='reference'&&!r.transactionHash&&r.details?.deliveryCarrier===r.service)&&(!r.details?.shippingOverride||r.disposition==='reference'&&mailOrigins.has(r.origin))&&(!r.details?.gmailReceiptHash||r.origin===GMAIL_API&&r.disposition==='reference'&&r.service!=='その他')&&(!r.details?.paypayHash||r.service==='PayPay'&&['支払い','返金'].includes(r.event)&&(!r.transactionHash||r.transactionHash===r.details.paypayHash))&&(!(r.disposition==='wallet'||r.details?.walletHash)||validWalletRecord(r))&&(!r.details?.amazonOrderId||r.service==='Amazon'&&r.event==='注文')&&(!r.details?.purchaseHash||purchaseServices.has(r.service)&&r.event==='注文'&&r.disposition==='reference')&&Object.keys(r).every(k=>['id','service','origin','event','amount','receivedAt','disposition','transactionHash','details'].includes(k)))&&new Set(rows.map(r=>r.id)).size===rows.length}
+function validRecords(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=LIMIT&&rows.every(r=>validBase(r)&&dispositions.has(r.disposition)&&(r.origin!=='その他のアプリ通知'||r.disposition==='reference'&&r.transactionHash===undefined&&Object.keys(r.details||{}).every(k=>k==='sourcePackage'))&&(r.origin!=='Gmail API（取引メール）'||r.disposition==='reference'&&r.transactionHash===undefined)&&(r.transactionHash===undefined||hash(r.transactionHash))&&validDetails(r.details)&&(r.event!=='代引き'||r.disposition==='reference'&&!r.transactionHash&&r.details?.deliveryCarrier===r.service)&&(!r.details?.shippingOverride||r.disposition==='reference'&&mailOrigins.has(r.origin))&&(!r.details?.gmailReceiptHash||r.origin===GMAIL_API&&r.disposition==='reference'&&r.service!=='その他')&&(!r.details?.channelReceiptHash||r.origin!==GMAIL_API&&r.origin!=='その他のアプリ通知'&&r.disposition==='reference'&&r.service!=='その他'&&referenceEvents.has(r.event)&&sourcePackage(r.details.sourcePackage)&&!r.transactionHash)&&(!r.details?.paypayHash||r.service==='PayPay'&&payPayReferenceEvents.has(r.event)&&(!r.transactionHash||r.transactionHash===r.details.paypayHash))&&(!(r.disposition==='wallet'||r.details?.walletHash)||validWalletRecord(r))&&(!r.details?.amazonOrderId||r.service==='Amazon'&&r.event==='注文')&&(!r.details?.purchaseHash||purchaseServices.has(r.service)&&r.event==='注文'&&r.disposition==='reference')&&Object.keys(r).every(k=>['id','service','origin','event','amount','receivedAt','disposition','transactionHash','details'].includes(k)))&&new Set(rows.map(r=>r.id)).size===rows.length}
 function receiptDate(t){return new Date(t+9*3600000).toISOString().slice(0,10)}
 function dateDiff(a,b){return Math.abs(Date.parse(a)-Date.parse(b))}
 function proofFields(r){
@@ -206,10 +208,10 @@ const tuple=(service,date,amount,merchant,product)=>JSON.stringify([service,date
 function sameKnown(a,b,normal=norm){return !a||!b||normal(a)===normal(b)}
 function identity(r){
  const d=r.details||{};
- if(r.service==='PayPay'&&['支払い','返金'].includes(r.event)&&(r.transactionHash||d.paypayHash))return 'paypay:'+(r.transactionHash||d.paypayHash);
+ if(r.service==='PayPay'&&payPayReferenceEvents.has(r.event)&&(r.transactionHash||d.paypayHash))return 'paypay:'+(r.transactionHash||d.paypayHash);
  if(r.service==='Amazon'&&r.event==='注文'&&d.amazonOrderId)return 'order:'+d.amazonOrderId;
  if(purchaseServices.has(r.service)&&r.event==='注文'&&d.purchaseHash)return 'purchase:'+r.service+':'+d.purchaseHash;
- if(r.origin===GMAIL_API&&d.gmailReceiptHash)return 'gmail:'+r.service+':'+r.event+':'+d.gmailReceiptHash;
+ if(d.gmailReceiptHash||d.channelReceiptHash)return 'gmail:'+r.service+':'+r.event+':'+(d.gmailReceiptHash||d.channelReceiptHash);
  return '';
 }
 function compatible(r,p){
@@ -310,7 +312,7 @@ function reconcile(s){
  // nonconflicting evidence. Keep originals in backup. No identity guessing.
  for(const [id,group] of identities){
   if(group.length<2)continue;
-  if(group.some(r=>ambiguous.has(r.id))||group.some(r=>!compatible(r,group[0]))||['date','merchant','productName','time','method'].some(k=>new Set(group.map(r=>r.details?.[k]).filter(Boolean).map(k==='merchant'?shop:norm)).size>1)){
+  if(group.some(r=>ambiguous.has(r.id))||group.some(r=>!compatible(r,group[0]))||['date','dateBasis','merchant','productName','time','method'].some(k=>new Set(group.map(r=>r.details?.[k]).filter(Boolean).map(k==='merchant'?shop:norm)).size>1)){
    for(const r of group)if(!matched.has(r.id))ambiguous.add(r.id);
    continue;
   }
