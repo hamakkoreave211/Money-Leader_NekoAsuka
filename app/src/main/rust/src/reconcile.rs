@@ -6,6 +6,27 @@ const MAX_AMOUNT: u64 = 999_999_999;
 const MAX_ROWS: usize = 20_000;
 pub type Hash = [u8; 32];
 
+/// Stable internal IDs for the six currently used payment services. This is a
+/// catalog mapping, not account consent or proof that a direct provider API is
+/// available. Unknown/inactive labels deliberately have no mapping here.
+#[repr(u16)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActiveProvider {
+    PayPay = 1, Amazon = 2, Paidy = 3, UberEats = 4, Merpay = 5, GooglePlay = 6,
+}
+impl ActiveProvider {
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "PayPay" => Self::PayPay, "Amazon" => Self::Amazon,
+            "Paidy" => Self::Paidy, "Uber Eats" => Self::UberEats,
+            "メルペイ" => Self::Merpay, "Google Play" => Self::GooglePlay,
+            _ => return None,
+        })
+    }
+    pub const fn id(self) -> u16 { self as u16 }
+}
+
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Channel { OfficialApi, OfficialFile, OfficialScreen, Mail, Notification, Manual }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,6 +171,109 @@ pub fn classify(candidate: &Evidence, known: &[Evidence]) -> Decision {
     NewCandidate
 }
 
+/// A bounded set of evidence received together. No result authorizes writing
+/// money to the ledger; SameBatch links are provisional, not durable IDs.
+const MAX_BATCH: usize = 1024;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BatchDecision {
+    Classified(Decision),
+    SameBatch(usize),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BatchError { Bounds, InvalidEvidence }
+
+fn same_source(a: &Evidence, b: &Evidence) -> bool {
+    same_scope(a, b) && a.channel == b.channel && a.source_ref == b.source_ref
+}
+fn same_group(a: &Evidence, b: &Evidence) -> bool {
+    a == b || same_event_identity(a, b) && consistent(a, b) && complete(a)
+}
+fn conflict(a: &Evidence, b: &Evidence) -> Option<Review> {
+    if same_source(a, b) && a != b { return Some(Review::SourceChanged); }
+    if a != b && same_event_identity(a, b) && (!consistent(a, b) || !complete(a)) {
+        return Some(Review::ConflictingIdentity);
+    }
+    None
+}
+fn priority(c: Channel) -> u8 {
+    match c {
+        Channel::OfficialApi => 0, Channel::OfficialFile => 1,
+        Channel::OfficialScreen => 2, Channel::Manual => 3,
+        Channel::Mail => 4, Channel::Notification => 5,
+    }
+}
+fn representative(batch: &[Evidence], i: usize) -> usize {
+    let a = &batch[i];
+    batch.iter().enumerate().filter(|(_, b)| same_group(a, b))
+        .min_by_key(|(j, b)| (priority(b.channel), b.source_ref, *j))
+        .map(|(j, _)| j).unwrap_or(i)
+}
+// Fixed precedence makes held reasons independent of input order.
+fn review_priority(r: Review) -> u8 {
+    match r {
+        Review::Invalid => 0, Review::SourceChanged => 1,
+        Review::ConflictingIdentity => 2, Review::MultipleMatches => 3,
+        Review::PossibleOverlap => 4, Review::Incomplete => 5,
+    }
+}
+fn hold(slot: &mut Option<Review>, r: Review) {
+    if slot.map_or(true, |old| review_priority(r) < review_priority(old)) {
+        *slot = Some(r);
+    }
+}
+/// Prepare a complete bounded batch against immutable known evidence. The
+/// caller owns output storage and must discard this plan if the ledger revision
+/// changes. On bounds/validation failure, the output is left untouched.
+/// This is conservative: weak overlap cannot create a new financial posting.
+/// Reordering rows does not change the representative source identity (only
+/// the reported positional index; byte-identical repeats may use either index).
+pub fn classify_batch(
+    incoming: &[Evidence], known: &[Evidence], out: &mut [BatchDecision],
+) -> Result<(), BatchError> {
+    use BatchDecision::*;
+    if incoming.len() > MAX_BATCH || known.len() > MAX_ROWS || out.len() != incoming.len() {
+        return Err(BatchError::Bounds);
+    }
+    if incoming.iter().chain(known.iter()).any(|e| !valid(e)) {
+        return Err(BatchError::InvalidEvidence);
+    }
+    // Bounded scratch (~10 KiB on 64-bit), no heap. Perform pairwise
+    // conflict/overlap checks only once, not once per duplicate member.
+    let mut leaders = [0_usize; MAX_BATCH];
+    let mut held = [None; MAX_BATCH];
+    for i in 0..incoming.len() {
+        leaders[i] = representative(incoming, i);
+        let decision = classify(&incoming[i], known);
+        if let Decision::NeedsReview(r) = decision { hold(&mut held[leaders[i]], r); }
+        out[i] = Classified(decision);
+    }
+    for i in 0..incoming.len() {
+        for j in i+1..incoming.len() {
+            if let Some(r) = conflict(&incoming[i], &incoming[j]) {
+                hold(&mut held[leaders[i]], r);
+                hold(&mut held[leaders[j]], r);
+            }
+        }
+    }
+    // Consider weak overlaps only for group leaders: duplicates share their
+    // transaction facts, and a linked historical identity is never a new post.
+    for i in 0..incoming.len() {
+        if leaders[i] != i { continue; }
+        let candidate = &incoming[i];
+        let weak_overlap = movement(candidate.event) && candidate.status == Status::Settled
+            && incoming.iter().any(|b| !same_group(candidate, b) && plausible(candidate, b));
+        if weak_overlap && matches!(out[i], Classified(Decision::NewCandidate | Decision::ReferenceOnly)) {
+            hold(&mut held[i], Review::PossibleOverlap);
+        }
+    }
+    for i in 0..incoming.len() {
+        let leader = leaders[i];
+        if let Some(r) = held[leader] { out[i] = Classified(Decision::NeedsReview(r)); }
+        else if i != leader { out[i] = SameBatch(leader); }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,4 +347,77 @@ mod tests {
         }
         assert_eq!(classify(&Evidence{source_ref:[0;32],..e},&[]),Decision::NeedsReview(Review::Invalid));
     }
+    #[test] fn active_six_provider_mapping_keeps_inactive_out() {
+        for (i, name) in ["PayPay","Amazon","Paidy","Uber Eats","メルペイ","Google Play"].iter().enumerate() {
+            assert_eq!(ActiveProvider::from_name(name).unwrap().id(), i as u16+1);
+        }
+        for name in ["","楽天ペイ","d払い","au PAY","メルカリ","PayPay（未実装）","PayPay（要確認）"] {
+            assert_eq!(ActiveProvider::from_name(name), None);
+        }
+    }
+    fn batch(items: &[Evidence], known: &[Evidence]) -> Vec<BatchDecision> {
+        let mut out = vec![BatchDecision::Classified(Decision::ReferenceOnly); items.len()];
+        classify_batch(items, known, &mut out).unwrap();
+        out
+    }
+    #[test] fn batch_dedup_and_permutation() {
+        use BatchDecision::*;
+        let official = base();
+        let mail = Evidence { channel: Channel::Mail, source_ref: [6;32], ..official };
+        let api = Evidence { channel: Channel::OfficialApi, source_ref: [5;32], ..official };
+        for rows in [[official,mail,api], [api,official,mail], [mail,api,official]] {
+            let out = batch(&rows, &[]);
+            let leader = rows.iter().position(|r| r.channel == Channel::OfficialApi).unwrap();
+            for i in 0..rows.len() {
+                assert_eq!(out[i], if i == leader { Classified(Decision::NewCandidate) } else { SameBatch(leader) });
+            }
+        }
+        assert_eq!(batch(&[official,official],&[]), vec![Classified(Decision::NewCandidate),SameBatch(0)]);
+        let prior = Evidence { channel: Channel::OfficialScreen, source_ref: [7;32], ..official };
+        assert_eq!(batch(&[mail,official],&[prior]), vec![SameBatch(1),Classified(Decision::LinkedExisting(0))]);
+    }
+    #[test] fn batch_source_and_identity_conflicts_propagate() {
+        use BatchDecision::*;
+        let e = base();
+        let mail = Evidence { channel: Channel::Mail, source_ref: [6;32], ..e };
+        let changed = Evidence { amount: Some(1500), ..mail };
+        for rows in [[e,mail,changed], [changed,e,mail]] {
+            // The old/new mail share a source; that conflict overrides the ordinary identity conflict.
+            let r = batch(&rows,&[]);
+            assert!(r.iter().all(|x| *x == Classified(Decision::NeedsReview(Review::SourceChanged))));
+        }
+        let wrong = Evidence { amount: Some(1300), channel: Channel::OfficialApi, source_ref: [7;32], ..e };
+        assert_eq!(batch(&[e,wrong],&[]), vec![Classified(Decision::NeedsReview(Review::ConflictingIdentity));2]);
+        // A nonleader source already present with changed metadata cannot be hidden by a stronger channel.
+        let old_mail = Evidence { provider_ref: Some([9;32]), ..mail };
+        assert_eq!(batch(&[e,mail],&[old_mail]), vec![Classified(Decision::NeedsReview(Review::SourceChanged));2]);
+    }
+    #[test] fn batch_weak_overlap_holds_without_collapsing() {
+        use BatchDecision::*;
+        let e = base();
+        let merchant_mail = Evidence { provider: 2, account:[8;32], channel:Channel::Mail,
+            source_ref:[7;32], provider_ref:None,..e };
+        let held = Classified(Decision::NeedsReview(Review::PossibleOverlap));
+        assert_eq!(batch(&[e,merchant_mail],&[]),vec![held,held]);
+        let separate = Evidence { provider_ref:Some([9;32]), source_ref:[8;32],..e };
+        assert_eq!(batch(&[e,separate],&[]),vec![Classified(Decision::NewCandidate);2]);
+        let order = Evidence { event: Event::Order, source_ref:[9;32],..e };
+        assert_eq!(batch(&[e,order],&[]),vec![Classified(Decision::NewCandidate),Classified(Decision::ReferenceOnly)]);
+        let refund = Evidence { event: Event::Refund, source_ref:[8;32],..e };
+        assert_eq!(batch(&[e,refund],&[]),vec![Classified(Decision::NewCandidate);2]);
+    }
+    #[test] fn batch_bounds_leave_output_unchanged() {
+        let e=base();
+        let sentinel=BatchDecision::Classified(Decision::NewCandidate);
+        let mut out=[sentinel;1];
+        let bad=Evidence { account:[0;32],..e };
+        assert_eq!(classify_batch(&[bad],&[],&mut out),Err(BatchError::InvalidEvidence));
+        assert_eq!(out,[sentinel]);
+        assert_eq!(classify_batch(&[e,e],&[],&mut out),Err(BatchError::Bounds));
+        assert_eq!(out,[sentinel]);
+        let huge=vec![e;MAX_BATCH+1];let mut results=vec![sentinel;huge.len()];
+        assert_eq!(classify_batch(&huge,&[],&mut results),Err(BatchError::Bounds));
+        assert!(results.iter().all(|v|*v==sentinel));
+    }
+
 }
