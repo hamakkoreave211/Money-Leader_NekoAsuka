@@ -27,7 +27,7 @@ final class GmailReceipt {
     private static final Pattern BANK=p("入金(?:のお知らせ|確認|通知|されました)|振込(?:のお知らせ|受付|完了)|引落(?:し)?(?:のお知らせ|結果)");
     private static final Pattern NON_TRANSACTION=p("保留中|未払い|支払(?:い)?の作成|支払い方法の変更|購入の確認に関する|定期購入.{0,60}(?:解約|キャンセル|終了|停止)|購入をどうぞ|ご注文をどうぞ|payment pending|pending payment|subscription.{0,60}(?:cancel|expired)|payment method change");
     private static final Pattern GOOGLE_PLAY_RECEIPT=p("^Google Play\\s*(?:の)?\\s*ご?注文明細(?:\\s*\\(.*\\))?$|^「[^」]{1,160}」の定期購入を更新しました[。.]?$|^Google Play\\s*(?:の)?\\s*定期購入(?:の更新|を更新しました)$");
-    private static final Pattern UBER_EATS_RECEIPT=p("^(?:[月火水木金土日]曜日\\s+(?:午前|午後|昼間|夜間|早朝|深夜)\\s+の\\s+)?Uber Eats\\s*の\\s*ご注文[。.]?$");
+    private static final Pattern UBER_EATS_RECEIPT=p("^(?:[月火水木金土日]曜日\\s+(?:午前|午後|昼間|夜間|早朝|深夜)\\s*の\\s+)?Uber Eats\\s*の\\s*ご注文[。.]?$");
     private static final Pattern OTHER_AMOUNT=p("(?:注文合計|注文金額|合計金額|支払い金額|お支払い金額|決済金額|支払金額|ご利用金額|利用金額|返金金額|返金額|請求金額|請求額|チャージ金額|入金額|振込金額|引落金額|total|amount paid|refund amount)\\s*[:：]\\s*(?:[¥￥]\\s*[0-9][0-9,]*|[0-9][0-9,]*\\s*円)");
     // Domains identify the provider, not the authenticity of an individual message.
     private static boolean domain(String a,String d){return a.equals(d)||a.endsWith("."+d);}
