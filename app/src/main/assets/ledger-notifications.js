@@ -94,10 +94,11 @@ function shippingLabel(carrier,fee){return '送料【'+(carrier||'配送業者')
 function displayMemo(r,format,s){const d=r.details||{};
  const shipping=hasShipping(r)?shippingEvidence(s,r):null;
  const extra=shipping?shippingLabel(shipping.carrier,shipping.fee)+(shipping.fee===null?'':'：'+format(shipping.fee))+'（'+shipping.basis+'）':'';
+ const conflict=r.reconcileStatus==='重複・相違の可能性／計上外'?'相違・重複候補（集計外）':'';
  const cod=shipping&&(r.event==='代引き'||d.codOrder||d.codFee!==undefined||shipping.codFee!=null||Object.hasOwn(d.shippingOverride||{},'codFee'))?'代引き手数料'+(shipping.codFee==null?'（未確認）':'：'+format(shipping.codFee)):'';
- if(r.event==='代引き')return ['代引き代金：'+(r.amount===null?'未確認':format(r.amount)),'受取・支払未確認',extra,cod].filter(Boolean).join(' ／ ');
- if(r.origin==='その他のアプリ通知')return r.event+' ／ 金額：'+format(r.amount)+' ／ 通知元：'+d.sourcePackage+'（未確認）';
- return [r.event,d.productName||'商品名未確認',d.merchant?'【'+d.merchant+'】':'','金額：'+(r.amount===null?'未確認':format(r.amount)),'科目：'+(d.category?d.category+'（自動判定）':'未確認'),extra,cod].filter(Boolean).join(' ／ ')}
+ if(r.event==='代引き')return ['代引き代金：'+(r.amount===null?'未確認':format(r.amount)),'受取・支払未確認',extra,cod,conflict].filter(Boolean).join(' ／ ');
+ if(r.origin==='その他のアプリ通知')return r.event+' ／ 金額：'+format(r.amount)+' ／ 通知元：'+d.sourcePackage+'（未確認）'+(conflict?' ／ '+conflict:'');
+ return [r.event,d.productName||'商品名未確認',d.merchant?'【'+d.merchant+'】':'','金額：'+(r.amount===null?'未確認':format(r.amount)),'科目：'+(d.category?d.category+'（自動判定）':'未確認'),extra,cod,conflict].filter(Boolean).join(' ／ ')}
 const validBase=r=>r&&hash(r.id)&&services.has(r.service)&&origins.has(r.origin)&&events.has(r.event)&&money(r.amount)&&(deliveryServices.has(r.service)===(r.event==='代引き'))&&(r.event!=='代引き'||mailOrigins.has(r.origin)&&r.details?.deliveryCarrier===r.service)
  &&(r.origin!=='その他のアプリ通知'||r.service==='その他'&&sourcePackage(r.details?.sourcePackage)&&r.amount!==null)&&(!['入金','出金'].includes(r.event)||r.origin==='その他のアプリ通知')
  &&Number.isSafeInteger(r.receivedAt)&&r.receivedAt>=946684800000&&r.receivedAt<=4102444800000;
@@ -218,6 +219,19 @@ function compatible(r,p){
  const a=r.details||{},b=p.details||{};
  return r.event===p.event&&r.amount!==null&&r.amount===p.amount&&sameKnown(a.date,b.date)&&sameKnown(a.merchant,b.merchant,shop)&&sameKnown(a.productName,b.productName)&&sameKnown(a.time,b.time)&&sameKnown(a.method,b.method);
 }
+// A shared ID only removes a reference from view if all explicit facts agree.
+// Zero yen is evidence, not an absent value. Manual overrides are independent
+// from original source facts; two conflicting overrides must also stay visible.
+function referenceGroupConflict(group){
+ const fields=['date','dateBasis','merchant','productName','time','method','deliveryCarrier','shippingFee','codFee','trackingHash'];
+ for(const key of fields){
+  const values=group.map(r=>r.details?.[key]).filter(v=>v!==undefined&&v!==null);
+  const normalize=key==='merchant'?shop:typeof values[0]==='number'?v=>v:norm;
+  if(new Set(values.map(normalize)).size>1)return true;
+ }
+ const overrides=group.map(r=>r.details?.shippingOverride).filter(Boolean);
+ return new Set(overrides.map(v=>JSON.stringify([v.carrier,v.fee,Object.hasOwn(v,'codFee')?v.codFee:'absent']))).size>1;
+}
 function exactPayPay(r,p){
  const d=r.details||{};
  if(!p||p.type!==r.event||r.amount===null||(p.out||p.inc)!==r.amount)return false;
@@ -312,8 +326,13 @@ function reconcile(s){
  // nonconflicting evidence. Keep originals in backup. No identity guessing.
  for(const [id,group] of identities){
   if(group.length<2)continue;
-  if(group.some(r=>ambiguous.has(r.id))||group.some(r=>!compatible(r,group[0]))||['date','dateBasis','merchant','productName','time','method'].some(k=>new Set(group.map(r=>r.details?.[k]).filter(Boolean).map(k==='merchant'?shop:norm)).size>1)){
-   for(const r of group)if(!matched.has(r.id))ambiguous.add(r.id);
+  if(group.some(r=>ambiguous.has(r.id))||group.some(r=>!compatible(r,group[0]))||referenceGroupConflict(group)){
+   // Official rows and already-posted money are unchanged. Keep all conflicting
+   // reference-only evidence visible, even if one reference matched the CSV.
+   for(const r of group){
+    if(r.disposition==='reference')matched.delete(r.id);
+    if(!matched.has(r.id))ambiguous.add(r.id);
+   }
    continue;
   }
   const known=group.find(r=>matched.has(r.id));
