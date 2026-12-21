@@ -72,7 +72,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    switchTab('bank');bankSelected='y';bankMonth='2026-12';renderBank();
    $('bank').querySelector('tr[aria-label="取引を編集"] td').click();
    let d=document.querySelector('dialog[open]');check(!!d,'bank cell editor');
-   check(d.querySelectorAll('select')[2].value==='その他（未確認）','unconfirmed default');
+   check(d.querySelectorAll('select')[2].value==='その他（要確認）','unconfirmed default');
    const save=()=>[...document.querySelector('dialog[open]').querySelectorAll('button')].find(b=>b.textContent==='保存').click();
    d.querySelector('input[type="text"]').value='仮の内訳';
    save();
@@ -89,7 +89,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    const row=[...$('accounts').querySelectorAll('.general-ledger tr[aria-label="取引を編集"]')].find(x=>x.textContent.includes('¥500'));
    check(!!row,'general ledger row');row.querySelector('td').click();
    d=document.querySelector('dialog[open]');check(!!d,'general ledger cell editor');
-   check(d.querySelectorAll('select')[2].value==='その他（未確認）','general ledger unconfirmed');
+   check(d.querySelectorAll('select')[2].value==='その他（要確認）','general ledger unconfirmed');
    pickCategory('食料品');
    const classified=state.bankEntries.find(e=>e.kind==='expense');
    check(!classified.bankImportUnclassified,'formal expense category confirmed');
