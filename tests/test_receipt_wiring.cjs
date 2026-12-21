@@ -31,7 +31,9 @@ assert(store.indexOf("if(!p.edit().putString(ITEMS,items.toString()).commit())re
 assert(host.includes("ReceiptInbox.setWakeup(receiptListener)")&&host.includes("ReceiptInbox.clearWakeup(receiptListener)")&&host.includes("receiptForeground&&!closed&&web!=null&&PAGE.equals(web.getUrl())"));
 assert(html.includes("window.ledgerReceiptSignal=()=>syncReceipts()")&&html.includes("setInterval(syncReceipts,3000)"));
 
-assert(html.includes("await Promise.all([syncNotificationInbox(),syncGmail().catch"));
+assert(html.includes("receiptSyncPromise=Promise.all([syncNotificationInbox(),syncGmail().catch"));
+assert(html.includes("await receiptSyncPromise;"));
+assert(html.includes("if(receiptSyncRunning)return receiptSyncPromise;"));
 assert(files.includes("slots={main:null,notification:null,gmail:null,chatStatus:null}"));
 assert(!/turn-next|turn-prev|rotateY\(/.test(html));
 

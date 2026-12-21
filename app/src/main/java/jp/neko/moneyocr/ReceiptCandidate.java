@@ -23,7 +23,7 @@ final class ReceiptCandidate {
         }
     }
     static final Map<String,Source> SOURCES;
-    static final String[] SERVICES={"PayPay","Amazon","Paidy","Uber Eats","メルペイ","楽天ペイ","d払い","Google Play","楽天市場","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","ICOCA","PASMO","WAON","nanaco","FamiPay","楽天Edy","QUICPay","iD","ヤマト運輸","佐川急便","日本郵便","その他"};
+    static final String[] SERVICES={"PayPay","Amazon","Paidy","Uber Eats","メルペイ","楽天ペイ","d払い","Google Play","楽天市場","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","ICOCA","PASMO","WAON","nanaco","FamiPay","楽天Edy","QUICPay","iD","ヤマト運輸","佐川急便","日本郵便","りそなグループ","ゆうちょ銀行","その他"};
     private static final Set<String> PURCHASE_SERVICES=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("楽天市場","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工")));
     private static final Set<String> EXPANDED_SERVICES=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("楽天市場","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","ICOCA","PASMO","WAON","nanaco","FamiPay","楽天Edy","QUICPay","iD")));
     static {
@@ -38,6 +38,8 @@ final class ReceiptCandidate {
         add(m,"com.android.vending","Google Play","Google Play",false);
         add(m,"com.google.android.gm","Gmail（領収・注文通知のみ）","",true);
         add(m,"jp.co.yahoo.android.ymail","Yahoo!メール（領収・注文通知のみ）","",true);
+        add(m,BankNotice.RESONA,"りそなグループアプリ","りそなグループ",false);
+        add(m,BankNotice.YUCHO,"ゆうちょ通帳アプリ","ゆうちょ銀行",false);
         // Exact package IDs verified against the official developers’ Google Play listings.
         add(m,"jp.auone.wallet","au PAY","au PAY",false);
         add(m,"com.mobilesuica.msb.android","Suica","Suica",false);
@@ -73,6 +75,7 @@ final class ReceiptCandidate {
     static ReceiptCandidate fromDeviceNotification(String pkg,String title,String body,boolean allApps){
         if(!eligibleSource(pkg,allApps)||title==null||body==null||title.length()>12000||body.length()>12000)return null;
         Source source=SOURCES.get(pkg);
+        if(BankNotice.supported(pkg))return bankNotice(source,pkg,title,body);
         if(source==null){
             String t=normalized(title).trim(),text=t+"\n"+normalized(body);
             if(!unknownTitle(t)||matches(BLOCK,text)||matches(CANCEL,text)||matches(NON_PURCHASE,text))return null;
@@ -176,8 +179,18 @@ final class ReceiptCandidate {
         }
         return null;
     }
+    private static ReceiptCandidate bankNotice(Source source,String pkg,String title,String body){
+        BankNotice.Result b=BankNotice.parse(pkg,title,body);
+        if(b==null)return null;
+        // Do not retain or hash the notification text itself: even a benign
+        // alert can contain an account number, sender or message.
+        ReceiptCandidate c=new ReceiptCandidate(source.service,b.event,source.label,b.amount,
+            hash("bank-alert-v1:"+source.service+":"+b.event+":"+b.amount+":"+b.date));
+        c.detailDate=b.date;c.dateBasis=b.date==null?null:"取引日";return c;
+    }
     static ReceiptCandidate fromNotification(String pkg,String title,String body){
         Source source=SOURCES.get(pkg);if(source==null||title!=null&&title.length()>12000||body!=null&&body.length()>12000)return null;
+        if(BankNotice.supported(pkg))return bankNotice(source,pkg,title,body);
         String t=normalized(title),b=normalized(body);
         String carrier=source.mail?DeliveryMail.titleCarrier(t):null;
         if(carrier!=null)return DeliveryMail.notice(t+" "+b)&&DeliveryMail.cod(t+"\n"+b)?delivery(carrier,source.label,t+"\n"+b):null;

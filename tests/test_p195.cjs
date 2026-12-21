@@ -157,7 +157,7 @@ assert.match(html,/\.category-flow \.ledger-table td:first-child\{color:#202832\
 assert(!/\.entry-(?:income|expense|reward) \.pay-tag\{color:inherit/.test(html));
 assert.match(html,/\.pay-tag\.brand-paypay\{color:#fff;background:#e50038\}/);
 const brand=run("payTag('PayPay')");assert.equal(brand.className,'pay-tag brand-paypay');assert.equal(brand.textContent,'PayPay');
-const amz=run("payTag('Amazon（未確認）')");assert.equal(amz.className,'pay-tag brand-amazon');assert.equal(amz.textContent,'Amazon（要確認）');assert.equal(amz.children[1].className,'brand-status');
+const amz=run("payTag('Amazon（未確認）')");assert.equal(amz.className,'pay-tag brand-amazon');assert.equal(amz.textContent,'Amazon【オンライン】（要確認）');assert.equal(amz.children[1].className,'brand-status');
 assert.equal(run("payTag('Paidy').className"),'pay-tag brand-paidy');
 assert.equal(run("payTag('ICOCA').className"),'pay-tag brand-icoca');
 assert.equal(run("payTag('その他電子決済').className"),'pay-tag brand-other');
@@ -172,14 +172,14 @@ for(const name of ['PayPay','Paidy','楽天ペイ','メルペイ','楽天Edy']){
  c.brandName=name;const t=run('payTag(brandName)');
  assert.equal(t.textContent,name);assert.equal(t.children[0].className,'brand-mark');assert.equal(t.children[0]['aria-hidden'],'true');
 }
-assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon（要確認）');
+assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon【オンライン】（要確認）');
 console.log('PASS: brand-specific wordmark details, readable original service names, no data changes');
 
 assert.match(html,/width:112px;min-width:112px;max-width:112px;height:28px/);
 assert.match(html,/\.brand-paypay \.brand-mark\{[^}]*border:1.5px solid #fff/);
 assert.match(html,/\.pay-tag\.brand-amazon\{[^}]*background:#fff0d7/);
 
-for(const name of run("Object.keys(paymentBrands)").filter(n=>n!=="Amazon")){c.brandName=name;const t=run("payTag(brandName)");assert.equal(t.textContent,name);assert.equal(t.children[0].className,"brand-mark");assert.equal(t.children[0]["aria-hidden"],"true");const cls=t.className.split(" ")[1];assert.match(html,new RegExp("\\.pay-tag\\."+cls+"\\{[^}]*background:#[0-9a-f]{6}"));}
+for(const name of run("Object.keys(paymentBrands)").filter(n=>n!=="Amazon")){c.brandName=name;const t=run("payTag(brandName)");assert.equal(t.textContent,name+(run('onlineMerchants.has(brandName)')?'【オンライン】':''));assert.equal(t.children[0].className,"brand-mark");assert.equal(t.children[0]["aria-hidden"],"true");const cls=t.className.split(" ")[1];assert.match(html,new RegExp("\\.pay-tag\\."+cls+"\\{[^}]*background:#[0-9a-f]{6}"));}
 assert.equal(run("payTag('Amazon').children[0].className"),"brand-name");
 console.log("PASS: all service marks and backgrounds, compact fixed width, Amazon preserved");
 
@@ -200,7 +200,7 @@ assert.match(html,/\.payment-unimplemented\{color:#8b0000!important;font-weight:
 serviceMenu().value='楽天ペイ';serviceMenu().onchange();assert.equal(serviceMenu().value,'PayPay');assert.equal(run('paymentSelection'),'PayPay');
 assert.equal(JSON.stringify(run('state')),savedUI);assert.equal(run('dataP(state)'),pBefore);
 assert.equal(nodes.get('paidy').querySelectorAll('table').filter(t=>t.className==='ledger-table pay-table').length,1);
-assert(!nodes.get('paidy').textContent.includes('Amazon注文帳'));
+assert(!nodes.get('paidy').textContent.replaceAll('【オンライン】','').includes('Amazon注文帳'));
 const selectService=n=>{const menu=serviceMenu();menu.value=n;menu.onchange()};
 selectService('Amazon');
 const aTable=nodes.get('paidy').querySelectorAll('table').find(t=>t.className==='ledger-table pay-table');
@@ -217,14 +217,14 @@ assert(!run("electronicServiceOptions(state).includes('ICOCA')"));
 selectService('Amazon');run("paymentRange='year';paymentYear='2026';renderPaidy()");
 assert(nodes.get('paidy').textContent.includes('注文合計（支払と別集計）¥5,000'));
 run("accountingMonth='2026-12';switchTab('accounts')");
-assert(!nodes.get('accounts').textContent.includes('Amazon注文帳（支払と別集計）'));
+assert(!nodes.get('accounts').textContent.replaceAll('【オンライン】','').includes('Amazon注文帳（支払と別集計）'));
 assert.equal(JSON.stringify(run('state')),savedUI);assert.equal(run('dataP(state)'),pBefore);
 assert.match(html,/\.pay-table td\.service-cell,\.transaction-bold td\.service-cell\{text-align:center/);
 console.log('PASS: per-service selection, one shared ledger, centered badges, Amazon moved with separate totals, annual selection, Paidy plans, unchanged state and P');
 // The wordmark and the purpose suffix are separate display nodes; no change to the source values.
 for(const name of run('Object.keys(paymentBrands)')){
  c.brandLabel=name+'（生計費）'; const cell=run("ledgerServiceCell(brandLabel,'account-red')");
- assert.equal(cell.textContent,name==='PayPay'?name:c.brandLabel);
+ assert.equal(cell.textContent,name==='PayPay'?name:name+(run('onlineMerchants.has(brandLabel.split("（")[0])')?'【オンライン】':'')+'（生計費）');
  assert.equal(cell.className,'account-red');
  assert.equal(cell.children[0].className,'ledger-service-label');
  assert.equal(cell.children[0].children[0].className,run("payTag(brandLabel.split('（')[0]).className"));
@@ -476,7 +476,7 @@ assert.equal(run("electronicRows({...state,entries:[...state.entries,uber]},'202
 assert.equal(run("walletData({...state,entries:[...state.entries,uber]}).balances.has('Uber Eats')"),false);
 assert.equal(JSON.stringify(run('state')),beforeUber);
 run("paymentSelection='Uber Eats';switchTab('paidy')");
-assert.ok(nodes.get('paidy').textContent.includes('Uber Eats帳簿'));
+assert.ok(nodes.get('paidy').textContent.includes('Uber Eats【オンライン】帳簿'));
 const brandsNative=fs.readFileSync(path.join(__dirname,'../app/src/main/java/jp/neko/moneyocr/ReportPdf.java'),'utf8');
 for (const n of run('Object.keys(paymentBrands)')) assert.ok(brandsNative.includes('"'+n+'"'),'PDF badge missing: '+n);
 console.log('PASS: Uber Eats source, no inferred wallet, compact general ledger, all PDF brand names');
@@ -550,7 +550,7 @@ c.book44=group44;const table44=run('statementBookTable(book44)').querySelectorAl
 assert.equal(table44.children[1].children[0].rowSpan,2);assert.equal(table44.children[1].children[2].rowSpan,2);assert.equal(table44.children.at(-2).children[0].colSpan,4);
 assert.equal(run('bookFooterLabelSpan(purchaseHistoryHeaders)'),3);
 store.set('aurelia_authorized_logos_v1',JSON.stringify({'モノタロウ':'data:image/png;base64,AAAA','unknown':'data:image/png;base64,BBBB'}));
-assert.equal(run("merchantPlate('モノタロウ').children[0].tagName"),'IMG');assert.equal(run("Object.keys(logoCache()).length"),1);
+assert.equal(run("merchantPlate('モノタロウ').querySelector('img').tagName"),'IMG');assert.equal(run("Object.keys(logoCache()).length"),1);
 assert.equal(run("statementData(group44,'2026-12').logos['モノタロウ']"),'data:image/png;base64,AAAA');
 store.delete('aurelia_authorized_logos_v1');
 assert.match(brandsNative,/footerSpan/);assert.match(brandsNative,/categoryGroup/);assert.match(brandsNative,/drawBitmap/);
@@ -620,7 +620,7 @@ const stable47=JSON.stringify(run('state'));
 assert(run("purchasePlatforms.has('Google Play')&&!electronicNames.has('Google Play')"));
 assert(run("electronicServiceOptions(state).includes('Google Play')"));
 assert.equal(run("normalizeBankPayment('出金（グーグルプレイ代）')"),'出金(Google Play代)');
-assert.equal(run("payTag('Google Play').textContent"),'Google Play');
+assert.equal(run("payTag('Google Play').textContent"),'Google Play【オンライン】');
 assert.match(brandsNative,/new Brand\("Google Play"/);
 const gpBank={id:'gp-bank',accountId:'gp-account',date:'2026-12-15',kind:'expense',category:'趣味',memo:'出金(Google Play代)',amount:500};
 const gpReceipt={id:'gp-receipt',date:'2026-12-15',kind:'expense',category:'趣味',memo:'アプリ購入',payment:'Google Play',amount:500};
@@ -748,12 +748,12 @@ for(const [name,slug] of Object.entries(manifest53)){
  c.name53=name;
  const retail=run('Object.hasOwn(retailerLogoFiles,name53)');
  const tag=retail?run('merchantPlate(name53)'):run('payTag(name53)');
- const img=tag.querySelector('img');assert(img,'missing image '+name);assert.equal(img.src,'logos/'+slug+'.webp');
- if(!retail){assert.equal(tag.textContent,name);assert.equal(tag['data-logo'],'true')}
+ const img=tag.querySelector('img');assert(img,'missing image '+name);assert.equal(img.src,'logos/'+(name==='ホビーセンターカトー'?'katoonline':slug)+'.webp');
+ if(!retail){assert.equal(tag.textContent,name+(run('onlineMerchants.has(name53)')?'【オンライン】':''));assert.equal(tag['data-logo'],'true')}
 }
 assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img').src"),'logos/katoonline.webp');
-assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'（オンライン）');
-assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon（要確認）');
+assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'【オンライン】');
+assert.equal(run("payTag('Amazon（未確認）').textContent"),'Amazon【オンライン】（要確認）');
 assert.equal(run("ledgerServiceCell('ゆうちょ銀行（社協管理）').querySelector('img').src"),'logos/yucho.webp');
 store.set('aurelia_authorized_logos_v1',JSON.stringify({'PayPay':'data:image/png;base64,AAAA'}));
 assert.equal(run("payTag('PayPay').querySelector('img').src"),'data:image/png;base64,AAAA');
@@ -765,21 +765,21 @@ assert.match(brandsNative,/loadBuiltInLogos\(assets\);loadLogos\(/);
 assert.match(brandsNative,/logos\/manifest\.json/);
 assert.equal(run("merchantPlate('Yahoo!ショッピング').querySelector('img').src"),'logos/yahoo.webp');
 assert.equal(run("purchaseBadge('Yahoo！フリマ').querySelector('img').src"),'logos/yahooflea.webp');
-assert.equal(run("merchantPlate('セブン-イレブン 南海天下茶屋駅').textContent"),'南海天下茶屋駅店');
+assert.equal(run("merchantPlate('セブン-イレブン 南海天下茶屋駅').textContent"),'【南海天下茶屋駅店】');
 assert.equal(run("merchantPlate('セブン-イレブン 南海天下茶屋駅').querySelector('img').src"),'logos/seveneleven.webp');
 assert.equal(run("merchantPlate('駿河屋').querySelector('img').src"),'logos/surugaya.webp');
-assert.equal(run("merchantPlate('駿河屋').textContent"),'');
+assert.equal(run("merchantPlate('駿河屋').textContent"),'【駿河屋】');
 assert.equal(run("merchantPlate('BOOKOFF オンライン').querySelector('img').src"),'logos/bookoff.webp');
-assert.equal(run("merchantPlate('BOOKOFF オンライン').textContent"),'オンライン');
+assert.equal(run("merchantPlate('BOOKOFF オンライン').textContent"),'【オンライン】');
 assert.equal(run("merchantPlate('ブックオフオンライン').querySelector('img').src"),'logos/bookoff.webp');
 assert.equal(run("merchantPlate('エヴァンゲリオンストア').querySelector('img').src"),'logos/evangelion.webp');
 assert.equal(run("purchaseBadge('Joshin Web').querySelector('img').src"),'logos/joshin.webp');
-assert.equal(run("merchantPlate('東豊精工Yahoo!ショップ').textContent"),'Yahoo!ショップ');
+assert.equal(run("merchantPlate('東豊精工Yahoo!ショップ').textContent"),'【オンライン】');
 assert.equal(run("merchantPlate('未登録店舗').querySelector('img')"),null);
 assert.equal(run("merchantPlate('未登録店舗').textContent"),'未登録店舗');
-assert.match(brandsNative,/BOOK\[ 　-\]\*OFF/);
+assert.match(fs.readFileSync(path.join(__dirname,'../app/src/main/java/jp/neko/moneyocr/LogoBranchStyle.java'),'utf8'),/BOOK\[ 　-\]\*OFF/);
 assert.equal(run("merchantCell('ABC MARTオンラインストア').querySelector('img').src"),'logos/abcmart.webp');
-assert.equal(run("merchantCell('マクドナルド 北野田駅東口店').textContent"),'北野田駅東口店');
+assert.equal(run("merchantCell('マクドナルド 北野田駅東口店').textContent"),'【北野田駅東口店】');
 assert.match(brandsNative,/plainBadgeAt\(c,name,x\+CELL_PAD/);
 assert.match(brandsNative,/Bitmap im=logos.get\(value\)/);
 console.log('PASS: Ver.1.0.57 all 36 shared WebP marks, storefront aliases and branches, user overrides, unadopted shops unchanged, native manifest and drawing path, unchanged P199 and data');
@@ -790,12 +790,25 @@ assert.match(html,/\.merchant-plate \.merchant-image\[data-builtin\],\.pay-tag\[
 assert.match(html,/\.merchant-plate\{display:flex;width:max-content;max-width:none;margin:0 auto;flex-direction:column;align-items:center;justify-content:center;text-align:center/);
 assert.match(html,/\.ledger-table td\.merchant-cell,[^}]*text-align:center!important;vertical-align:middle!important/);
 assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img')")['data-builtin'],'true');
-assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'（オンライン）');
+assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'【オンライン】');
 assert.match(brandsNative,/LOGO_WIDTH=52f, LOGO_HEIGHT=13f/);
 assert.match(brandsNative,/h=w\*LOGO_HEIGHT\/LOGO_WIDTH/);
 assert.match(brandsNative,/left\+\(fitted-w\)\/2,cy-h\/2,left\+\(fitted\+w\)\/2,cy\+h\/2/);
 assert.match(brandsNative,/firstCenter=y\+height\/2-\(lines.size\(\)-1\)\*BOOK_LINE\/2/);
 assert.match(brandsNative,/l.add\(b.name\);l.addAll\(wrap\(suffix.trim\(\),width,BOOK_SIZE\)\)/);
+// 1.0.98: fixed centered captions, online/physical distinction and shared revised palette.
+for(const [merchant,expected] of [['KATO','【オンライン】'],['KATO【オンライン】','【オンライン】'],['Google Play','【オンライン】'],['モノタロウ','【オンライン】'],['Yahoo!ショッピング','【オンライン】'],['Yahoo！フリマ','【オンライン】'],['マクドナルド【北野田駅東口店】','【北野田駅東口店】'],['マクドナルド','【マクドナルド】'],['ABC-MART オンラインストア','【オンライン】'],['東豊精工Yahoo!ショップ','【オンライン】']]){
+ c.merchant98=merchant;const badge=run('merchantPlate(merchant98)');assert.equal(badge.textContent,expected,merchant);assert.equal(badge.children[0].className,'store-badge');
+}
+assert.equal(run("merchantPlate('モノタロウ').querySelector('img')")['data-palette'],'monotaro-cream');
+assert.equal(run("merchantPlate('Yahoo!ショッピング').querySelector('img')")['data-palette'],'yahoo-red');
+assert.equal(run("merchantPlate('Yahoo!フリマ').querySelector('img')")['data-palette'],'yahoo-red');
+assert.equal(run("storeColors['モノタロウ'][1]"),'#fff2c7');
+assert.equal(run("storeColors['Yahoo!フリマ'][0]"),'#ef1630');
+assert.equal(run("payTag('PayPay').textContent"),'PayPay');
+assert.equal(run("merchantPlate('マクドナルド 非常に長い店舗名称の表示試験東口特別店舗').children[0].children[1].style.transform").startsWith('scaleX('),true);
+assert.match(brandsNative,/storeBadgeAt\(c,name,branch,x\+CELL_PAD/);
+assert.match(brandsNative,/ColorMatrixColorFilter/);
 console.log('PASS: uniform 4:1 logo treatment, centered badge/branch in cells, PDF fixed rectangle and non-clipping suffix flow');
 // Bank CSV/PDF registration uses the actual shared accounting, cash and report state.
 c.B61=require('../app/src/main/assets/ledger-bank-import.js');

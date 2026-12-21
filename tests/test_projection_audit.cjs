@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+const A=require('../app/src/main/assets/ledger-projection-audit.js');
+const row=(kind,values)=>({kind,values});
+const book=title=>({title,headers:['日付','内訳','入金','出金'],rows:[row('income',['日付','商品','¥1,000','']),row('expense',['日付','商品','','¥500']),row('reference',['日付','通知','','要確認']),row('total',['','合計','¥1,000','¥500']),row('net',['','収支','¥500',''])]});
+const report={books:['現金出納帳','預金出納帳 — 試験口座','電子決済帳 — 試験サービス','購入履歴（参考）','総勘定元帳'].map(book),income:1000,expense:500,net:500,incomeRows:[{amount:1000}],expenseRows:[{amount:500}]};
+const before=JSON.stringify(report),ok=A.inspect(report);
+assert.equal(ok.failures.length,0);assert.equal(ok.checks.length,6);assert.equal(JSON.stringify(report),before);
+const wrong=structuredClone(report);wrong.books[0].rows[3].values[3]='¥501';assert.match(A.inspect(wrong).failures[0],/現金出納帳.*差異/);
+wrong.net=499;assert.match(A.inspect(wrong).failures[1],/収支計算書/);
+const missing=structuredClone(report);missing.books.splice(1,1);assert.match(A.inspect(missing).failures[0],/預金出納帳：未生成/);
+const empty=structuredClone(report);empty.books[2].rows=[];assert.match(A.inspect(empty).checks.find(x=>x.startsWith('電子決済帳')),/明細なし/);
+console.log('PASS: all six local report categories, display totals/format, missing report, no mutation, no external reconciliation claim');

@@ -13,6 +13,10 @@ import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.webkit.WebView;
+import org.json.JSONTokener;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import androidx.core.content.FileProvider;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -34,10 +38,70 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
         }
         return false;
     }
+    private static WebView webView(View v){
+        if(v instanceof WebView)return (WebView)v;
+        if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){WebView found=webView(g.getChildAt(i));if(found!=null)return found;}}
+        return null;
+    }
+    private String eval(WebView web,String js) throws Exception{
+        CountDownLatch latch=new CountDownLatch(1);String[] raw={null};
+        runOnMainSync(()->web.evaluateJavascript(js,x->{raw[0]=x;latch.countDown();}));
+        check(latch.await(5,TimeUnit.SECONDS),"WebView callback");
+        Object value=new JSONTokener(raw[0]).nextValue();return String.valueOf(value);
+    }
+    private void verifyBadgeWebView(Context context) throws Exception{
+        Activity ledger=startActivitySync(new Intent(context,LedgerActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            WebView[] web={null};runOnMainSync(()->web[0]=webView(ledger.getWindow().getDecorView()));
+            check(web[0]!=null,"Ledger WebView");
+            String js="""
+                (()=>{
+                  try{
+                    if(typeof merchantCell!=='function'||!document.body)return 'WAIT';
+                    const examples=[
+                      ['KATO','【オンライン】','rgb(255, 255, 255)','rgb(3, 55, 1)'],
+                      ['マクドナルド 北野田駅東口店','【北野田駅東口店】','rgb(255, 203, 5)',null],
+                      ['モノタロウ','【オンライン】',null,'rgb(255, 242, 199)'],
+                      ['Google Play','【オンライン】','rgb(37, 37, 37)',null],
+                      ['Yahoo!ショッピング','【オンライン】','rgb(239, 22, 48)',null],
+                      ['Yahoo!フリマ','【オンライン】','rgb(239, 22, 48)',null]];
+                    let table=document.getElementById('native-badge-test');
+                    if(!table){
+                      table=document.createElement('table');table.id='native-badge-test';table.className='ledger-table';
+                      table.style.cssText='width:300px;position:absolute;top:0;left:0;background:white;z-index:100000';
+                      for(const [name] of examples){const tr=document.createElement('tr');const cell=merchantCell(name,'store-display-cell');cell.style.height='52px';tr.append(cell);table.append(tr);}
+                      document.body.append(table);return 'WAIT';
+                    }
+                    const rows=[...table.querySelectorAll('tr')];
+                    if([...table.querySelectorAll('img')].some(i=>!i.complete)||document.fonts.status!=='loaded')return 'WAIT';
+                    for(let i=0;i<examples.length;i++){
+                      const [name,label,ink,bg]=examples[i],td=rows[i].cells[0],badge=td.querySelector('.store-badge'),caption=badge?.querySelector('.store-badge-caption'),im=badge?.querySelector('img');
+                      if(!im?.naturalWidth||caption?.textContent!==label)return 'FAIL label/image '+name;
+                      const a=td.getBoundingClientRect(),b=badge.getBoundingClientRect(),c=caption.getBoundingClientRect(),m=im.getBoundingClientRect();
+                      if(Math.abs(b.width-128)>.5||Math.abs(b.height-32)>.5||Math.abs((a.left+a.right)-(b.left+b.right))>2||Math.abs((a.top+a.bottom)-(b.top+b.bottom))>2||
+                         c.left<b.left-1||c.right>b.right+1||c.bottom>b.bottom+1||c.top<m.top)return 'FAIL geometry '+name;
+                      const style=getComputedStyle(caption);
+                      if(style.fontWeight!=='900'||ink&&style.color!==ink||bg&&getComputedStyle(badge).backgroundColor!==bg)return 'FAIL palette '+name;
+                      if(name.startsWith('Yahoo!')&&!getComputedStyle(im).filter.includes('ledger-yahoo-red'))return 'FAIL red '+name;
+                      if(name==='モノタロウ'&&!getComputedStyle(im).filter.includes('ledger-monotaro-cream'))return 'FAIL cream '+name;
+                    }
+                    table.remove();return 'PASS';
+                  }catch(e){return 'WAIT '+e.message;}
+                })()
+                """;
+            String status="WAIT";
+            for(int i=0;i<75&&status.startsWith("WAIT");i++){status=eval(web[0],js);if(status.startsWith("WAIT"))SystemClock.sleep(200);}
+            check("PASS".equals(status),"Android WebView merchant badges: "+status);
+        }finally{runOnMainSync(ledger::finish);}
+    }
     @Override public void onStart(){
         Context context=getTargetContext();Bundle result=new Bundle();File file=null,bad=null;Activity viewer=null;
         try{
             JSONObject data=new JSONObject("{\"month\":\"2026-12\",\"income\":1000,\"expense\":250,\"orders\":0,\"held\":0,\"incomeRows\":[{\"name\":\"収入\",\"amount\":1000}],\"expenseRows\":[{\"name\":\"鉄道模型\",\"amount\":250}],\"books\":[{\"title\":\"購入履歴（参考）\",\"headers\":[\"日付\",\"購入サイト\",\"内訳\",\"収入\",\"支出\",\"合計\"],\"rows\":[{\"kind\":\"expense\",\"values\":[\"12月20日\",\"ホビーセンターカトー オンライン\",\"検証用商品のみ\",\"\",\"¥250\",\"¥250\"]}]}]}");
+            JSONArray rows=data.getJSONArray("books").getJSONObject(0).getJSONArray("rows");
+            for(String name:new String[]{"マクドナルド 北野田駅東口店","モノタロウ","Google Play","Yahoo!ショッピング","Yahoo!フリマ"}){
+                rows.put(new JSONObject().put("kind","expense").put("values",new JSONArray().put("12月20日").put(name).put("表示検証用").put("").put("¥0").put("¥0")));
+            }
             file=PdfExport.create(context);
             try(FileOutputStream out=new FileOutputStream(file)){ReportPdf.parse(data.toString(),context.getAssets()).write(out);out.flush();out.getFD().sync();}
             PdfExport.verify(file);
@@ -54,7 +118,8 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
             Activity a=viewer;runOnMainSync(a::finish);viewer=null;
             for(int i=0;i<30&&file.exists();i++)SystemClock.sleep(100);
             check(!file.exists(),"preview copy removed");
-            result.putString("stream","PASS: Android native PDF generation, all pages, PDFBox cross-parse, FileProvider MIME/bytes, corrupt rejection, internal preview and cleanup\n");
+            verifyBadgeWebView(context);
+            result.putString("stream","PASS: Android WebView merchant badge layout/colors (6 synthetic cases)\nPASS: Android native PDF generation, all pages, PDFBox cross-parse, FileProvider MIME/bytes, corrupt rejection, internal preview and cleanup\n");
             Log.i("PdfSmoke","PASS: Android native PDF generation, all pages, PDFBox cross-parse, provider, preview and cleanup");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable e){result.putString("stream","FAIL: "+e.getClass().getSimpleName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,result);}

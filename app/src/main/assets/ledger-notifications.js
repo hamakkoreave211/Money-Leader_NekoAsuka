@@ -4,8 +4,8 @@
 const LIMIT=20000,GMAIL_API='Gmail API（取引メール）',YAHOO_SCREEN='Yahoo!メール（公式画面確認）',dateBases=['注文日','取引日','返金日','チャージ日','請求日','付与日'],hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v),
  purchaseServices=new Set(['楽天市場','Yahoo!ショッピング', 'Yahoo!フリマ', 'メルカリ', 'モノタロウ', '駿河屋', 'Joshin web', 'ABC-MART', 'ブックオフ', 'マクドナルド', 'セブンイレブン', 'ケンタッキーフライドチキン', 'ホビーセンターカトー（オンライン）', 'EVANGELION STORE', 'タグアーツ', '東豊精工']),
  deliveryServices=new Set(['ヤマト運輸','佐川急便','日本郵便']),
- services=new Set(['PayPay','Amazon','Paidy','Uber Eats','メルペイ','楽天ペイ','d払い','Google Play','au PAY','Suica','ICOCA','PASMO','WAON','nanaco','FamiPay','楽天Edy','QUICPay','iD',...purchaseServices,...deliveryServices,'その他']),
- origins=new Set(['PayPay','Amazon','Paidy','Uber Eats','メルカリ（メルペイ）','楽天ペイ','d払い','Google Play','Gmail（領収・注文通知のみ）','Gmail API（取引メール）','Yahoo!メール（領収・注文通知のみ）',YAHOO_SCREEN,'領収・注文メール（手動）','メルカリ（購入通知）','楽天ペイ（楽天Edy）','au PAY','Suica','ICOCA','PASMO','WAON','nanaco','FamiPay','Yahoo!ショッピング','Yahoo!フリマ','モノタロウ','駿河屋','Joshin web','ABC-MART','ブックオフ','マクドナルド','セブンイレブン','ケンタッキーフライドチキン','その他のアプリ通知']),
+ services=new Set(['PayPay','Amazon','Paidy','Uber Eats','メルペイ','楽天ペイ','d払い','Google Play','au PAY','Suica','ICOCA','PASMO','WAON','nanaco','FamiPay','楽天Edy','QUICPay','iD',...purchaseServices,...deliveryServices,'りそなグループ','ゆうちょ銀行','その他']),
+ origins=new Set(['PayPay','Amazon','Paidy','Uber Eats','メルカリ（メルペイ）','楽天ペイ','d払い','Google Play','Gmail（領収・注文通知のみ）','Gmail API（取引メール）','Yahoo!メール（領収・注文通知のみ）',YAHOO_SCREEN,'領収・注文メール（手動）','メルカリ（購入通知）','楽天ペイ（楽天Edy）','au PAY','Suica','ICOCA','PASMO','WAON','nanaco','FamiPay','Yahoo!ショッピング','Yahoo!フリマ','モノタロウ','駿河屋','Joshin web','ABC-MART','ブックオフ','マクドナルド','セブンイレブン','ケンタッキーフライドチキン','りそなグループアプリ','ゆうちょ通帳アプリ','その他のアプリ通知']),
  events=new Set(['支払い','注文','返金','チャージ','ポイント','請求・支払予定','要確認','代引き','入金','出金']),
  dispositions=new Set(['reference','posted','existing','conflict','wallet']),
  money=v=>v===null||Number.isSafeInteger(v)&&v>0&&v<=999999999,
@@ -17,6 +17,17 @@ const walletMethods=Object.freeze({'メルペイ':'メルペイ残高','楽天�
 const walletOrigins=Object.freeze({'メルペイ':'メルカリ（メルペイ）','楽天ペイ':'楽天ペイ','d払い':'d払い','Google Play':'Google Play','au PAY':'au PAY'});
 const validBalance=v=>Number.isSafeInteger(v)&&v>=0&&v<=999999999;
 const sourcePackage=v=>typeof v==='string'&&v.length<=200&&/^[A-Za-z][A-Za-z0-9_]*(?:[.][A-Za-z][A-Za-z0-9_]*)+$/.test(v);
+const banks=Object.freeze({'りそなグループ':{origin:'りそなグループアプリ',pkg:'jp.co.resona_gr.ss.SmartApp'},'ゆうちょ銀行':{origin:'ゆうちょ通帳アプリ',pkg:'jp.japanpost.jp_bank.bankbookapp'}});
+const bankReference=r=>Object.hasOwn(banks,r.service)||Object.values(banks).some(b=>b.origin===r.origin);
+const validBankReference=r=>{
+ if(!bankReference(r))return true;
+ const b=Object.hasOwn(banks,r.service)?banks[r.service]:null,d=r.details;
+ return !!b&&r.origin===b.origin&&['入金','出金','要確認'].includes(r.event)&&(r.event!=='要確認'||r.amount===null)&&
+ !!d&&d.sourcePackage===b.pkg&&Object.keys(d).every(k=>['sourcePackage','date','dateBasis'].includes(k))&&
+ (d.date===undefined?d.dateBasis===undefined:validDate(d.date)&&d.dateBasis==='取引日'&&r.event!=='要確認'&&(r.disposition===undefined||d.date<=receiptDate(r.receivedAt)))&&
+ !Object.hasOwn(r,'proof')&&!Object.hasOwn(r,'transactionHash')&&(r.disposition===undefined||r.disposition==='reference')&&
+ Object.keys(r).every(k=>['id','service','origin','event','amount','receivedAt','disposition','details'].includes(k));
+};
 const detailKeys=['sourcePackage','date','dateBasis','productName','merchant','category','categoryBasis','paypayHash','amazonOrderId','purchaseHash','gmailReceiptHash','channelReceiptHash','time','method','walletHash','walletAfter','deliveryCarrier','shippingFee','codFee','trackingHash','codOrder','shippingOverride'];
 const referenceEvents=new Set(['支払い','注文','返金','チャージ','請求・支払予定']),payPayReferenceEvents=new Set(['支払い','返金','チャージ']);
 const mailOrigins=new Set([GMAIL_API,'Gmail（領収・注文通知のみ）','Yahoo!メール（領収・注文通知のみ）']);
@@ -55,6 +66,10 @@ function classify(s,r){
  const d=r.details||{},result={};
  if(r.origin!==GMAIL_API&&sourcePackage(d.sourcePackage))result.sourcePackage=d.sourcePackage;
  if(r.origin==='その他のアプリ通知')return result;
+ if(bankReference(r)){
+  if(validDate(d.date)&&d.date<=receiptDate(r.receivedAt))Object.assign(result,{date:d.date,dateBasis:'取引日'});
+  return result;
+ }
  if(validDate(d.date)&&dateBases.includes(d.dateBasis)&&d.date<=receiptDate(r.receivedAt))Object.assign(result,{date:d.date,dateBasis:d.dateBasis});
  if(safeText(d.productName))result.productName=d.productName;
  if(safeText(d.merchant))result.merchant=d.merchant;
@@ -92,6 +107,7 @@ function shippingEvidence(s,r){
 }
 function shippingLabel(carrier,fee){return '送料【'+(carrier||'配送業者')+'】'+(carrier&&fee!==null?'':'（未確認）')}
 function displayMemo(r,format,s){const d=r.details||{};
+ if(bankReference(r))return [r.event,r.amount===null?'金額要確認':format(r.amount),'銀行明細との照合用（計上外）'].join(' ／ ');
  const shipping=hasShipping(r)?shippingEvidence(s,r):null;
  const extra=shipping?shippingLabel(shipping.carrier,shipping.fee)+(shipping.fee===null?'':'：'+format(shipping.fee))+'（'+shipping.basis+'）':'';
  const conflict=r.reconcileStatus==='重複・相違の可能性／計上外'?'相違・重複候補（集計外）':'';
@@ -106,9 +122,40 @@ const validYahooScreen=r=>r.origin!==YAHOO_SCREEN||(
  validDetails(r.details)&&validDate(r.details?.date)&&r.details.dateBasis==='注文日'&&
  hash(r.details.purchaseHash)&&r.details.date<=receiptDate(r.receivedAt));
 const validBase=r=>r&&hash(r.id)&&services.has(r.service)&&origins.has(r.origin)&&events.has(r.event)&&money(r.amount)&&(deliveryServices.has(r.service)===(r.event==='代引き'))&&(r.event!=='代引き'||mailOrigins.has(r.origin)&&r.details?.deliveryCarrier===r.service)
- &&(r.origin!=='その他のアプリ通知'||r.service==='その他'&&sourcePackage(r.details?.sourcePackage)&&r.amount!==null)&&(!['入金','出金'].includes(r.event)||r.origin==='その他のアプリ通知')
- &&Number.isSafeInteger(r.receivedAt)&&r.receivedAt>=946684800000&&r.receivedAt<=4102444800000&&validYahooScreen(r);
+ &&(r.origin!=='その他のアプリ通知'||r.service==='その他'&&sourcePackage(r.details?.sourcePackage)&&r.amount!==null)&&(!['入金','出金'].includes(r.event)||r.origin==='その他のアプリ通知'||bankReference(r))
+ &&Number.isSafeInteger(r.receivedAt)&&r.receivedAt>=946684800000&&r.receivedAt<=4102444800000&&validYahooScreen(r)&&validBankReference(r);
 function validRecords(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=LIMIT&&rows.every(r=>validBase(r)&&dispositions.has(r.disposition)&&(r.origin!=='その他のアプリ通知'||r.disposition==='reference'&&r.transactionHash===undefined&&Object.keys(r.details||{}).every(k=>k==='sourcePackage'))&&(![GMAIL_API,YAHOO_SCREEN].includes(r.origin)||r.disposition==='reference'&&r.transactionHash===undefined)&&(r.transactionHash===undefined||hash(r.transactionHash))&&validDetails(r.details)&&(r.event!=='代引き'||r.disposition==='reference'&&!r.transactionHash&&r.details?.deliveryCarrier===r.service)&&(!r.details?.shippingOverride||r.disposition==='reference'&&mailOrigins.has(r.origin))&&(!r.details?.gmailReceiptHash||r.origin===GMAIL_API&&r.disposition==='reference'&&r.service!=='その他')&&(!r.details?.channelReceiptHash||r.origin!==GMAIL_API&&r.origin!=='その他のアプリ通知'&&r.disposition==='reference'&&r.service!=='その他'&&referenceEvents.has(r.event)&&sourcePackage(r.details.sourcePackage)&&!r.transactionHash)&&(!r.details?.paypayHash||r.service==='PayPay'&&payPayReferenceEvents.has(r.event)&&(!r.transactionHash||r.transactionHash===r.details.paypayHash))&&(!(r.disposition==='wallet'||r.details?.walletHash)||validWalletRecord(r))&&(!r.details?.amazonOrderId||r.service==='Amazon'&&r.event==='注文')&&(!r.details?.purchaseHash||purchaseServices.has(r.service)&&r.event==='注文'&&r.disposition==='reference')&&Object.keys(r).every(k=>['id','service','origin','event','amount','receivedAt','disposition','transactionHash','details'].includes(k)))&&new Set(rows.map(r=>r.id)).size===rows.length}
+// Date/amount/direction identify candidates, not a transaction or a particular account.
+function bankReview(s){
+ const accounts=new Map(),counts=new Set(),index=new Map(),result=new Map();
+ for(const a of s.bankAccounts||[]){
+  const name=String(a.name||'').normalize('NFKC').trim();
+  const service=/^(?:りそな銀行|埼玉りそな銀行|関西みらい銀行|みなと銀行)(?:$|[ (（・／/【])/.test(name)?'りそなグループ':/^(?:ゆうちょ銀行|ゆうちょ)(?:$|[ (（・／/【])/.test(name)?'ゆうちょ銀行':null;
+  if(service){accounts.set(a.id,service);counts.add(service)}
+ }
+ for(const e of s.bankEntries||[]){
+  const service=accounts.get(e.accountId);
+  if(!service||!validDate(e.date)||!['income','expense'].includes(e.kind)||!money(e.amount)||!e.amount)continue;
+  const key=JSON.stringify([service,e.date,e.kind,e.amount]);
+  index.set(key,(index.get(key)||0)+1);
+ }
+ for(const r of s.notificationRecords||[]){
+  if(!bankReference(r)||!validBankReference(r)||!validBase(r))continue;
+  let count=0,message;
+  if(!r.amount||!['入金','出金'].includes(r.event))message='入出金・金額要確認';
+  else if(!counts.has(r.service))message='対象口座未設定';
+  else{
+   const day=Date.parse(displayDate(r)),kind=r.event==='入金'?'income':'expense';
+   for(const offset of r.details.date?[0]:[-86400000,0,86400000]){
+    const date=new Date(day+offset).toISOString().slice(0,10);
+    count+=index.get(JSON.stringify([r.service,date,kind,r.amount]))||0;
+   }
+   message=count===0?'銀行明細に候補なし':count===1?'照合候補1件（要確認）':'照合候補'+count+'件（要確認）';
+  }
+  result.set(r.id,{count,message});
+ }
+ return result;
+}
 function receiptDate(t){return new Date(t+9*3600000).toISOString().slice(0,10)}
 function dateDiff(a,b){return Math.abs(Date.parse(a)-Date.parse(b))}
 function proofFields(r){
@@ -387,5 +434,5 @@ function visibleRecords(s,period,service,includeShipping=false){
   return {...r,...(linked?{reviewRef:key}:{}),reconcileStatus:conflict?'重複・相違の可能性／計上外':'通知参考／計上外'};
  });
 }
-return {YAHOO_SCREEN,isPurchaseService:s=>purchaseServices.has(s),validRecords,plan,planInbox,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,hasShipping,shippingLabel,shippingEvidence,inferCategory,reconcile,paypayEvidence,paypayReviews,walletPostings,paypayBalance};
+return {YAHOO_SCREEN,bankReference,bankReview,isPurchaseService:s=>purchaseServices.has(s),validRecords,plan,planInbox,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,hasShipping,shippingLabel,shippingEvidence,inferCategory,reconcile,paypayEvidence,paypayReviews,walletPostings,paypayBalance};
 });

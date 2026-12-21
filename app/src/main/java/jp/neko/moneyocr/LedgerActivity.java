@@ -94,7 +94,7 @@ public final class LedgerActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-notifications.js").equals(url) || (ORIGIN + "/assets/ledger-service-reconcile.js").equals(url) || (ORIGIN + "/assets/ledger-auto-delta.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-import.js").equals(url) || (ORIGIN + "/assets/ledger-bank-import.js").equals(url)
+                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-notifications.js").equals(url) || (ORIGIN + "/assets/ledger-service-reconcile.js").equals(url) || (ORIGIN + "/assets/ledger-auto-delta.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-import.js").equals(url) || (ORIGIN + "/assets/ledger-bank-import.js").equals(url) || (ORIGIN + "/assets/ledger-export-import.js").equals(url) || (ORIGIN + "/assets/ledger-projection-audit.js").equals(url)
                     || (ORIGIN + "/assets/ledger-official-sync.js").equals(url)
                     || (ORIGIN + "/assets/ledger-official-transaction.js").equals(url) || (ORIGIN + "/assets/ledger-pen-ja.ttf").equals(url) || ((request.getUrl().getScheme().equals("https")) && "appassets.androidplatform.net".equals(request.getUrl().getHost()) && url.matches(java.util.regex.Pattern.quote(ORIGIN)+"/assets/logos/[a-z]+\\.webp"))) {
                     WebResourceResponse response = loader.shouldInterceptRequest(request.getUrl());
@@ -230,6 +230,9 @@ public final class LedgerActivity extends Activity {
                     try{send(reply,ChatSyncLink.snapshot(this).put("id",id).toString());}
                     catch(Exception e){error(reply,id,"定期連携状態を確認できませんでした。");}
                     break;
+                case "chatHandoff":
+                    if(busy()||msg.has("data")){error(reply,id,"別の処理中か、依頼形式が不正です。");break;}
+                    openChatHandoff(id,reply);break;
                 case "chatSyncCheck": case "chatSyncDisconnect":
                     if(busy()){error(reply,id,"別の処理が実行中です。");break;}
                     runChatLink(id,reply,null,"chatSyncDisconnect".equals(type));break;
@@ -405,24 +408,59 @@ public final class LedgerActivity extends Activity {
             send(reply,new JSONObject().put("id",id).put("opened",true).toString());
         }catch(Exception e){error(reply,id,"公式サイトを開けませんでした。");}
     }
+    // A fixed, non-sensitive brief: no ledger contents, session tokens or account
+    // credentials cross the application boundary. ChatGPT must receive a user turn.
+    private void openChatHandoff(String id,JavaScriptReplyProxy reply){
+        final String prompt=ChatHandoff.PROMPT;
+        try{
+            // Only the official Android package receives the share. Never use a
+            // chooser that could accidentally route the request elsewhere.
+            Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .setPackage(ChatHandoff.PACKAGE).putExtra(Intent.EXTRA_TEXT,prompt);
+            startActivity(share);
+            send(reply,new JSONObject().put("id",id).put("mode","share").toString());return;
+        }catch(android.content.ActivityNotFoundException|SecurityException unavailable){
+            // Some ChatGPT versions do not receive ACTION_SEND. The fallback puts
+            // only the generic brief on the clipboard and opens the official app.
+        }catch(Exception e){error(reply,id,"依頼画面を開けませんでした。");return;}
+        try{
+            android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            if(clipboard==null)throw new IllegalStateException("clipboard");
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Aurelia Ledger連携依頼",prompt));
+            Intent launch=getPackageManager().getLaunchIntentForPackage(ChatHandoff.PACKAGE);
+            if(launch!=null){startActivity(launch);}
+            else{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://chatgpt.com/")).addCategory(Intent.CATEGORY_BROWSABLE));}
+            send(reply,new JSONObject().put("id",id).put("mode","clipboard").toString());
+        }catch(Exception e){error(reply,id,"依頼文をコピーするか、ChatGPTを開けませんでした。");}
+    }
     private void startStatement(String id,String type,JavaScriptReplyProxy reply){
-        if(busy()||!("csv".equals(type)||"pdf".equals(type)||"bankpdf".equals(type))){error(reply,id,"明細の種類が不正か、別の処理中です。");return;}
+        if(busy()||!("csv".equals(type)||"pdf".equals(type)||"bankpdf".equals(type)||"json".equals(type)||"uberzip".equals(type))){error(reply,id,"明細の種類が不正か、別の処理中です。");return;}
         statementId=id;statementType=type;statementReply=reply;
         Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         if("csv".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/csv","text/comma-separated-values","text/plain","application/vnd.ms-excel","application/octet-stream"});
+        else if("json".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"});
+        else if("uberzip".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});
         else pick.setType("application/pdf");
         try{startActivityForResult(pick,LOAD_STATEMENT);}
         catch(RuntimeException e){clearStatement();error(reply,id,"明細ファイルを選択できませんでした。");}
     }
     private void clearStatement(){statementId=null;statementType=null;statementReply=null;}
     private JSONObject readStatement(Uri source,String type) throws Exception {
-        if("csv".equals(type)){
+        if("csv".equals(type)||"json".equals(type)){
             try(InputStream in=getContentResolver().openInputStream(source);ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 if(in==null)throw new java.io.IOException("file");
                 byte[] buf=new byte[8192];int n,total=0;
                 while((n=in.read(buf))!=-1){total+=n;if(total>MAX_IMPORT)throw new java.io.IOException("size");out.write(buf,0,n);}
                 if(total==0)throw new java.io.IOException("empty");
-                return new JSONObject().put("kind","csv").put("data",android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));
+                return new JSONObject().put("kind",type).put("data",android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));
+            }
+        }
+        if("uberzip".equals(type)){
+            try(InputStream in=getContentResolver().openInputStream(source)){
+                if(in==null)throw new java.io.IOException("file");
+                JSONArray csvs=new JSONArray();
+                for(byte[] csv:OfficialExportZip.uber(in).values())csvs.put(android.util.Base64.encodeToString(csv,android.util.Base64.NO_WRAP));
+                return new JSONObject().put("kind","uberzip").put("csvs",csvs);
             }
         }
         if("bankpdf".equals(type)){
@@ -571,7 +609,7 @@ public final class LedgerActivity extends Activity {
                 final JSONObject output=value;final int failedIndex=failed;
                 runOnUiThread(()->{
                     writing=false;
-                    if(output==null){error(reply,id,failedIndex+"番目の明細を読み込めませんでした。一括取込は中止しました。ファイル形式・容量（CSV5MB、PDF20MB、一括解析結果12MBまで）を確認してください。");return;}
+                    if(output==null){error(reply,id,failedIndex+"番目の明細を読み込めませんでした。一括取込は中止しました。ファイル形式・容量（CSV・JSON各5MB、PDF20MB、ZIP展開20MB、一括解析結果12MBまで）を確認してください。");return;}
                     send(reply,output.toString());
                 });
             },"ledger-statement").start();

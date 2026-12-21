@@ -1,6 +1,7 @@
 package jp.neko.moneyocr;
 
 import android.graphics.Canvas;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Base64;
@@ -68,7 +69,6 @@ final class ReportPdf {
     private final JSONArray books;
     private final Map<String,Bitmap> logos=new HashMap<>();
     private final java.util.Set<String> customLogos=new java.util.HashSet<>();
-    private static final String[] RETAILERS={"ホビーセンターカトー","ABC-MART","Yahoo!フリマ","Yahooショッピング","モノタロウ","セブンイレブン","マクドナルド","ケンタッキーフライドチキン","メルカリ","EVANGELION STORE","ブックオフ","駿河屋","タグアーツ","東豊精工","Joshin web"};
     // The same bundled WebP artwork used in WebView; existing user overrides remain intact.
     private void loadBuiltInLogos(AssetManager assets){
         try(java.io.InputStream in=assets.open("logos/manifest.json")){
@@ -103,26 +103,28 @@ final class ReportPdf {
             }catch(IllegalArgumentException ignored){}
         }
     }
-    private String retailer(String input){
-        String value=input.replaceFirst("(?i)^KATO(?=[ 　（(]*オンライン)","ホビーセンターカトー").replaceFirst("(?i)^ABC[ 　-]*MART","ABC-MART").replaceFirst("(?i)^Yahoo[!！]?\\s*ショッピング|^ヤフーショッピング","Yahooショッピング").replaceFirst("(?i)^Yahoo[!！]?\\s*フリマ|^ヤフーフリマ","Yahoo!フリマ").replaceFirst("^セブン[－-]イレブン","セブンイレブン").replaceFirst("(?i)^BOOK[ 　-]*OFF","ブックオフ").replaceFirst("(?i)^エヴァンゲリオン[ 　]*ストア|^EVANGELION[ 　]+STORE","EVANGELION STORE").replaceFirst("(?i)^Joshin[ 　]+web","Joshin web");
-        return value;
-    }
-    private String retailerName(String value){String v=retailer(value);for(String b:RETAILERS)if(v.startsWith(b))return b;return "";}
-    private String retailerBranch(String value,String name){String v=retailer(value);String branch=v.substring(name.length()).trim();return branch.equals("南海天下茶屋駅")?branch+"店":branch;}
-    private boolean katoOnline(String value,String name){return name.equals("ホビーセンターカトー")&&retailerBranch(value,name).matches("[（(]?オンライン[）)]?");}
-    private void katoOnlineAt(Canvas c,String name,float x,float cy,float width){
-        Bitmap im=customLogos.contains(name)?logos.get(name):logos.get("KATO-online");if(im==null){plainBadgeAt(c,name+"（オンライン）",x,cy,BOOK_SIZE,width,true);return;}
+    private String retailerName(String value){return LogoBranchStyle.name(value);}
+    private String retailerBranch(String value,String name){return LogoBranchStyle.branch(value,name);}
+    private void storeBadgeAt(Canvas c,String name,String branch,float x,float cy,float width){
+        Bitmap im=logos.get(name);
+        if(name.equals("ホビーセンターカトー")&&branch.equals("オンライン")&&!customLogos.contains(name)&&logos.containsKey("KATO-online"))im=logos.get("KATO-online");
+        if(im==null){fittedAt(c,name+LogoBranchStyle.caption(branch),x+width/2,cy,BOOK_SIZE,width,INK,true,Paint.Align.CENTER);return;}
         float w=Math.min(LOGO_WIDTH,Math.max(.5f,width-4)),h=w*LOGO_HEIGHT/LOGO_WIDTH,cx=x+width/2,top=cy-h/2;
-        RectF bounds=new RectF(cx-w/2,top,cx+w/2,top+h);
-        paint.setColor(0xff033701);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,h*.16f,h*.16f,paint);
+        RectF bounds=new RectF(cx-w/2,top,cx+w/2,top+h);int[] colors=LogoBranchStyle.colors(name);
+        paint.setColor(colors[1]);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,h*.16f,h*.16f,paint);
         c.save();Path border=new Path();border.addRoundRect(bounds,h*.16f,h*.16f,Path.Direction.CW);c.clipPath(border);
         paint.setColor(Color.WHITE);paint.setFilterBitmap(true);
-        c.drawBitmap(im,null,new RectF(bounds.left,top,bounds.right,top+h*.68f),paint);
-        String label="（オンライン）";float size=h*.297f;
-        Typeface bold=KATO_LABEL;
+        float imgW=w,imgH=h*.68f;
+        if(customLogos.contains(name)){float scale=Math.min(imgW/im.getWidth(),imgH/im.getHeight());imgW=im.getWidth()*scale;imgH=im.getHeight()*scale;}
+        float[] matrix=customLogos.contains(name)?null:LogoBranchStyle.matrix(name);
+        if(matrix!=null)paint.setColorFilter(new ColorMatrixColorFilter(matrix));
+        c.drawBitmap(im,null,new RectF(cx-imgW/2,top+h*.34f-imgH/2,cx+imgW/2,top+h*.34f+imgH/2),paint);
+        paint.setColorFilter(null);
+        String label=LogoBranchStyle.caption(branch);float size=h*.297f;
+        Typeface bold=Typeface.DEFAULT_BOLD;
         float base=inkBaseline(label,top+h*.84f,size,bold);
         paint.setTypeface(bold);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTextScaleX(1.26f);paint.setFakeBoldText(true);paint.setColor(Color.WHITE);
+        paint.setFakeBoldText(true);paint.setTextScaleX(Math.min(1.26f,w*.91f/Math.max(.1f,paint.measureText(label))));paint.setColor(colors[0]);
         c.drawText(label,cx,base,paint);paint.setFakeBoldText(false);paint.setTextScaleX(1f);c.restore();
     }
     private float imageWidth(Bitmap im,float size){return Math.min(size*8f, size*1.12f*im.getWidth()/im.getHeight());}
@@ -139,6 +141,7 @@ final class ReportPdf {
         Bitmap im=logos.get(value);float full=im==null?measure(value,size)+8:LOGO_WIDTH+4;
         float fitted=Math.min(width,full),left=center?x+(width-fitted)/2:x;
         if(im!=null){
+            if(LogoBranchStyle.online(value)){storeBadgeAt(c,value,"オンライン",left,cy,fitted);return;}
             // Only exceptional narrow slots shrink the entire frame; the normal
             // store/brand cell always has a full-size 52 x 13 pt badge.
             float w=Math.max(.5f,Math.min(fitted-4,LOGO_WIDTH)),h=w*LOGO_HEIGHT/LOGO_WIDTH;
@@ -503,17 +506,17 @@ final class ReportPdf {
         if(serviceHeader(header))value=displayLabel(value);
         if(header.contains("残高")&&value.startsWith("−"))value=value.substring(1);
         if(header.equals("日付"))return java.util.Arrays.asList(value.split("\\r?\\n",-1));
+        if(header.equals("店名")||header.equals("購入サイト")){
+            String name=retailerName(value);if(!name.isEmpty()){
+                if(logos.containsKey(name))return java.util.Collections.singletonList(value);
+            }
+        }
         if(serviceHeader(header)&&brandOf(value)!=null){
             Brand b=brandOf(value);String suffix=value.substring(b.name.length());
             if(!suffix.isEmpty()&&labelWidth(value,BOOK_SIZE)>width){
                 List<String> l=new ArrayList<>();l.add(b.name);l.addAll(wrap(suffix.trim(),width,BOOK_SIZE));return l;
             }
             return java.util.Collections.singletonList(value);
-        }
-        if(header.equals("店名")||header.equals("購入サイト")){
-            String name=retailerName(value);if(!name.isEmpty()){
-                List<String> l=new ArrayList<>();l.add(name);String branch=retailerBranch(value,name);if(!branch.isEmpty()&&!katoOnline(value,name))l.addAll(wrap(branch,width,BOOK_SIZE));return l;
-            }
         }
         if(numeric(header)&&!value.contains("（")&&!value.contains("\n"))return java.util.Collections.singletonList(value);
         if(header.contains("残高"))value=value.replace("（","\n（");
@@ -531,23 +534,24 @@ final class ReportPdf {
         for(int j=0;j<lines.size();j++){
             String v=lines.get(j);float cy=firstCenter+j*BOOK_LINE;
             float yy=inkBaseline(v,cy,BOOK_SIZE,BOLD);
-            if(serviceHeader(header)&&brandOf(v)!=null)brandLabelAt(c,v,x+CELL_PAD,cy,BOOK_SIZE,width-2*CELL_PAD,color,true);
-            else if(j==0&&(header.equals("店名")||header.equals("購入サイト"))&&!retailerName(original).isEmpty()){
+            if(j==0&&(header.equals("店名")||header.equals("購入サイト"))&&!retailerName(original).isEmpty()&&logos.containsKey(retailerName(original))){
                 String name=retailerName(original);
-                if(katoOnline(original,name))katoOnlineAt(c,name,x+CELL_PAD,cy,width-2*CELL_PAD);
+                String branch=retailerBranch(original,name);
+                if(!branch.isEmpty())storeBadgeAt(c,name,branch,x+CELL_PAD,cy,width-2*CELL_PAD);
                 else plainBadgeAt(c,name,x+CELL_PAD,cy,BOOK_SIZE,width-2*CELL_PAD,true);
             }
+            else if(serviceHeader(header)&&brandOf(v)!=null)brandLabelAt(c,v,x+CELL_PAD,cy,BOOK_SIZE,width-2*CELL_PAD,color,true);
             else if(header.equals("内訳")&&v.endsWith("】")&&v.lastIndexOf("【")>=0){
                 int q=v.lastIndexOf("【");String shop=v.substring(q+1,v.length()-1),name=retailerName(shop);
                 int sep=shop.lastIndexOf(" ／ ");if(sep>=0){q+=sep+3;shop=shop.substring(sep+3);name=retailerName(shop);}
                 Bitmap im=customLogos.contains(name)?logos.get(name):null;
                 if(im!=null){
-                    String prefix=v.substring(0,q+1),suffix=retailerBranch(shop,name)+"】";float available=width-2*CELL_PAD;
+                    String prefix=v.substring(0,q+1),suffix="】",branch=retailerBranch(shop,name);float available=width-2*CELL_PAD;
                     float size=BOOK_SIZE,imgW=imageWidth(im,size),full=measure(prefix,size)+imgW+measure(suffix,size)+4;
                     if(full>available){size*=available/full;imgW=imageWidth(im,size);}
                     yy=inkBaseline(v,cy,size,BOLD);
                     text(c,prefix,tx,yy,size,color,true,Paint.Align.LEFT);float ix=tx+measure(prefix,size)+1;
-                    imageLabel(c,im,ix,cy+size*.35f,size,imgW);text(c,suffix,ix+imgW+1,yy,size,color,true,Paint.Align.LEFT);
+                    if(!branch.isEmpty())storeBadgeAt(c,name,branch,ix-2,cy,imgW+4);else imageLabel(c,im,ix,cy+size*.35f,size,imgW);text(c,suffix,ix+imgW+1,yy,size,color,true,Paint.Align.LEFT);
                 }else fittedAt(c,v,tx,cy,BOOK_SIZE,width-2*CELL_PAD,color,true,align);
             }else fittedAt(c,v,tx,cy,BOOK_SIZE,width-2*CELL_PAD,color,true,align);
         }
