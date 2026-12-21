@@ -741,11 +741,13 @@ function chronological(rows){return rows.some((r,i)=>i>0&&dateOrder(rows[i-1],r)
 function chronologicalState(s){let out=s;for(const k of ['entries','bankEntries','orders','supportPlans','paypayTransactions','purchaseRecords']){if(!Array.isArray(s[k]))continue;let rows=chronological(s[k]);if(k==='orders'){const mapped=rows.map(g=>{const schedule=chronological(g.schedule);return schedule===g.schedule?g:{...g,schedule}});if(mapped.some((g,i)=>g!==rows[i]))rows=mapped}if(rows!==s[k])out={...out,[k]:rows}}return out}
 function commit(next,restore=false,delta=false){if(recoveryRequired&&!restore){status('既存データ保護のため保存を停止中です。JSON復元が必要です。');return false}if(!valid(next)){status('データ形式が不正です。');return false}next=chronologicalState(next);const revision=restore?dataRevision(next):dataRevision(state)+(delta?1:0);if(!validDataRevision(revision)){status('データ版番号の上限です。');return false}next={...next,dataRevision:revision};try{localStorage.setItem(KEY,JSON.stringify(next));state=next;recoveryRequired=false}catch(e){status('保存できませんでした。空き容量やブラウザ設定を確認してください。');return false}try{render();status('保存しました。')}catch(e){status('保存済みですが画面更新に失敗しました。再読み込みしてください。')}return true}
 function displayArrows(v){return String(v??"").replaceAll("\u2192","➡")}
-function el(tag,text,cls){let n=document.createElement(tag);if(text!==undefined)n.textContent=displayArrows(text);if(cls)n.className=cls;return n}
+function reviewText(v){return String(v??"").replaceAll("未確認","要確認")}
+function reviewMemo(v){return "その他（要確認）"+(v?"\n"+v:"")}
+function el(tag,text,cls){let n=document.createElement(tag);if(text!==undefined)n.textContent=reviewText(displayArrows(text));if(cls)n.className=cls;return n}
 function button(text,fn){let b=el('button',text);b.type='button';b.onclick=fn;return b}
 function displayPaymentLabel(value){return String(value??'').replace(/PayPay[ 　]*[（(]生計費[）)]/g,'PayPay').replace(/^Paidy未照合予定（参考）$/,'Paidy')}
-const pendingBankCategory='その他',pendingBankLabel='その他（未確認）';
-const legacyPendingBankCategories=new Set([pendingBankLabel,'未分類（要確認）']);
+const pendingBankCategory='その他',pendingBankLabel='その他（要確認）';
+const legacyPendingBankCategories=new Set([pendingBankLabel,'その他（未確認）','未分類（要確認）']);
 function isPendingBankCategory(e){return !!e&&(legacyPendingBankCategories.has(e.category)||(e.category===pendingBankCategory&&e.bankImportUnclassified===true))}
 function bankAccountingCategory(e){return isPendingBankCategory(e)?pendingBankCategory:e.category}
 function bankCategoryLabel(e){return isPendingBankCategory(e)?pendingBankLabel:e.category}
@@ -883,7 +885,7 @@ function merchantPlate(value){
 }
 function merchantCell(value,cls=''){const td=el('td',undefined,(cls+' merchant-cell').trim());td.append(merchantPlate(value));return td}
 function detailCell(value,cls=''){
- const td=el('td',undefined,cls),v=ledgerDetailLayout(value),m=v.match(/^(.*)【([^】]+)】$/s);
+ const td=el('td',undefined,cls),v=reviewText(ledgerDetailLayout(value)),m=v.match(/^(.*)【([^】]+)】$/s);
  const split=m?m[2].lastIndexOf(' ／ '):-1,shop=m?(split>=0?m[2].slice(split+3):m[2]):'',prefix=split>=0?m[2].slice(0,split+3):'';
  if(m&&merchantParts(shop).name&&logoCache()[merchantParts(shop).name]){
   const {name,branch}=merchantParts(shop),mark=el('span',undefined,'detail-store');mark.append(logoImage(name));if(branch)mark.append(el('span',branch));td.append(document.createTextNode(m[1]+'【'+prefix),mark,document.createTextNode('】'));
@@ -899,7 +901,7 @@ function logoSettingsPanel(){
 }
 
 function payTag(name){
- const label=displayPaymentLabel(name||'その他電子決済'),pending=label.endsWith('（未確認）'),brand=pending?label.slice(0,-5):label,style=Object.hasOwn(builtinLogoFiles,brand)?builtinLogoFiles[brand]:'other',n=el('span',undefined,'pay-tag brand-'+style);n.title=label;
+ const label=displayPaymentLabel(name||'その他電子決済'),pending=label.endsWith('（未確認）'),brand=pending?label.slice(0,-5):label,style=Object.hasOwn(builtinLogoFiles,brand)?builtinLogoFiles[brand]:'other',n=el('span',undefined,'pay-tag brand-'+style);n.title=reviewText(label);
  if(style!=='amazon'){const mark=el('span',undefined,'brand-mark');mark.setAttribute('aria-hidden','true');n.append(mark)}
  const word=el('span',undefined,'brand-name'),image=logoImage(brand);word.append(el('span',brand,'brand-text'));
  if(image){n.setAttribute('data-logo','true');image.alt='';word.append(image);image.onerror=()=>{image.remove();n.removeAttribute('data-logo')}}
@@ -907,12 +909,12 @@ function payTag(name){
 }
 // Display-only service labels. Preserve the full name and transaction-colored suffix.
 function findServiceBrand(value){const label=displayPaymentLabel(value);return Object.keys(serviceLogoFiles).find(n=>label===n||(label.startsWith(n)&&/^(?:[ 　]*[（(].*[）)]|残高(?:（.*）)?|未照合予定（参考）|帳簿|注文帳(?:（.*）)?|[ 　]*／.*)$/.test(label.slice(n.length))))}
-function serviceLabel(value){const label=displayPaymentLabel(value),brand=findServiceBrand(label),mark=el('span',undefined,'ledger-service-label');if(brand)mark.append(payTag(brand),document.createTextNode(displayArrows(label.slice(brand.length))));else mark.textContent=label;return mark}
+function serviceLabel(value){const label=displayPaymentLabel(value),brand=findServiceBrand(label),mark=el('span',undefined,'ledger-service-label');if(brand)mark.append(payTag(brand),document.createTextNode(reviewText(displayArrows(label.slice(brand.length)))));else mark.textContent=reviewText(label);return mark}
 function ledgerServiceCell(value,cls='',isPayment=false){
  const td=el('td',undefined,cls),label=displayPaymentLabel(value),brand=findServiceBrand(label);
  if(brand)td.append(serviceLabel(label));
  else if(isPayment)td.append(payTag(label));
- else td.textContent=displayArrows(label);
+ else td.textContent=reviewText(displayArrows(label));
  return td;
 }
 function purchaseRows(){return [...$('purchaseRows').children].map(r=>({name:r.children[0].value.trim(),amount:r.children[1].value===''?null:Number(r.children[1].value),category:r.children[3].value}))}
@@ -967,7 +969,7 @@ if(e&&confirmedPurchases(state).has(e.id)){const source=state.entries.find(y=>y.
 if(e&&e.walletConfirmed===purchaseSignature(e)&&isElectronicCharge(e)){if(!isElectronicCharge(x)||e.amount!==x.amount||e.date!==x.date||e.accountId!==x.accountId||e.memo!==x.memo||excludedFlow(x.category))return alert('確認済みの電子決済チャージです。先にチャージの照合を解除・確認してください。');x.walletConfirmed=purchaseSignature(x)}
 if(commit({...state,bankEntries:[...(state.bankEntries||[]).filter(y=>y.id!==x.id),x]})){bankMonth=x.date.slice(0,7);bankYear=bankMonth.slice(0,4);bankSelected=x.accountId;render();d.close()}}));if(e?.id)f.append(button('削除',()=>{if(confirm('明細を削除しますか？')&&commit({...state,bankEntries:state.bankEntries.filter(x=>x.id!==e.id),bankAccounts:state.bankAccounts.map(a=>a.id===e.accountId&&a.officialBalances?{...a,officialBalances:a.officialBalances.filter(r=>r.date!==e.date)}:a)}))d.close()}))})}
 function bankOtherLabel(label){return /^(?:(?:入金|収入|出金|支出)\s*)?(?:\(\s*(?:タコウ|他行|銀行)\s*\)|タコウ|他行|銀行)$/.test(String(label||"").normalize("NFKC").trim())}
-function bankLedgerMemo(e,accountName){const service=e.kind==='expense'?walletService(e):'';return service?LedgerPayPay.chargeLabel(accountName,service):bankDisplayMemo(e)}
+function bankLedgerMemo(e,accountName){const service=e.kind==='expense'?walletService(e):'',memo=service?LedgerPayPay.chargeLabel(accountName,service):bankDisplayMemo(e);return isPendingBankCategory(e)?reviewMemo(memo):memo}
 function bankDisplayMemo(e){return bankOtherLabel(e.memo)&&['income','expense'].includes(e.kind)?(e.kind==='income'?'入金':'出金')+'（銀行）':e.memo}
 function flowLabel(kind,memo){return bankDisplayMemo({kind,memo})}
 function openingLabel(t){return /(?:初期残高|開始残高|前月繰越|前期繰越|前頁繰越|前ページ繰越|繰越残高|繰越金|繰越し|繰り越し|新通帳繰越|旧通帳繰越|お繰越|^繰越(?:\s|$))/.test(String(t||'').normalize('NFKC').replace(/^[入出]金[（(]/,''))}
@@ -1111,9 +1113,11 @@ function paidyPaymentEntries(s){const purchases=new Set(paidyPurchaseLinks(s).va
 function paidyActual(plan,entries,links,now){const used=new Set(),result=new Map(),byId=new Map();for(const e of entries)if(!byId.has(e.id))byId.set(e.id,e);for(const m of plan.months){const l=links?.[m.month],signature=JSON.stringify(m.items.map(x=>[x.id,x.date,x.amount]).sort()),ids=l?.entryIds||(l?.entryId?[l.entryId]:[]),matched=[];let amount=0,stale=!!l&&l.signature!==signature;if(!stale)for(const id of ids){const e=byId.get(id);if(!e||used.has(id)||matched.some(x=>x.id===id)||e.kind!=='expense'||e.category!=='Paidy'||(e.payment&&e.payment!=='Paidy')||e.items?.length||!Number.isSafeInteger(e.amount)||e.amount<=0){stale=true;break}if(e.date>now)continue;amount+=e.amount;matched.push(e)}if(amount>m.total)stale=true;if(stale){amount=0;matched.length=0}for(const e of matched)used.add(e.id);result.set(m.month,{paid:amount===m.total,amount,entries:matched,signature,entry:matched[0]||null,stale})}return result}
 function editStoredOrder(g){bankDialog('注文・支払予定編集',(f,d)=>{let date=bankField(f,'注文日','date',g.date||''),amount=bankField(f,'注文金額（¥）','number',g.amount??''),summary=bankField(f,'内訳','text',g.summary||''),inst=bankField(f,'分割回数','number',g.installments??'');let sources=bankField(f,'情報元（amazon,paidy）','text',g.sources.join(',')),schedule=el('textarea');schedule.rows=5;schedule.value=g.schedule.map(r=>r.date+' '+r.amount).join('\n');f.append(el('label','支払予定（1行に日付と金額（¥））'),schedule,button('保存',()=>{let rows=schedule.value.trim()?schedule.value.trim().split(/\n/).map(l=>{let [date,amount]=l.trim().split(/\s+/);return {date,amount:Number(amount)}}):[];let x={...g,date:date.value||null,amount:amount.value===''?null:Number(amount.value),summary:summary.value.trim(),installments:inst.value===''?null:Number(inst.value),sources:[...new Set(sources.value.split(',').map(v=>v.trim()).filter(Boolean))],schedule:rows,conflict:false,manualEdited:true};let next={...state,orders:state.orders.map(o=>o.id===g.id?x:o)};if(!valid(next)||!x.sources.length)return alert('入力内容を確認してください。');if(commit(next))d.close()}),button('削除',()=>{if(confirm('注文を削除しますか？ 支払取引は残ります。')&&commit({...state,orders:state.orders.filter(o=>o.id!==g.id)}))d.close()}))})}
 function paypayOfficialRows(s,period,posting){
+ const pendingIds=new Set(posting.rows.filter(e=>e.reviewPending).map(e=>e.id));
  return (s.paypayTransactions||[]).filter(r=>r.date.startsWith(period+'-')).map(r=>{
   const candidates=LedgerPayPay.candidates(s,r),reward=r.type==='ポイント、残高の獲得',label=reward?(r.pointsIn===r.inc?'ポイント還元':r.balanceIn===r.inc?'残高還元':'還元（内訳別）'):r.type;
-  return {editRef:'paypay:'+r.id,edit:()=>editOfficialPayPay(r),date:r.date,time:r.time,service:'PayPay',memo:LedgerPayPay.memo(r,label),kind:reward?'reward':r.out?'expense':'income',excluded:r.type==='チャージ'||reward,out:r.out,inc:r.inc,status:posting.held.has(r.id)?candidates.length+'件候補・保留':r.type==='支払い'?'記帳済み':r.type==='チャージ'?'振替（収支対象外）':r.type==='返金'?'記帳済み':'収支対象外'};
+  const pending=pendingIds.has('paypay:'+r.id);
+  return {editRef:'paypay:'+r.id,edit:()=>editOfficialPayPay(r),date:r.date,time:r.time,service:'PayPay',memo:pending?reviewMemo(LedgerPayPay.memo(r,label)):LedgerPayPay.memo(r,label),kind:reward?'reward':r.out?'expense':'income',excluded:r.type==='チャージ'||reward,out:r.out,inc:r.inc,status:posting.held.has(r.id)?candidates.length+'件候補・保留':pending?'その他（要確認）':r.type==='支払い'?'記帳済み':r.type==='チャージ'?'振替（収支対象外）':r.type==='返金'?'記帳済み':'収支対象外'};
  });
 }
 function paypayOfficialSummary(posting,known=false){
@@ -1147,7 +1151,7 @@ function electronicRows(s,period,service){
  const rows=entries.map(e=>e.walletMode==='cash-charge'?{editRef:'entry:'+e.id,date:e.date,service,memo:'チャージ【現金➡Google Play】',kind:'income',excluded:true,out:0,inc:e.amount,status:'振替（収支対象外）',edit:()=>openEdit(e)}:({editRef:'entry:'+e.id,date:e.date,service,memo:service==='Amazon'?(accountingMemo(e)||e.category).replace(/\s*【Amazon】\s*$/i,''):accountingMemo(e)||e.category,kind:e.kind,excluded:excludedFlow(e.category),out:e.kind==='expense'?e.amount:0,inc:e.kind==='income'?e.amount:0,status:e.walletMode==='balance-payment'?(historicalWalletPayment(s,e)?'残高払い確認済み（当時残高未照合）':'残高払い確認済み'):e.cashSettlement?'現金支払確認済み':'登録済み',edit:()=>openEdit(e)}));
  const links=confirmedPurchases(s),bankOnly=service==='Google Play'?(s.bankEntries||[]).filter(b=>b.kind==='expense'&&b.date.startsWith(period+'-')&&normalizeBankPayment(b.memo)==='出金(Google Play代)'&&!b.transferId&&!links.has(b.id)&&!s.entries.some(e=>directPurchaseCandidate({...b,memo:'出金(Google Play代)'},e))):[];
  for(const b of bankOnly)rows.push({editRef:'bank:'+b.id,date:b.date,service,memo:'Google Play代',kind:'expense',out:b.amount,inc:0,status:'預金出納帳に記帳済み',edit:()=>{const account=(s.bankAccounts||[]).find(a=>a.id===b.accountId);if(account)editBankEntry(account,b)}});
- const posting=service==='PayPay'?LedgerPayPay.postings(s,period):null;
+ const posting=service==='PayPay'?LedgerPayPay.postings(s,period,LedgerNotifications.paypayReviews(s)):null;
  if(posting)rows.push(...paypayOfficialRows(s,period,posting));
  const auto=LedgerNotifications.walletPostings(s,period).rows.filter(r=>r.service===service);
  for(const r of auto)rows.push({date:r.date,time:r.time,service,memo:r.memo,kind:r.kind,out:r.kind==='expense'?r.amount:0,inc:r.kind==='income'?r.amount:0,status:'通知確認・自動記帳'});
@@ -1155,7 +1159,7 @@ function electronicRows(s,period,service){
  const orders=source?(s.orders||[]).filter(g=>g.sources?.includes(source)&&g.date?.startsWith(period+'-')):[];
  for(const g of orders)rows.push({editRef:'order:'+g.id,date:g.date,service,memo:orderMemo(g),kind:'expense',out:g.amount,inc:0,order:true,status:g.conflict?'注文・要確認':g.amount==null?'注文額未確認':service==='Amazon'?'注文（支払未確認）':'注文（支払予定別）',edit:()=>editStoredOrder(g)});
  for(const r of LedgerNotifications.visibleRecords(s,period,service)){
-  rows.push({date:LedgerNotifications.displayDate(r),service,memo:LedgerNotifications.displayMemo(r,yen,s)+'（通知参考）',...(LedgerNotifications.hasShipping(r)&&['Gmail API（取引メール）','Gmail（領収・注文通知のみ）','Yahoo!メール（領収・注文通知のみ）'].includes(r.origin)?{editRef:'notice:'+r.id}:{}),dateBasis:LedgerNotifications.dateBasis(r),kind:'reference',out:0,inc:0,status:r.reconcileStatus,notificationReference:true});
+  rows.push({date:LedgerNotifications.displayDate(r),service,memo:LedgerNotifications.displayMemo(r,yen,s)+'（通知参考）',...(r.reviewRef?{editRef:r.reviewRef}:LedgerNotifications.hasShipping(r)&&['Gmail API（取引メール）','Gmail（領収・注文通知のみ）','Yahoo!メール（領収・注文通知のみ）'].includes(r.origin)?{editRef:'notice:'+r.id}:{}),dateBasis:LedgerNotifications.dateBasis(r),kind:'reference',out:0,inc:0,status:r.reconcileStatus,notificationReference:true});
  }
  rows.sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
  const payments=entries.reduce((n,e)=>n+(e.kind==='expense'&&e.walletMode!=='cash-charge'?e.amount:0),0)+bankOnly.reduce((n,b)=>n+b.amount,0)+(posting?.rows.filter(e=>e.kind==='expense'&&!e.flowExcluded).reduce((n,e)=>n+e.amount,0)||0)+auto.filter(e=>e.kind==='expense').reduce((n,e)=>n+e.amount,0);
@@ -1209,7 +1213,7 @@ function renderPaidy(){
 function compactOrderName(v){const t=String(v||'').trim();if(!t||/注文日\s*\d{4}-\d{2}-\d{2}|請求書番号|発行者/.test(t))return '商品未確認';const rules=[[/アメダス|撥水スプレー/i,'撥水スプレー'],[/マスキングテ[ーｰ]プ/,'マスキングテープ'],[/REVOMAX|レボマックス|水筒/i,'水筒'],[/車両ケース/,'車両ケース'],[/精密ドライバー/,'精密ドライバー'],[/タップハンドル|タップホルダー/,'タップハンドル'],[/マグネットシート|磁石シート/,'マグネットシート'],[/両面テープ|ナイスタック/,'両面テープ']];return [...new Set(t.split(/\s+[／/]\s+|[／]/).map(part=>{const series=[...new Set(part.match(/\d{3}系/g)||[])];if(series.length&&/鉄道模型|Nゲージ|KATO|系鉄道模型/i.test(part))return '鉄道模型（'+series.join('・')+'）';for(const [pattern,name] of rules)if(pattern.test(part))return name;return part.replace(/【[^】]*】/g,'').trim()||part}))].join('・')}
 function orderEditButton(g){const b=button('',()=>editStoredOrder(g));b.className='order-edit-button';const names=knownOrderSummary(g).split(/・(?![^（]*）)/);const products=el('span',undefined,'order-edit-products');for(const name of names)products.append(el('span',name));b.append(el('span',g.date||'日付未確認','order-edit-date'),products);return b}
 function orderDisplayCell(g){const td=el('td',knownOrderSummary(g),'order-short');td.title=(g.summary||'')+(g.amazonAmount!=null&&g.amazonAmount!==g.amount?'／Amazon '+yen(g.amazonAmount):'')+'（注文・参考）';return td}
-function accounting(s,month){const pp=LedgerPayPay.postings(s,month),end=accountingEnd(month),before=e=>e.date<=end,bank=(s.bankEntries||[]).filter(before),cash=s.entries.filter(before),linked=confirmedPurchases(s),w=walletData(s,end,linked),purchases=paidyPurchaseLinks(s,end),physicalCash=actualCash(s,end,linked,w,purchases).filter(before),trans=cashTransfers({...s,bankEntries:bank}),names=new Map((s.bankAccounts||[]).map(a=>[a.id,a.name])),rows=[...cash.map(e=>({...e,memo:bankDisplayMemo(e),account:e.walletMode==='balance-payment'?e.payment:'現金'})),...cash.filter(e=>e.walletMode==='cash-charge').map(e=>({...e,id:e.id+':wallet',kind:'income',memo:'チャージ【現金➡Google Play】',account:e.payment,flowExcluded:true})),...bank.map(e=>({...e,category:bankAccountingCategory(e),bankImportUnclassified:isPendingBankCategory(e),memo:bankLedgerMemo(e,names.get(e.accountId)),account:names.get(e.accountId)||'預金'})),...trans.map(e=>({...e,account:'現金'})),...LedgerNotifications.walletPostings(s,month).rows,...pp.rows].filter(e=>e.date.startsWith(month+'-'));const balances=bankBalances(s,end);const assets=[['現金',ledgerTotal(s.opening,[...physicalCash,...trans])],...(s.bankAccounts||[]).map(a=>[a.name,balances.get(a.id)])];for(const [n,v] of w.balances)assets.push([n+'残高',v]);const clearing=transferClearing(s,end);if(clearing)assets.push(['振替未着・調整',clearing]);const plan=paidyPlan((s.orders||[]).filter(g=>g.date&&g.date<=end)),actual=paidyActual(plan,paidyPaymentEntries(s),s.paidyLinks,end),rep=paidyRepayments(s,end,plan,actual);const totals={income:new Map(),expense:new Map()};for(const e of rows)if(!e.flowExcluded&&!(e.accountId?excludedFlow(e.category):['現金振替','口座間振替'].includes(e.category))&&!(e.account!=='現金'&&(linked.has(e.id)||w.charges.has(e.id)||pp.matchedBank.has(e.id)))&&!rep.has((e.account==='現金'?'':'bank:')+e.id)){let m=totals[e.kind];if(e.kind==='expense'){for(const g of ledgerItemGroups(e))for(const r of g.items)if(r.amount!==null)m.set(g.category,(m.get(g.category)||0)+r.amount)}else m.set(e.category,(m.get(e.category)||0)+e.amount)}const orderIds=new Set(plan.months.flatMap(m=>m.items.map(x=>x.id)));for(const g of s.orders||[])if(orderIds.has(g.id)&&!purchases.has(g.id)&&g.date.startsWith(month+'-')){const k='Paidy';totals.expense.set(k,(totals.expense.get(k)||0)+g.amount)}let debt=plan.months.reduce((n,m)=>n+(m.total-(actual.get(m.month)?.amount||0)),0);const estimatedDebt=plan.months.reduce((n,m)=>n+Math.min(m.estimated,m.total-(actual.get(m.month)?.amount||0)),0);return {assets,rows,totals,pp,autoBalances:w.autoBalances,unknownAuto:w.unknownAuto,debt,estimatedDebt,pending:plan.pending.length,pendingAmount:paidyPendingAmount(plan),asset:assets.reduce((n,x)=>n+x[1],0)}}
+function accounting(s,month){const pp=LedgerPayPay.postings(s,month,LedgerNotifications.paypayReviews(s)),end=accountingEnd(month),before=e=>e.date<=end,bank=(s.bankEntries||[]).filter(before),cash=s.entries.filter(before),linked=confirmedPurchases(s),w=walletData(s,end,linked),purchases=paidyPurchaseLinks(s,end),physicalCash=actualCash(s,end,linked,w,purchases).filter(before),trans=cashTransfers({...s,bankEntries:bank}),names=new Map((s.bankAccounts||[]).map(a=>[a.id,a.name])),rows=[...cash.map(e=>({...e,memo:bankDisplayMemo(e),account:e.walletMode==='balance-payment'?e.payment:'現金'})),...cash.filter(e=>e.walletMode==='cash-charge').map(e=>({...e,id:e.id+':wallet',kind:'income',memo:'チャージ【現金➡Google Play】',account:e.payment,flowExcluded:true})),...bank.map(e=>({...e,category:bankAccountingCategory(e),bankImportUnclassified:isPendingBankCategory(e),memo:bankLedgerMemo(e,names.get(e.accountId)),account:names.get(e.accountId)||'預金'})),...trans.map(e=>({...e,account:'現金'})),...LedgerNotifications.walletPostings(s,month).rows,...pp.rows].filter(e=>e.date.startsWith(month+'-'));const balances=bankBalances(s,end);const assets=[['現金',ledgerTotal(s.opening,[...physicalCash,...trans])],...(s.bankAccounts||[]).map(a=>[a.name,balances.get(a.id)])];for(const [n,v] of w.balances)assets.push([n+'残高',v]);const clearing=transferClearing(s,end);if(clearing)assets.push(['振替未着・調整',clearing]);const plan=paidyPlan((s.orders||[]).filter(g=>g.date&&g.date<=end)),actual=paidyActual(plan,paidyPaymentEntries(s),s.paidyLinks,end),rep=paidyRepayments(s,end,plan,actual);const totals={income:new Map(),expense:new Map()};for(const e of rows)if(!e.flowExcluded&&!(e.accountId?excludedFlow(e.category):['現金振替','口座間振替'].includes(e.category))&&!(e.account!=='現金'&&(linked.has(e.id)||w.charges.has(e.id)||pp.matchedBank.has(e.id)))&&!rep.has((e.account==='現金'?'':'bank:')+e.id)){let m=totals[e.kind];if(e.kind==='expense'){for(const g of ledgerItemGroups(e))for(const r of g.items)if(r.amount!==null)m.set(g.category,(m.get(g.category)||0)+r.amount)}else m.set(e.category,(m.get(e.category)||0)+e.amount)}const orderIds=new Set(plan.months.flatMap(m=>m.items.map(x=>x.id)));for(const g of s.orders||[])if(orderIds.has(g.id)&&!purchases.has(g.id)&&g.date.startsWith(month+'-')){const k='Paidy';totals.expense.set(k,(totals.expense.get(k)||0)+g.amount)}let debt=plan.months.reduce((n,m)=>n+(m.total-(actual.get(m.month)?.amount||0)),0);const estimatedDebt=plan.months.reduce((n,m)=>n+Math.min(m.estimated,m.total-(actual.get(m.month)?.amount||0)),0);return {assets,rows,totals,pp,autoBalances:w.autoBalances,unknownAuto:w.unknownAuto,debt,estimatedDebt,pending:plan.pending.length,pendingAmount:paidyPendingAmount(plan),asset:assets.reduce((n,x)=>n+x[1],0)}}
 function categoryFlowRows(s,period,a=accounting(s,period)){
  const transferNames=excludedCategories,configured=s.categories||cats;
  const names=new Set([...configured.income,...configured.expense,...s.entries.flatMap(e=>[e.category,...(e.items||[]).map(r=>r.category)]),...(s.bankEntries||[]).map(bankAccountingCategory),...a.rows.map(e=>e.category),...a.totals.income.keys(),...a.totals.expense.keys()]);
@@ -1288,7 +1292,20 @@ function openLedgerRef(ref){
 function editOfficialPayPay(e){
  bankDialog('PayPay公式明細',(f,d)=>{
   f.append(el('p',ledgerDate(e.date,e.time)+' ／ '+e.type+' ／ '+yen(e.out||e.inc)),el('p','公式の日時・金額・決済情報は原本として保持します。','muted'));
-  if(e.type==='支払い'){const name=bankField(f,'商品・内訳','text',e.productName||'');f.append(button('保存',()=>{const value=name.value.trim(),next={...e};if(value)next.productName=value;else delete next.productName;if(!LedgerPayPay.valid([next]))return alert('商品名は160文字以内で入力してください。');if(commit({...state,paypayTransactions:state.paypayTransactions.map(x=>x.id===e.id?next:x)}))d.close()}))}
+  const reviews=LedgerNotifications.paypayReviews(state),review=LedgerPayPay.reviewState(e,reviews),name=e.type==='支払い'?bankField(f,'商品・内訳','text',e.productName||''):null;
+  let cat=null;
+  if(review.evidence.length||e.review){
+   f.append(el('p','同一取引番号の情報に相違があります。公式の金額・入出金区分を維持し、確認後に科目を確定してください。参考記録は削除しません。','muted'));
+   for(const r of (state.notificationRecords||[]).filter(r=>review.evidence.includes(r.id)))f.append(el('p',r.origin+'：'+LedgerNotifications.displayMemo(r,yen,state),'muted'));
+   cat=el('select');const kind=e.out?'expense':'income';
+   cat.append(option('',pendingBankLabel),...[...new Set([...activeCats()[kind],...(e.review?[e.review.category]:[])])].filter(k=>!excludedFlow(k)&&!legacyPendingBankCategories.has(k)).map(k=>option(k,k)));
+   cat.value=review.category||'';f.append(el('label','確認後の勘定科目'),cat);
+  }
+  if(name||cat)f.append(button('保存',()=>{
+   const next={...e};if(name){const value=name.value.trim();if(value)next.productName=value;else delete next.productName}
+   if(cat){if(cat.value){if(!confirm('公式明細と各経路の情報を確認し、この勘定科目を確定しますか？'))return;next.review={category:cat.value,evidence:review.evidence.length?review.evidence:e.review.evidence}}else delete next.review}
+   if(!LedgerPayPay.valid([next]))return alert('内訳または勘定科目を確認してください。');if(commit({...state,paypayTransactions:state.paypayTransactions.map(x=>x.id===e.id?next:x)}))d.close();
+  }));
  });
 }
 function editShippingReference(e){
@@ -1320,7 +1337,7 @@ function openCategoryDetails(category,period){
 }
 function generalLedgerRows(rows){
  return chronological(rows).flatMap(e=>{
-  const make=(category,memo,amount)=>({editRef:ledgerEditRef(e),kind:e.reward?'reward':e.kind,excluded:excludedFlow(category),values:[e.accountId&&isPendingBankCategory(e)?pendingBankLabel:category,ledgerDate(e.date,e.time),e.account,generalLedgerMemo(memo),e.kind==='income'?yen(amount):'',e.kind==='expense'?yen(amount):'']});
+  const make=(category,memo,amount)=>({editRef:ledgerEditRef(e),kind:e.reward?'reward':e.kind,excluded:excludedFlow(category),values:[e.reviewPending||e.accountId&&isPendingBankCategory(e)?pendingBankLabel:category,ledgerDate(e.date,e.time),e.account,e.reviewPending?reviewMemo(generalLedgerMemo(memo)):generalLedgerMemo(memo),e.kind==='income'?yen(amount):'',e.kind==='expense'?yen(amount):'']});
   if(e.kind==='expense'&&e.items?.length&&e.items.every(r=>Number.isSafeInteger(r.amount))&&e.items.reduce((n,r)=>n+r.amount,0)===e.amount){
    return ledgerItemGroups(e).map(g=>make(g.category,groupedProductMemo(g.items.map(r=>r.name),e.store),g.items.reduce((n,r)=>n+r.amount,0)));
   }
@@ -1332,7 +1349,7 @@ function renderAccounts(){const root=$('accounts'),{root:controls,yearly,period}
 const statementPalette=['#a93341','#bb9351','#526f6b','#7c6e99','#b77952','#667b96','#a3a093'];
 let reportMonth=today().slice(0,7);
 function validStatementMonth(month){return typeof month==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(month)}
-function statementRows(map){return [...map].filter(([,v])=>v>0).map(([name,amount])=>({name:displayPaymentLabel(name),amount})).sort((a,b)=>b.amount-a.amount||a.name.localeCompare(b.name))}
+function statementRows(map){return [...map].filter(([,v])=>v>0).map(([name,amount])=>({name:reviewText(displayPaymentLabel(name)),amount})).sort((a,b)=>b.amount-a.amount||a.name.localeCompare(b.name))}
 function statementSlices(rows){const shown=rows.slice(0,6).map((r,i)=>({...r,color:statementPalette[i]}));const more=rows.slice(6).reduce((n,r)=>n+r.amount,0);if(more>0)shown.push({name:'その他の勘定科目',amount:more,color:statementPalette[6]});return shown}
 // Purchase history is a reference-only projection, never used in asset/expense accounting.
 const purchaseHistoryHeaders=['日付','購入サイト','内訳','収入','支出','合計'];
@@ -1366,13 +1383,14 @@ function purchaseHistoryDisplay(r,s){
  return {site,memo,time};
 }
 function purchaseHistoryBook(s,period){
+ const reviews=LedgerNotifications.paypayReviews(s),pending=new Set((s.paypayTransactions||[]).filter(r=>LedgerPayPay.reviewState(r,reviews).pending&&!LedgerPayPay.candidates(s,r).length).map(r=>'paypay:'+r.id));
  const records=purchaseRowsForPeriod(s,period),totals={income:0,expense:0};const rows=records.map(r=>{
   if(r.amount!==null)totals[r.kind]+=r.amount;
-  const display=purchaseHistoryDisplay(r,s);return {kind:r.kind,editRef:r.editRef||r.links?.[0],values:[ledgerDate(r.date,display.time,r.dateBasis),display.site,ledgerDetailLayout(display.memo),r.kind==='income'?(r.amount===null?'未確認':yen(r.amount)):'',r.kind==='expense'?(r.amount===null?'未確認':yen(r.amount)):'',r.amount===null?'未確認':yen(r.amount)]};
+  const display=purchaseHistoryDisplay(r,s),pendingRef=r.links?.find(ref=>pending.has(ref));return {kind:r.kind,editRef:pendingRef||r.editRef||r.links?.[0],values:[ledgerDate(r.date,display.time,r.dateBasis),display.site,reviewText(ledgerDetailLayout(pendingRef?reviewMemo(display.memo):display.memo)),r.kind==='income'?(r.amount===null?'未確認':yen(r.amount)):'',r.kind==='expense'?(r.amount===null?'未確認':yen(r.amount)):'',r.amount===null?'未確認':yen(r.amount)]};
  });
  for(const r of LedgerNotifications.visibleRecords(s,period,undefined,true).filter(r=>['注文','支払い','返金','代引き'].includes(r.event))){
   const shipping=LedgerNotifications.hasShipping(r);
-  rows.push({kind:'expense',...(shipping&&['Gmail API（取引メール）','Gmail（領収・注文通知のみ）','Yahoo!メール（領収・注文通知のみ）'].includes(r.origin)?{editRef:'notice:'+r.id}:{}),values:[ledgerDate(LedgerNotifications.displayDate(r),'',LedgerNotifications.dateBasis(r)),LedgerNotifications.isPurchaseService(r.service)?r.service:r.details?.merchant||r.service,LedgerNotifications.displayMemo(r,yen,s)+'（通知参考・集計外）','','','']});
+  rows.push({kind:'expense',...(r.reviewRef?{editRef:r.reviewRef}:shipping&&['Gmail API（取引メール）','Gmail（領収・注文通知のみ）','Yahoo!メール（領収・注文通知のみ）'].includes(r.origin)?{editRef:'notice:'+r.id}:{}),values:[ledgerDate(LedgerNotifications.displayDate(r),'',LedgerNotifications.dateBasis(r)),LedgerNotifications.isPurchaseService(r.service)?r.service:r.details?.merchant||r.service,LedgerNotifications.displayMemo(r,yen,s)+'（通知参考・集計外）','','','']});
  }
  rows.push({kind:'total',values:['','','入出金合計（参考）',yen(totals.income),yen(totals.expense),netYen(totals.income-totals.expense)]});
  return {title:'購入履歴（参考）',headers:purchaseHistoryHeaders,rows,note:purchaseHistoryNote};
@@ -1395,7 +1413,7 @@ function flowNetCells(n,final=true){return n<0?['',final?netYen(n):ledgerYen(n)]
 function completeFlowNetCells(n,final=true){return n<0?['¥0',final?netYen(n):ledgerYen(n)]:[yen(n),'¥0']}
 function statementBooks(s,month,a){
  const books=[],money=(v)=>v==null?'':yen(v),row=(kind,values)=>({kind,values:values.map(v=>String(v??''))});
- const add=(title,headers,rows,note='')=>{const memoIndex=headers.indexOf('内訳');books.push({title,headers,rows:rows.map(r=>({...r,values:r.values.map((v,i)=>i===memoIndex&&!['total','net'].includes(r.kind)?ledgerDetailLayout(v):v)})),note})};
+ const add=(title,headers,rows,note='')=>{const memoIndex=headers.indexOf('内訳');books.push({title,headers,rows:rows.map(r=>({...r,values:r.values.map((v,i)=>reviewText(i===memoIndex&&!['total','net'].includes(r.kind)?ledgerDetailLayout(v):v))})),note:reviewText(note)})};
  const cash=chronological(actualCash(s).filter(e=>e.date.startsWith(month+'-')).concat(cashTransfers(s).filter(e=>e.date.startsWith(month+'-'))));
  const cashRows=cash.flatMap((e,ei)=>ledgerItemGroups(e).flatMap((g,gi)=>g.items.map(item=>({...row(e.kind,[ledgerDate(e.date,e.time),storeDisplay(e.store),g.category,itemLedgerMemo(e.store&&item.name===e.store?LedgerPayPay.storeName(item.name):e.items?.length?item.name:LedgerPayPay.displayStoreSuffix(item.name)),e.kind==='income'?money(item.amount):'',e.kind==='expense'?money(item.amount):'']),excluded:excludedFlow(g.category),editRef:ledgerEditRef(e),group:'cash-'+ei,categoryGroup:'cash-'+ei+'-'+gi}))));
  const ct=ledgerPeriodTotals(cash);cashRows.push(row('total',['','','','入出金合計',yen(ct.income),yen(ct.expense)]),row('net',['','','','月間収支（収入－支出）',...flowNetCells(ct.net)]));
@@ -1421,7 +1439,7 @@ function statementBooks(s,month,a){
   add('電子決済帳 — '+service,['日付','決済サービス','内訳','入金','出金','注文額（参考）','照合'],es,a.autoBalances.has(service)?'確認済み起点・記録済み増減による期間末残高：'+yen(a.autoBalances.get(service).amount)+'。未受信の取引は未反映。':a.unknownAuto.has(service)?'確認済みの支出・返金を計上。期間末残高は未確認（資産集計外）。':service==='Google Play'&&walletData(s,accountingEnd(month)).balances.has(service)?'チャージは振替（収支対象外）。残高払いのみ支出。期間末残高：'+yen(walletData(s,accountingEnd(month)).balances.get(service))+'（開始残高は照合逆算値）。':service==='Google Play'&&historicalWalletBalanceUnknown(s,accountingEnd(month))?'確認済みの残高払いのみ支出に計上。当時の残高・チャージは未照合、期間末残高：未確認。':'注文額は決済済み支出と別集計。チャージ・還元を含む明細収支は会計収支とは異なります。');
  }
  if(!serviceCount)add('電子決済帳',['日付','決済サービス','内訳','入金','出金','注文額（参考）','照合'],[],'対象月の明細はありません。');
- books.push(purchaseHistoryBook(s,month));
+ const purchase=purchaseHistoryBook(s,month);books.push({...purchase,note:reviewText(purchase.note),rows:purchase.rows.map(r=>({...r,values:r.values.map(reviewText)}))});
  return books;
 }
 function statementData(s,month){
