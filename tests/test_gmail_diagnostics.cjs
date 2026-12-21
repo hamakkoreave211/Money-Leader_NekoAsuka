@@ -109,3 +109,32 @@ assert.equal(N.reconcile(diverge).duplicates.size,0);assert.equal(N.reconcile(di
 const distinct=N.plan(state,[msg,{...device,event:'注文'}]).next;
 assert.equal(N.reconcile(distinct).duplicates.size,0);
 console.log('PASS: explicit reference ID across Gmail, Yahoo notification, device notification; no accounting mutation or amount-only matching');
+
+// Same explicitly identified order: conflicting extra fees must not be hidden.
+// A zero fee is an explicit fact, not missing evidence.
+const orderHash=hash('purchase:Yahoo!ショッピング:SYNTHETIC-ORDER-85');
+const orderEvidence={id:hash('order-mail-85'),service:'Yahoo!ショッピング',event:'注文',origin:'Gmail API（取引メール）',amount:1200,receivedAt:Date.parse("2026-12-20T15:11:00+09:00"),details:{purchaseHash:orderHash,deliveryCarrier:'ヤマト運輸',shippingFee:0,codFee:300}};
+const orderNotice={...orderEvidence,id:hash('order-yahoo-85'),origin:'Yahoo!メール（領収・注文通知のみ）',details:{...orderEvidence.details,sourcePackage:'jp.co.yahoo.android.ymail',shippingFee:600}};
+const orderConflict=N.plan(state,[orderEvidence,orderNotice]).next;
+assert.equal(N.reconcile(orderConflict).ambiguous.size,2);
+assert.equal(N.reconcile(orderConflict).duplicates.size,0);
+assert.equal(N.visibleRecords(orderConflict,'2026-12',undefined,true).length,2);
+assert.equal(orderConflict.dataRevision,state.dataRevision);
+assert.deepEqual(orderConflict.entries,state.entries);
+const orderEqual=N.plan(state,[orderEvidence,{...orderNotice,details:{...orderNotice.details,shippingFee:0}}]).next;
+assert.equal(N.reconcile(orderEqual).duplicates.size,1);
+const diffCarrier=N.plan(state,[orderEvidence,{...orderNotice,details:{...orderEvidence.details,deliveryCarrier:'佐川急便'}}]).next;
+assert.equal(N.reconcile(diffCarrier).ambiguous.size,2);
+// Conflicting references to an actual CSV row stay visible without changing that row.
+const payId=hash('paypay:synthetic-85');
+const official85={id:payId,date:'2026-12-20',time:'15:10:11',type:'支払い',out:500,inc:0,merchant:'テスト店',method:'PayPay残高',balanceIn:0,pointsIn:0,balanceOut:500,pointsOut:0};
+const officialState85={...state,paypayTransactions:[official85]};
+const pRef85={id:hash('paymail-85'),service:'PayPay',origin:'Gmail API（取引メール）',event:'支払い',amount:500,receivedAt:Date.parse("2026-12-20T15:11:00+09:00"),details:{paypayHash:payId,productName:'テスト品'}};
+const pNotice85={...pRef85,id:hash('paydevice-85'),origin:'PayPay',amount:600,details:{...pRef85.details,sourcePackage:'jp.ne.paypay.android.app'}};
+const pConflict=N.plan(officialState85,[pRef85,pNotice85]).next;
+assert.equal(N.reconcile(pConflict).ambiguous.size,2);
+assert.equal(N.reconcile(pConflict).matched.size,0);
+assert.equal(N.visibleRecords(pConflict,'2026-12','PayPay').length,2);
+assert.deepEqual(pConflict.paypayTransactions,officialState85.paypayTransactions);
+assert.deepEqual(pConflict.entries,state.entries);
+console.log('PASS: conflicting shipping/carrier/fee and PayPay references remain visible, zero fee is explicit, official entries and revision unchanged');
