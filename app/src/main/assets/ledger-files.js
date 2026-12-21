@@ -1,16 +1,15 @@
 (function(root){
 'use strict';
-const native=root.NekoLedgerFiles;let pending,receiptPending,chatStatusPending;
+const native=root.NekoLedgerFiles;const slots={main:null,notification:null,gmail:null,chatStatus:null};
 const available=()=>typeof native?.postMessage==='function';
 function request(type,data){
  return new Promise((resolve,reject)=>{
   if(!available())return reject(Error('端末のファイル機能を利用できません。'));
-  const receipt=type==="receiptPoll"||type==="receiptAck"||type==="gmailStatus"||type==="gmailAck";
-  const chatStatus=type==="chatSyncStatus";
-  const getSlot=()=>chatStatus?chatStatusPending:receipt?receiptPending:pending;
-  const setSlot=slot=>{if(chatStatus)chatStatusPending=slot;else if(receipt)receiptPending=slot;else pending=slot};
+  const channel=type==="receiptPoll"||type==="receiptAck"?"notification":type==="gmailStatus"||type==="gmailAck"?"gmail":type==="chatSyncStatus"?"chatStatus":"main";
+  const getSlot=()=>slots[channel];
+  const setSlot=slot=>{slots[channel]=slot};
   if(getSlot())return reject(Error('別の処理が実行中です。'));
-  const id=crypto.randomUUID(),timer=setTimeout(()=>{if(getSlot()?.id===id){setSlot(null);reject(Error('操作がタイムアウトしました。'))}},receipt||chatStatus?10000:300000);
+  const id=crypto.randomUUID(),timer=setTimeout(()=>{if(getSlot()?.id===id){setSlot(null);reject(Error('操作がタイムアウトしました。'))}},channel!=="main"?10000:300000);
   setSlot({id,timer,resolve,reject,type,expectedRows:['paypayRustPreview','serviceRustPreview'].includes(type)?data?.incoming?.length:undefined});
   try{native.postMessage(JSON.stringify({id,type,...(data===undefined?{}:{data})}))}catch(e){clearTimeout(timer);setSlot(null);reject(e)}
  });
@@ -32,10 +31,9 @@ function validChatStatus(v){
 }
 if(available())native.onmessage=e=>{
  let v;try{v=JSON.parse(e.data)}catch{return}
- const receipt=receiptPending?.id===v.id;
- const chatStatus=chatStatusPending?.id===v.id;
- const p=chatStatus?chatStatusPending:receipt?receiptPending:pending;if(!p||v.id!==p.id)return;
- if(chatStatus)chatStatusPending=null;else if(receipt)receiptPending=null;else pending=null;clearTimeout(p.timer);
+ const channel=Object.keys(slots).find(k=>slots[k]?.id===v.id);
+ if(!channel)return;
+ const p=slots[channel];slots[channel]=null;clearTimeout(p.timer);
  if(v.error)p.reject(Error(v.error));
  else if(p.type==='backup'&&v.saved===true&&v.verified===true)p.resolve(true);
  else if(p.type==='pdf'&&v.saved===true&&typeof v.preview==='boolean')p.resolve({saved:true,preview:v.preview});

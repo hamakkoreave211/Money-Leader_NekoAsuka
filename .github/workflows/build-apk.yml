@@ -1,8 +1,8 @@
-name: Build Ver.1.0.96 payment ingress APK
+name: Build Ver.1.0.97 instant page and independent receipt channels APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-v96-payment-ingress-candidate]
+    branches: [ledger-v97-instant-pages-candidate]
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.96-kato-preview
+          name: ledger-v1.0.97-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
       - name: Install pinned Rust compiler
@@ -77,13 +77,13 @@ jobs:
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.96-gmail-unsigned
+          name: ledger-v1.0.97-gmail-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.96-offline-apksigner
+          name: ledger-v1.0.97-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
       - name: Compile native PDF smoke test

@@ -10,7 +10,16 @@ const nodes=new Map(),store=new Map([['neko_money_master_v1',JSON.stringify(old)
 const c=vm.createContext({console,Blob,document:doc,window:{},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},alert:console.log,confirm:()=>true,prompt:()=>null,crypto:require('node:crypto').webcrypto,LedgerPayPay:require('../app/src/main/assets/ledger-paypay.js'),LedgerData:require('../app/src/main/assets/ledger-data.js'),LedgerNotifications:require('../app/src/main/assets/ledger-notifications.js'),LedgerOfficialTransaction:require('../app/src/main/assets/ledger-official-transaction.js')});
 const run=s=>vm.runInContext(s,c);run(script);assert.equal(run('recoveryRequired'),false);assert.equal(run('valid(state)'),true);
 for(const tab of ['home','ledger','summary','bank','accounts','paidy','data','settings','report'])run('switchTab('+JSON.stringify(tab)+')');
-assert.equal(run('Object.keys(tabs).length'),10);assert.equal(run('KEY'),'neko_money_master_v1');assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
+assert.equal(run('Object.keys(tabs).length'),10);
+const navState=run('JSON.stringify(state)');c.window.scrollTo=(x,y)=>{assert.equal(x,0);assert.equal(y,0)};
+for(const tab of ['home','ledger','summary','bank','accounts','paidy','purchases','data','settings','report','home']){
+ run('switchTab('+JSON.stringify(tab)+')');
+ assert.equal(run('pageIds.filter(id=>!$(id).hidden).join(",")'),tab);
+ assert.equal(nodes.get(tab).dataset.turn,undefined);
+}
+assert.equal(run('JSON.stringify(state)'),navState);
+assert(!/turn-next|turn-prev|rotateY\(/.test(html));
+assert.equal(run('KEY'),'neko_money_master_v1');assert.equal(run('cashBalance()'),9900);assert.equal(run('dataP(state)'),'P194');
 assert.equal(run('commit({...state,opening:11000})'),true);assert.equal(run('dataP(state)'),'P194');assert.equal(run('commit({...state,opening:10000})'),true);assert.equal(run('dataP(state)'),'P194');
 run("switchTab('ledger');openEdit();");assert.equal(nodes.get('editor').open,true);
 const packet={schema:'neko-money-delta-v1',batchId:'test1',rows:[{id:'c',type:'cash',date:'2026-12-05',kind:'expense',category:'日用品',memo:'用品テスト',amount:320},{id:'d',type:'bank',date:'2026-12-06',kind:'income',accountId:'a',category:'その他',memo:'入金テスト',amount:500},{id:'e',type:'support',date:'2026-12-07',life:5000,hair:0,total:5000},{id:'f',type:'order',orderId:'123-1234567-1234567',date:'2026-12-01',amount:1000,summary:'テスト用品',sources:['amazon'],schedule:[]}]};
@@ -364,9 +373,9 @@ nodes.get('nextPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Cash Book');
 assert.equal(nodes.get('ledger').hidden,false);
 assert.equal(nodes.get('home').hidden,true);
-assert.equal(nodes.get('ledger').dataset.turn,'next');
+assert.equal(nodes.get('ledger').dataset.turn,undefined);
 nodes.get('prevPage').onclick();
-assert.equal(nodes.get('home').dataset.turn,'prev');
+assert.equal(nodes.get('home').dataset.turn,undefined);
 for(const [id,title] of Object.entries({home:'Home',ledger:'Cash Book',summary:'Summary',bank:'Bank Book',accounts:'Accounts',paidy:'Payments',data:'Import',settings:'Settings',report:'Monthly Statement'})){
  nodes.get('nav').children.find(x=>x.dataset.tab===id).onclick();
  assert.equal(nodes.get('pageTitle').textContent,title);
@@ -1136,6 +1145,20 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(c.yahooAcked.length,1);assert.equal(c.yahooQueue.length,0);
  assert.equal(run('statementData(state,"2026-12").expense'),800);
  assert.equal(run('cashBalance()'),2000);assert.equal(run('dataP(state)'),'P201');
+ // A stalled Gmail status must not delay an independently durable notification.
+ const earlyNotice={...yahoo,id:hash('yahoo-before-gmail')};c.yahooQueue=[earlyNotice];
+ let finishMail,noticeSaved;
+ c.gmailQueue=[];c.window.ledgerFiles.gmailStatus=()=>new Promise(resolve=>finishMail=resolve);
+ const earlyAck=c.window.ledgerFiles.receiptAck;
+ const noticeComplete=new Promise(resolve=>noticeSaved=resolve);
+ c.window.ledgerFiles.receiptAck=async ids=>{await earlyAck(ids);noticeSaved()};
+ const pendingBoth=run('syncReceipts()');
+ await noticeComplete;
+ assert.equal(c.yahooQueue.length,0);assert.equal(run('state.notificationRecords.length'),5);
+ assert.equal(run('receiptSyncRunning'),true);
+ finishMail(gmailSnapshot());await pendingBoth;
+ assert.equal(run('receiptSyncRunning'),false);
+ c.window.ledgerFiles.receiptAck=earlyAck;
  // Auto-delta integration: real commit, all projections, replay and guard.
  c.LedgerAutoDelta=require('../app/src/main/assets/ledger-auto-delta.js');
  c.autoStream='c'.repeat(32);

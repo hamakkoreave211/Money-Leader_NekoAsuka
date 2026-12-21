@@ -30,3 +30,7 @@ console.log('PASS: consent status, no settings/manual/review screen, opt-in all-
 assert(store.indexOf("if(!p.edit().putString(ITEMS,items.toString()).commit())return Result.ERROR;")<store.indexOf("notifySaved();"));
 assert(host.includes("ReceiptInbox.setWakeup(receiptListener)")&&host.includes("ReceiptInbox.clearWakeup(receiptListener)")&&host.includes("receiptForeground&&!closed&&web!=null&&PAGE.equals(web.getUrl())"));
 assert(html.includes("window.ledgerReceiptSignal=()=>syncReceipts()")&&html.includes("setInterval(syncReceipts,3000)"));
+
+assert(html.includes("await Promise.all([syncNotificationInbox(),syncGmail().catch"));
+assert(files.includes("slots={main:null,notification:null,gmail:null,chatStatus:null}"));
+assert(!/turn-next|turn-prev|rotateY\(/.test(html));
