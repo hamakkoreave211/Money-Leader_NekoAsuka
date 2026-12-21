@@ -1,8 +1,8 @@
-name: Build Ver.1.0.89 Rust reconciliation bridge APK
+name: Build Ver.1.0.90 PayPay Rust read-only preview APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-v89-rust-bridge-candidate]
+    branches: [ledger-v90-paypay-rust-preview-candidate]
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.89-kato-preview
+          name: ledger-v1.0.90-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
       - name: Install pinned Rust compiler
@@ -48,11 +48,13 @@ jobs:
           cargo +1.85.1 build --locked --release --manifest-path app/src/main/rust/Cargo.toml
           g++ -std=c++17 -O2 -shared -fPIC -Wall -Wextra -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" app/src/main/cpp/ledger_native.cpp app/src/main/rust/target/release/libledger_amount.a -o "$RUNNER_TEMP/ledger-native-test/libledger_native.so" -Wl,--exclude-libs,ALL
           bash tools/build-rust-android.sh
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/ledger-native-test" app/src/main/java/jp/neko/moneyocr/LedgerNative.java app/src/main/java/jp/neko/moneyocr/ReconciliationEvidence.java tests/LedgerNativeTest.java tests/ReconciliationEvidenceTest.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/ledger-native-test" app/src/main/java/jp/neko/moneyocr/LedgerNative.java app/src/main/java/jp/neko/moneyocr/ReconciliationEvidence.java app/src/main/java/jp/neko/moneyocr/PayPayReconciliation.java tests/LedgerNativeTest.java tests/ReconciliationEvidenceTest.java tests/PayPayReconciliationTest.java
           java -cp "$RUNNER_TEMP/ledger-native-test" jp.neko.moneyocr.LedgerNativeTest
           java -Djava.library.path="$RUNNER_TEMP/ledger-native-test" -cp "$RUNNER_TEMP/ledger-native-test" jp.neko.moneyocr.LedgerNativeTest --native
           java -cp "$RUNNER_TEMP/ledger-native-test" jp.neko.moneyocr.ReconciliationEvidenceTest
           java -Djava.library.path="$RUNNER_TEMP/ledger-native-test" -cp "$RUNNER_TEMP/ledger-native-test" jp.neko.moneyocr.ReconciliationEvidenceTest --native
+          java -cp "$RUNNER_TEMP/ledger-native-test" jp.neko.moneyocr.PayPayReconciliationTest
+          java -Djava.library.path="$RUNNER_TEMP/ledger-native-test" -cp "$RUNNER_TEMP/ledger-native-test" jp.neko.moneyocr.PayPayReconciliationTest --native
       - name: Test receipt metadata (Java)
         run: |
           mkdir -p "$RUNNER_TEMP/receipt-tests"
@@ -71,13 +73,13 @@ jobs:
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.89-gmail-unsigned
+          name: ledger-v1.0.90-gmail-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.89-offline-apksigner
+          name: ledger-v1.0.90-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
       - name: Compile native PDF smoke test
