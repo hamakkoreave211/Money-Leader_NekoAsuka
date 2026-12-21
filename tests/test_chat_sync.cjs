@@ -36,8 +36,8 @@ const reply=(id,overrides={})=>native.onmessage({data:JSON.stringify({id,...stat
  assert.match(manifest,/name="\.ChatSyncJobService" android:exported="true"\s+android:permission="android.permission.BIND_JOB_SERVICE"/);
  const activity=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/LedgerActivity.java','utf8');
  const gmail=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/GmailConnector.java','utf8');
- assert.match(activity,/Aurelia_Ledger【全データバックアップ】\.json/);
- assert.match(html,/Aurelia_Ledger【全データバックアップ】\.json/);
+ assert.match(activity,/Aurelia Ledger【全データバックアップ】\.json/);
+ assert.match(html,/Aurelia Ledger【全データバックアップ】\.json/);
  assert.notEqual(activity.match(/CHAT_SYNC_DOCUMENT = (\d+)/)[1],gmail.match(/REQUEST=(\d+)/)[1]);
  console.log('PASS: read-only probe, independent status bridge, daily scheduling, cancellation guard, no financial writes, Gmail picker request separation');
 })().catch(e=>{console.error(e);process.exit(1)});

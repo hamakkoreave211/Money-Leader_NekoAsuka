@@ -226,7 +226,7 @@ public final class LedgerActivity extends Activity {
         }
         backupId=id;backupJson=json;backupReply=reply;
         Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/json").putExtra(Intent.EXTRA_TITLE,"Aurelia_Ledger【全データバックアップ】.json");
+            .setType("application/json").putExtra(Intent.EXTRA_TITLE,"Aurelia Ledger【全データバックアップ】.json");
         try { startActivityForResult(save,SAVE_JSON); }
         catch (RuntimeException e) { clearBackup();error(reply,id,"保存先を選択できませんでした。"); }
     }
