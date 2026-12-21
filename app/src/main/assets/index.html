@@ -718,7 +718,21 @@ body,button,input,select,textarea,option,dialog,dialog pre,code,summary,output{f
 .payment-unimplemented{color:#8b0000!important;font-weight:900!important}
 .payment-unimplemented-catalog ul{margin:8px 0 4px;padding-inline-start:1.5em}
 .payment-unimplemented-catalog li{margin:4px 0}
-</style></head><body><main><h1 lang="en">Aurelia Ledger</h1><p class="muted" id="dataVersion">P194</p><details id="bookContents"><summary lang="en">Contents</summary><nav id="nav" aria-label="目次"></nav></details><div id="bookPage"><header id="pageTurn"><button type="button" id="prevPage" aria-label="前のページ">‹</button><div><h2 id="pageTitle" lang="en" aria-live="polite">Home</h2><p id="pageNumber">1 / 10</p></div><button type="button" id="nextPage" aria-label="次のページ">›</button></header><p id="status" class="muted" role="status"></p><section id="accounts" hidden></section><section id="bank" hidden></section><section id="home"></section><section id="ledger" hidden><div class="row"><input type="month" id="month" aria-label="対象月"><button class="add-expense" id="add">+出金</button><button class="add-income" id="addIncome">+入金</button></div><div id="totals"></div><div id="entries"></div></section><section id="summary" hidden></section><section id="paidy" hidden></section><section id="purchases" hidden></section><section id="settings" hidden><h2>手持ち現金の初期残高</h2><label for="opening">記録開始時点のお財布・手持ち現金（¥）</label><p class="muted">銀行口座の初期残高は預金出納帳の「口座編集」で別に設定します。</p><input id="opening" type="number" step="1"><button id="saveOpening">保存</button><h2>社協の生活費設定</h2><label for="supportWeekly">1週間の基準額（¥）</label><input id="supportWeekly" type="number" min="1" max="999999999" step="1"><label for="supportWeeks">通常の支給週数</label><input id="supportWeeks" type="number" min="1" max="52" step="1"><p id="supportEstimate" class="muted"></p><button id="saveSupport">生活費設定を保存</button><button id="supportPaper">支援予定を登録</button><button id="supportPlanList">登録済み支援予定</button><p class="muted">基準額は予定の目安です。実際の支給額を優先し、過去の明細は変更しません。</p><h2>勘定科目の管理</h2><div id="catManager"></div><div id="legacyReceivedPanel"></div><div id="logoSettingsHost"></div><h2>データ管理</h2><p class="muted">アプリ本体 Ver.1.0.69</p><div class="row"><button id="export">JSONバックアップ</button><button id="restore">JSON復元</button><button id="pasteRestore">貼り付け復元</button></div><input type="file" id="file" accept=".json,application/json" hidden><p class="muted">旧アプリとは別の保存領域です。旧版でJSONバックアップを保存し、この新版でJSON復元してください。残高・明細の一致を確認するまでは旧版を消さないでください。</p></section><section id="data" hidden><h2>公式明細の取込</h2><div id="statementHost"></div><h2>通知の自動確認・照合</h2><p id="autoReceiptStatus" class="muted" role="status">通知アクセスの状態を確認中</p><label class="row"><input id="allAppNotifications" type="checkbox" disabled> 未登録アプリの取引通知も確認する</label><p class="muted">PayPayを含む登録済みアプリの通知を確認します。追加設定では、端末が通知アクセスを許可した全アプリが対象です。明確な取引通知だけを端末内で認識し、未確認の明細は収支に加えません。認証コード・私的なメッセージは保存しません。通知元の確認はサービスへのログイン・本人認証ではありません。</p><details><summary>通知の照合結果</summary><div id="receiptReview"></div></details><h2>自動連携</h2><div id="officialConnectionPanel"></div><h2>ChatGPT連携</h2><p class="muted">Google Driveの取引連携用ファイルを選択し、読み取り専用で接続を確認します。接続テストでは帳簿を変更しません。</p><p id="chatSyncStatus" class="muted" role="status">未確認</p><button id="chatSyncConnect" type="button">連携ファイルを選択</button> <button id="chatSyncCheck" type="button">接続確認</button> <button id="chatSyncDisconnect" type="button">接続解除</button><label class="row"><input id="chatSyncDaily" type="checkbox" disabled> 1日1回のファイル自動確認</label><p class="muted">実行時刻はAndroidの通信状態・省電力制御によって前後します。接続テスト中は帳簿を更新しません。</p><p id="chatSyncBackground" class="muted" role="status">定期確認：未確認</p><button id="chatSyncTest" type="button" disabled>バックグラウンド確認を予約</button><h2>Rust照合エンジン</h2><p id="reconcileCoreStatus" class="muted" role="status">動作確認前</p><button id="reconcileCoreTest" type="button">照合エンジン動作確認</button><p class="muted">利用中の6サービスをテスト用明細で確認します。取引データの変更・自動登録は行いません。</p><div class="card" id="serviceRustPanel"><h3>メール・通知と帳簿のRust照合（読み取り専用）</h3><label for="serviceRustSource">対象サービス</label><select id="serviceRustSource"><option>Amazon</option><option>Paidy</option><option>Uber Eats</option><option>メルペイ</option><option>Google Play</option></select><label for="serviceRustMonth">対象月</label><input type="month" id="serviceRustMonth"><button id="serviceRustRun" type="button">登録済み明細と照合</button><p class="muted">アプリに取り込み済みのメール・通知と帳簿を照合します。注文・請求は参考であり、支払と混同しません。登録や取得先へのログインは行いません。</p><div id="serviceRustResult" role="status"></div></div><h2>照合済み取引の自動反映</h2><p class="muted">非公開の自動反映専用JSONを選択すると、アプリ起動中に確認済み差分を読み取り、重複・版・支払根拠の確認後、関連する各帳簿へ一括保存します。接続確認・全データバックアップのJSONとは別です。</p><p id="autoDeltaStatus" class="muted" role="status">未接続</p><button id="autoDeltaConnect" type="button">自動反映ファイルを選択・許可</button><button id="autoDeltaRun" type="button" disabled>今すぐ確認</button><button id="autoDeltaDisconnect" type="button" disabled>自動反映を停止・接続解除</button><button id="autoDeltaBasis" type="button">照合基準を確認</button><textarea id="autoDeltaBasisText" readonly hidden aria-label="照合基準"></textarea><p class="muted">金額・支払先が確定できない明細は登録しません。支払が確定し科目のみ不明な明細は「その他（要確認）」で保存します。注文・請求の参考データは収支に重複計上しません。</p><h2>差分ファイル</h2><p class="muted">ChatGPTで照合済みの非公開差分JSONを選択し、内容を確認して登録します。登録成功時のみデータ版を更新します。</p><button id="chooseDelta" class="primary">明細差分ファイルを選択</button><input id="deltaFile" type="file" accept=".json,application/json" hidden><div id="deltaPreview" aria-live="polite"></div><details><summary>登録先口座IDの確認</summary><div id="deltaAccounts"></div></details></section><section id="report" hidden lang="ja"></section></div><details class="card"><summary>引き継ぎメッセージ</summary><p data-development-stage="auto-delta-92">Ver.1.0.92：照合済み取引の自動反映専用JSONを読み取り専用で接続し、アプリ前面で起動・復帰時及び60秒ごとに確認。最新版バックアップの版番号・全体ハッシュ、連番・取引根拠・重複を検証し、既存差分処理を用いて全関連帳簿へ一括反映。PayPayはRustでも照合。注文・参考情報のみでは収支計上せず、実決済の科目だけ未確定ならその他（要確認）、金額・支払元等の相違は保留する。元帳・収支・購入・電子決済の既存投影、セル編集、P番号、バックアップを維持。自動反映の実機確認と照合済み実データ配信、各社の正式API取得は今後の作業。</p><p data-development-stage="service-rust-91">Ver.1.0.91：Amazon・Paidy・Uber Eats・メルペイ・Google Playの保存済みメール／通知を対象にRust読み取り専用照合を追加。参照情報と決済の確定を区別。既存帳簿は変更しない。</p><p data-development-stage="paypay-rust-90">Ver.1.0.90：実データ接続の最初としてPayPay公式CSVと保存済みPayPay明細を同一アカウントであることを利用者がその都度確認し、Rustの読み取り専用照合を実行。既存一致・新規候補・要確認・参考の件数と相違の内訳を表示。確認用アカウント範囲は一時的であり、認証・自動計上・口座連携ではない。既存登録手順、通知、P番号及びバックアップを維持。</p><p data-development-stage="rust-bridge-89">Ver.1.0.89：第4段階。Rust統合照合コアをJNI経由でAndroidから呼び出す境界を実装。利用対象6サービスの試験用明細による30項目の端末自己検査をChatGPT連携の下に追加。既存データ・P番号・通知登録・公式明細登録処理は不変。正規の口座識別を持つ実データアダプターと自動反映は未接続。</p><p data-development-stage="payment-status-88">Ver.1.0.88：現行利用対象6サービス以外の12決済サービスは、電子決済の選択欄と対応予定一覧に濃い赤色・太字の（未実装）表示。未実装サービスは通常選択対象外とし、既存明細・編集・通知照合、会計集計、P番号を維持。Rust照合コアは独立検証済みで、実運用接続は未実装。</p><p data-development-stage="chat-sync-87">第2段階：ChatGPT連携は、Google Drive上の選択済み接続テストJSONをAndroidの定期ジョブで読み取り専用確認します。手動のバックグラウンド確認と停止・再開に対応します。古い更新番号・同一番号の相違・不正ファイルは反映せず、既存帳簿を変更しません。実機の定期動作確認と実データ照合は次の検証です。</p><p data-development-roadmap="2026-12-21">2026-12-21 Aurelia Ledger Android版 開発・引き継ぎ方針（正式HTMLの既存機能・データは変更しない）。取得は、りそな銀行・ゆうちょ銀行の正式API（認可後）、Gmail/Yahoo!メール、取引CSV・PDF、手書き家計簿ノート、Androidアプリ通知、レシート・領収書・注文明細書画像を併用する。PayPayは全取引のメール配信が保証されないため、公式CSV、端末取引通知、購入・支払資料・手書きノートを主とし、メールは届いた場合に補助利用。決済サイトへの直接自動アクセスは廃止、銀行の自動連携は上記2行に限定。メールと通知確認は独立。資料・通知・注文の参考情報自体を収支や銀行残高に直接加算せず、確認済み資金移動のみを一度記帳。注文・支払い・請求予定・返金・振替・チャージ・ポイント・代引き代金・送料・代引き手数料を区別し、同一取引IDと矛盾のない証拠を優先して照合。金額・日付だけで同一と断定せず、不明・矛盾は保留し、正式科目確定後に適切に振り分ける。一元データから現金出納帳・預金出納帳・電子決済帳・購入履歴・総勘定元帳・収支計算書・月次/年次帳票に該当情報を投影し、二重計上しない。手書きノート・注文/領収画像はユーザーがChatGPTに送付し、最新版JSONと原本を照合して確認済みの差分JSONを作成、利用者が確認して取り込む。認証コード、私的通知、原文、認証情報は保存しない。端末通知は許可済みで実際に届いた通知のみ。Android通知元識別は本人認証・公式決済証明ではなく、未登録アプリも同意設定で明確な取引通知のみ参考取得。現時点のGmail読み取り専用APIは接続成功報告あり、Yahoo!メールは端末通知のみ、銀行直接APIは正式認可・仕様待ち。実機の通知取得・照合・長期動作確認は残る。次工程：複数取得経路に共通する明示取引IDの照合精度、矛盾保留、元帳投影・回帰試験を強化し、認可が得られた銀行の正式API、Yahoo!メール公式読み取り連携の可否確認へ進む。既存データ・初期残高・P番号・署名互換を維持し、最新版と確認済みバックアップはChatGPTライブラリで管理。Google Driveには保存しない。実機確認前の旧版は削除しない。</p><p>Ver.1.0.83：自動連携とは独立した通知の自動確認・照合。PayPay等の通知を再対象化し、未登録アプリの明確な取引通知は追加許可で端末内確認。通知元はAndroidが提供するパッケージ名で識別し、本人認証や公式決済の証明とはしない。追加対象の通知は参考のみ、既存の確認済み記録との厳密な照合・重複防止を維持。認証コードや私的通知を保存しない。既存帳簿・P番号・銀行とメールのプルダウン構成を維持。</p><p>Ver.1.0.66：自動連携を通知取得・自動反映に一本化。Androidの通知アクセス許可後、対応サービスの新着通知を端末内で取得し、台帳を開いている間と次回起動時に自動保存。通知設定を開くボタン、手動入力、共有受付、候補照合画面を廃止。明示された取引番号・日時・金額・決済方法・取引先が揃うPayPay残高／ポイント決済は重複防止後に会計へ反映。不足・曖昧な通知は受信日付きの参考明細として収支・残高に加えない。本文・認証情報を保存しない。JSONバックアップに通知明細を含め、P番号・既存記帳・公式明細取込・セル編集を維持。Ver.1.0.64：その他（未確認）は暫定的にその他の収支に計上。銀行帳簿・総勘定元帳から正式科目を選択して保存すると同一明細を更新し、月別・年別の収支・PDFを再計算。内訳だけの編集では未確認を維持。原本の金額・残高・日付、既存の確認済み取引と重複防止を維持する。Ver.1.0.63：公式明細は一括登録のみ。自動確定できない銀行明細もその他として銀行帳簿・総勘定元帳および収支へ反映、現金振替には未計上。公式明細の日末残高を残高基準に反映し、各帳簿の明細セルから編集。合計は自動再計算。Ver.1.0.62：銀行公式明細は過去の同一摘要・明確な科目・一意の既存明細から自動候補を選択し、要確認のみ表示。全明細表示で候補を修正し、同一摘要の新規明細は一括指定可。登録前に確認し、重複・関連候補・不明な振替は保留する。Ver.1.0.61：公式銀行明細を既存帳簿に照合し、科目・関連取引を確認後に新規記帳または既存明細の残高補完。公式CSV/PDFは最大10ファイルを同時選択。確認・保存成功時のみP番号を1つ進める。Ver.1.0.60：銀行専用解析のAndroidローカル読込許可を修正。Ver.1.0.59：ゆうちょCSV・りそなPDFの専用解析、取引後残高の連続性、集計欄の不一致警告、登録済み・関連取引候補を追加。当時は銀行記帳を読み取り専用とした。Ver.1.0.58：公式明細取込の第1段階。Importに取得元選択、公式取得手順、CSV/PDF選択を追加。PayPayの公式CSVは取引番号をハッシュ化して従来の差分確認・重複防止へ直結し、登録成功時のみPを進める。銀行等のCSVはUTF-8/Shift_JISの読み取り専用プレビュー（口座情報・原本・CSVの内容は端末に永続保存しない）。その他サービスのPDFは1ページ目と総ページ数を読み取り専用確認（最大20MB）。銀行固有CSV形式の自動記帳と直接API連携は未接続。ブラウザーの公式案内のみ開き、アプリにネットワーク権限・認証情報・決済権限を追加しない。</p><p>Ver.1.0.57：全36種の内蔵ロゴの外形表示サイズを128×32 CSS px（PDF帳簿は52×13 pt）に統一。元の画像は維持し、表示時だけ長方形へフィット。店舗バッジと支店名を1つの縦並びの中央揃えグループとして各セルの上下左右中央へ配置。長い支店／サービス補足は欠落させない。登録済み個別ロゴは比率を保持。金額・データ・P番号・PDF集計と罫線は変更なし。</p><p>Ver.1.0.56：正式採用したEVANGELION STORE、BOOKOFF（ブックオフ）、駿河屋、タグアーツ、東豊精工、Joshin webの店舗ロゴ6種類を追加し、その他電子決済の画像を採用版に更新。メルカリは既存赤背景版の画像そのものを維持。全36種類をアプリ・PDFで共用し、店名の表記揺れは表示時のみ吸収。明細、支店名、既存会計・P版・個別画像設定を維持。</p><p>Ver.1.0.55：正式採用した店舗ロゴ8種類（ホビーセンターカトー、モノタロウ、Yahoo!ショッピング、Yahoo!フリマ、セブンイレブン、マクドナルド、ABC-MART、ケンタッキー）をアプリ・PDFの店名／購入サイト欄で共用。支店名と取引内訳は保持、会計データ・既存22ロゴ・P版は変更なし。端末内の利用許諾済み個別画像の優先表示も維持。</p><p>Ver.1.0.54：Suica・WAON・PASMO・nanaco・楽天Edy・FamiPay・QUICPay・iDの正式採用デザインに更新。アプリとPDFの共通画像のみを差し替え、その他のロゴ・既存データ・会計集計・P番号を維持。</p><p>Ver.1.0.53：電子決済・銀行21種類と、指定された赤背景のメルカリのクレヨン調識別マークをアプリ・PDFに内蔵。個々の許諾済み画像は維持。購入店舗のその他の新デザインは1.0.55以降で追加。保存データ・P版・集計処理は従来通り。</p><p>Ver.1.0.52：既存取引の内訳名称・購入履歴の照合情報のみを安全に訂正する差分形式を追加。対象ID・訂正前の情報が一致した場合のみ変更し、金額・科目・資産・他の取引を維持。重複取込なし、保存成功時のみP番号を1進める。</p><p>Ver.1.0.51：Google Play照合開始日より前の確認済み残高払いを支出として記帳し、手持ち現金・照合済み開始残高以降の電子マネー残高には影響させない。当時のチャージ・残高は未確認とし、推定登録しない。取引は非公開差分で取り込む。既存のPDF描画・保存キーを維持。</p><p>Ver.1.0.50：PDF集計ラベルを全帳簿同一書体・サイズに統一。二重罫線内側の中央位置と文字の輪郭を基準に集計・金額表示を調整。会計・既存データは維持。Ver.1.0.49：PDF帳簿のロゴ・店名・購入サイトの上下左右中央揃え、集計欄の背景色と共通罫線、最終収支の直立文字を修正。会計処理・取引データには変更なし。Ver.1.0.48：ホビーセンターカトー部品の品番・名称と購入先を2段に統一。Homeの管理資産合計の負額は赤▲。Google Playを残高口座ではない購入・決済サービスとして追加し、預金出納帳に記録済みの直接支払は参考表示・重複防止。保存データとP版は維持。</p><p>Ver.1.0.46：表示のみ調整。振替・還元は緑、科目区分は中央、金額は右、Home負残高は▲、帳簿の負額は赤の絶対値、最終赤字は▲。内訳2段。Amazon・Paidyの集計行に0円と注文収支。原明細・保存キー・計上は維持。</p><p>Ver.1.0.45：勘定科目は中央、照合は左、PayPayの生計費表記を表示のみ省略。収支の金額位置・色・▲を統一し、内訳の表示とPDFの改行・縦罫線を調整。原明細・集計・保存キーは維持。</p><p>Ver.1.0.46：全帳簿の日付・上下左右位置・合計セル・二重罫線を統一し、購入履歴には商品と店舗のみ表示。公式ロゴは利用許諾済み画像を端末内で登録しアプリ/PDF共用。未登録時は企業名のクレヨン調の枠。従来のVer.1.0.43：Paymentsの次にPurchase Historyを追加。購入サイト、日付・日付根拠、内訳、収入・支出・合計を月別・年別表示し、PDFにも含める。電子決済はログイン可能な公式取引履歴とYahoo!メール・Gmailを取得可能な範囲で照合。購入履歴はYahoo!メール・Gmail・電子決済・レシートを照合し、欠落・矛盾・未確認を明示。購入記録は参照専用で会計を重複計上しない。全データバックアップのファイル名はAurelia Ledger【全データバックアップ】.json。差分はAurelia Ledger【差分バックアップ】.json。</p><p>Ver.1.0.42：現金出納帳・月次帳簿・総勘定元帳で勘定科目を左右中央揃え。店名と支店名を2段中央揃え。総勘定元帳の店名を末尾1回に統一し、商品名未確認と店名は1行表示。PDFを一時ファイルへ完成後、読み取り検査し、保存先へのコピーを閉じてからSHA-256で再読込照合する。コンビニ現金決済を残高払いから区別し、対応サービス帳簿には同じ支出を参考表示する（二重計上なし）。既存の保存キー・データを維持。</p><p>Ver.1.0.40：Paidyの直後にUber Eatsを追加（残高口座ではなく購入サービス）。月次PDFは角丸・色付きグラフカード、文字幅に応じた帳簿列幅、全サービスのブランド風識別バッジを採用。総勘定元帳の未確認商品名と店舗名を改行表示。取引・会計集計・保存キー・署名・P番号維持。Ver.1.0.39：Reconcileページ・連携先選択・専用ショートカットを廃止し、全9ページに整理。公式明細・取引データ間の照合と各帳簿への反映内容の作成はChatGPTが担当。Importで確認済み差分JSONを登録し、Settingsでバックアップを復元する。重複防止・検証・既存の照合記録と集計・データ版は維持。Ver.1.0.38：メルペイを楽天ペイの直前に配置。電子決済帳の明細反映ショートカットを廃止。公式明細はアプリ外で照合し、データ管理から非公開差分JSONまたはバックアップを取り込む。既存の取引・保存キー・署名・P番号を維持。Ver.1.0.37：Monthly Statement の本文とPDFを日本語化。現金出納帳・預金出納帳・総勘定元帳・電子決済帳を月別レポートに追加。Klee One の太めの手書き文字、回転なしの手塗り風ブランドバッジ。既存の保存キー、P番号、収支計算は維持。Ver.1.0.36：Aurelia Ledger に改称。決済バッジは手描き調へ。末尾に Monthly Statement を追加し、同じ会計集計から月別円グラフ・明細概要・PDF直接保存を提供。P番号・保存領域・集計規則は維持。Ver.1.0.35：タイトル・P番号・アプリ内の文字・帳簿・入力欄を手書きイタリック調に統一。英数字は手書きフォント、日本語は明朝系の斜体。決済ブランド、金額の色、帳簿データ、P番号を維持。Ver.1.0.34：深紅・金・白のノート装丁に統一。英語のイタリック体の中央見出し、左右矢印・目次・見出しのスワイプによるページ移動を追加。帳簿の横スクロール・ロゴ・収支色・データ版はそのまま維持。Ver.1.0.33：正式採用した Household Ledger アイコンを軽量WebPに変換して適用。アプリ本体のデータ処理・帳簿・P番号は変更しない。赤い▲は収入－支出の最終収支がマイナスの場合にだけ表示。支出明細・支出合計は赤字の金額のみ、負の途中残高や資産はマイナス符号で表示。現金出納帳・勘定科目別入出金・電子決済帳簿に独立した収支差額行を追加。電子決済の注文額は除外し、チャージ・還元を含む明細収支と会計収支は区別。総勘定元帳の日付の中央揃えは維持。入金・ポイント還元、集計、保存データ、P番号は変更なし。全取引帳簿の入出金合計を明示し、入金は青字、出金は赤字、いずれもゼロを含め金額を表示。収支計算書は収入合計・支出合計の別行を維持。明細収支の計算対象・除外規則は帳簿ごとに従来通り。資産・注文額・支払予定は入出金合計と区別する。Amazon注文帳は最終行に注文収支（参考）として注文合計の負額を表示。注文額は会計上の支出・総資産に加算しない。Paidy予定も引き続き支払額と区別する。前版Ver.1.0.25：全帳簿の決済サービス名を電子決済欄と同一のロゴに統一。括弧内の用途名はロゴの外側に置き、元の取引色を維持。科目・口座等のサービス名だけの表示変更で、帳簿構成・内訳・金額・照合・P番号は変更なし。前版Ver.1.0.24：電子決済帳簿をサービス別プルダウンと月別・年別選択に統合し、決済サービスのセル中央・ロゴ幅112px・左右余白3pxを共通適用。Amazon注文帳を総合会計表から電子決済へ移設、【Amazon】は表示上除去し、注文額を実支払額から分離。PayPay公式明細は登録済み手入力明細と同じ共通帳簿に表示し、重複候補は保留のまま。Paidy支払予定・実績と照合設定は折りたたみ表示。Amazon以外の全サービス名の前に識別マークを付与し、各サービスのイメージ色に合わせた背景に変更。文字・CSSの独自表現で外部画像なし。PayPayの白Pを白い角丸正方形の枠で囲み、Amazonは淡いオレンジの背景。その他のサービスは固有の背景色・識別マークを設定。PayPayは赤背景・白文字・白マークに統一。取引区分から独立した識別表示とし、他サービスのデザインは維持。決済サービスのブランド風表示を各社の公開ロゴ資料の配色・書体の特徴に近づけて洗練。文字とCSSによる識別用の独自表示であり公式ロゴ画像は使用しない。勘定科目別集計表の科目名・合計ラベルを通常色に統一。決済サービス欄は取引色から独立し、ブランドカラーと文字を組み合わせたロゴ風の表示とする（原画像や外部ロゴ画像は使用しない）。各帳簿の取引行を総勘定元帳と同じ配色（支出赤・収入青・還元緑）に統一。商品名【店舗名】の店舗名内の半角・全角ハイフン区切りを全角空白1文字で表示し、元の摘要・型番・金額・照合情報は維持。各帳簿の取引行を太字化。銀行・ATM等からのチャージ内訳はチャージ【チャージ元➡決済サービス名】、ポイント還元は独立科目・緑色を維持。総勘定元帳の購入内訳は商品名【店舗名】に統一し、商品名不明は未確認表示。PayPayの商品名は同一取引IDへの非公開差分で補完し、重複計上しない。原本照合・最新の全体バックアップ保存確認後に使用済み差分を整理する。ポイント還元を独立科目・緑色表示とし、残高還元と内訳未確認の還元も区分する。現金収入・支出との二重計上は行わない。アプリ名をネコ飛鳥流金銭管理台帳に統一。P195は明細反映済み状態であり、本体更新・表示名変更ではP番号を進めない。画像資産と明細データをアプリ本体から分離。データ版はP194を起点に、明細差分の登録成功時だけ更新。外部で確認した明細は非公開JSON差分として確認・登録する。既存データ、保存キー、口座IDと過去の照合記録を維持する。自動照合の連携先はりそな銀行（自己管理）、ゆうちょ銀行（社協管理）、Paidy（後払い）、PayPay（生計費）。自動連携は未接続。Amazon注文履歴・PayPay公式CSVはChatGPTで確認・編集し、非公開の明細差分で登録する。PayPayの原本CSVや口座番号・利用者情報を保存せず、取引番号のハッシュで重複を防ぐ。保存済みPayPay支払い（ポイント込み）は会計表・集計・総勘定元帳に記帳し、チャージ・獲得は収支から除外する。既存支払との重複候補は追加計上保留。Amazon注文額は支払と分けて集計する。現金・預金および開始残高未確認の電子決済残高を捏造しない。本体更新でP番号は進めない。差分のみの更新にAPK再導入は不要。</p></details></main><dialog id="editor"><form id="form"><h2 id="editTitle">取引登録</h2><label for="date">日付</label><input type="date" id="date" required><label for="kind">区分</label><select id="kind"><option value="expense">支出</option><option value="income">収入</option></select><label for="category">勘定科目</label><select id="category"></select><div id="paymentField"><label for="payment">決済サービス</label><select id="payment"><option value="">現金（電子決済なし）</option><option>PayPay</option><option>Paidy</option><option>Uber Eats</option><option>メルペイ</option><option>Google Play</option></select></div><label for="memo" id="memoLabel">購入品・収入内容</label><input id="memo" maxlength="200"><div id="purchaseFields"><label for="store">店舗名</label><input id="store" maxlength="200"><label>購入品・税込金額（¥）</label><div id="purchaseRows"></div><button type="button" id="addPurchase">＋購入品を追加</button><p id="purchaseTotal" class="muted"></p></div><label for="amount">支払・受取金額（¥）</label><input id="amount" type="number" min="1" max="999999999" step="1" required><p class="row"><button type="button" id="deleteEdit" hidden>削除</button><button type="button" id="cancel">取消</button><button class="primary">保存</button></p></form></dialog><dialog id="pasteDialog"><h2>貼り付け復元</h2><textarea id="pasteData" rows="10" style="width:100%" placeholder="JSONを貼り付け"></textarea><button id="pasteApply">復元</button><button onclick="this.closest('dialog').close()">閉じる</button></dialog><script src="ledger-paypay.js"></script><script src="ledger-data.js"></script><script src="ledger-files.js"></script><script src="ledger-import.js"></script><script src="ledger-bank-import.js"></script><script src="ledger-official-sync.js"></script><script src="ledger-official-transaction.js"></script><script src="ledger-notifications.js"></script><script src="ledger-service-reconcile.js"></script><script src="ledger-auto-delta.js"></script><script>
+
+#data .import-card{margin:0 0 12px;padding:14px 12px}#data .import-card h2{margin:0 0 10px}#data .import-card h3{margin:12px 0 6px;font-size:1.05em}#data .import-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}#data .import-actions button{margin:0;min-height:44px;flex:1 1 auto}#data .import-divider{border-top:1px solid var(--line,#c6b68f);margin-top:10px;padding-top:8px}#data .import-card select{width:100%;margin:4px 0}#data .import-card .muted{margin:5px 0;overflow-wrap:anywhere}#data .import-card details{margin:6px 0}#data .import-card textarea{width:100%;box-sizing:border-box}#data [hidden]{display:none!important}
+</style></head><body><main><h1 lang="en">Aurelia Ledger</h1><p class="muted" id="dataVersion">P194</p><details id="bookContents"><summary lang="en">Contents</summary><nav id="nav" aria-label="目次"></nav></details><div id="bookPage"><header id="pageTurn"><button type="button" id="prevPage" aria-label="前のページ">‹</button><div><h2 id="pageTitle" lang="en" aria-live="polite">Home</h2><p id="pageNumber">1 / 10</p></div><button type="button" id="nextPage" aria-label="次のページ">›</button></header><p id="status" class="muted" role="status"></p><section id="accounts" hidden></section><section id="bank" hidden></section><section id="home"></section><section id="ledger" hidden><div class="row"><input type="month" id="month" aria-label="対象月"><button class="add-expense" id="add">+出金</button><button class="add-income" id="addIncome">+入金</button></div><div id="totals"></div><div id="entries"></div></section><section id="summary" hidden></section><section id="paidy" hidden></section><section id="purchases" hidden></section><section id="settings" hidden><h2>手持ち現金の初期残高</h2><label for="opening">記録開始時点のお財布・手持ち現金（¥）</label><p class="muted">銀行口座の初期残高は預金出納帳の「口座編集」で別に設定します。</p><input id="opening" type="number" step="1"><button id="saveOpening">保存</button><h2>社協の生活費設定</h2><label for="supportWeekly">1週間の基準額（¥）</label><input id="supportWeekly" type="number" min="1" max="999999999" step="1"><label for="supportWeeks">通常の支給週数</label><input id="supportWeeks" type="number" min="1" max="52" step="1"><p id="supportEstimate" class="muted"></p><button id="saveSupport">生活費設定を保存</button><button id="supportPaper">支援予定を登録</button><button id="supportPlanList">登録済み支援予定</button><p class="muted">基準額は予定の目安です。実際の支給額を優先し、過去の明細は変更しません。</p><h2>勘定科目の管理</h2><div id="catManager"></div><div id="legacyReceivedPanel"></div><div id="logoSettingsHost"></div><p class="muted">Ver.1.0.93</p></section><section id="data" hidden>
+<section class="card import-card" id="importChat"><h2>ChatGPT連携</h2><div id="statementHost"></div>
+<div class="import-divider"><p id="autoDeltaStatus" class="muted" role="status">未接続</p><p id="autoDeltaLastCheck" class="muted"></p>
+<div class="import-actions"><button id="autoDeltaConnect" type="button">連携ファイルを選択</button><button id="autoDeltaRun" type="button" disabled>今すぐ反映確認</button></div>
+<details><summary>連携設定・差分ファイル</summary><div class="import-actions"><button id="autoDeltaDisconnect" type="button" disabled>自動反映を停止</button><button id="autoDeltaBasis" type="button">照合基準</button></div><textarea id="autoDeltaBasisText" readonly hidden aria-label="照合基準"></textarea><button id="chooseDelta" type="button">差分JSONを選択</button><input id="deltaFile" type="file" accept=".json,application/json" hidden><details><summary>登録先口座ID</summary><div id="deltaAccounts"></div></details><details><summary>接続テスト</summary><p id="chatSyncStatus" class="muted" role="status">要確認</p><div class="import-actions"><button id="chatSyncConnect" type="button">確認用ファイル</button><button id="chatSyncCheck" type="button">接続確認</button><button id="chatSyncDisconnect" type="button">解除</button></div><label class="row"><input id="chatSyncDaily" type="checkbox" disabled>1日1回の接続確認</label><p id="chatSyncBackground" class="muted" role="status"></p><button id="chatSyncTest" type="button" disabled>バックグラウンド確認</button></details></details>
+<div id="deltaPreview" aria-live="polite"></div></div>
+<div id="serviceRustPanel" hidden><h3>保存済み明細の照合</h3><select id="serviceRustSource" hidden aria-label="照合サービス"><option>Amazon</option><option>Paidy</option><option>Uber Eats</option><option>メルペイ</option><option>Google Play</option></select><label for="serviceRustMonth">対象月</label><input type="month" id="serviceRustMonth"><button id="serviceRustRun" type="button">保存済み明細を照合</button><div id="serviceRustResult" role="status"></div></div>
+<div hidden><p id="reconcileCoreStatus" role="status"></p><button id="reconcileCoreTest" type="button">内部検査</button></div>
+</section>
+<section class="card import-card" id="importConnect"><h2>自動連携</h2><div id="officialConnectionPanel"></div></section>
+<section class="card import-card" id="importNotifications"><h2>定期通知チェック</h2><div id="notificationIntervalHost"></div><p id="autoReceiptStatus" class="muted" role="status">通知アクセス確認中</p><label class="row"><input id="allAppNotifications" type="checkbox" disabled>未登録アプリの通知も確認</label><details><summary>通知の照合結果</summary><div id="receiptReview"></div></details></section>
+<section class="card import-card" id="importBackup"><h2>データ管理</h2><div class="import-actions"><button id="export">JSONバックアップ</button><button id="restore">JSON復元</button><button id="pasteRestore">貼り付け復元</button></div><input type="file" id="file" accept=".json,application/json" hidden></section>
+</section><section id="report" hidden lang="ja"></section></div><details class="card"><summary>引き継ぎメッセージ</summary><p data-development-stage="import-93">Ver.1.0.93：ImportをChatGPT連携（公式明細・差分・接続確認を統合）、自動連携（銀行2行・Gmail・Yahoo!メール共通選択）、定期通知チェックの3区画へ整理。最下部にJSONバックアップ・JSON復元・貼り付け復元の3ボタン。8取得元。照合エンジンは内部処理として使用し、実取引照合済み差分のみ反映。待機時は配信なし・最終確認時刻を表示、前面10秒間隔。完了・参考プレビューは次回自動反映を妨げない。公式API未接続・参考データ・ユーザー同意・全帳簿・P番号・保存データを維持。</p><p data-development-stage="auto-delta-92">Ver.1.0.92：照合済み取引の自動反映専用JSONを読み取り専用で接続し、アプリ前面で起動・復帰時及び60秒ごとに確認。最新版バックアップの版番号・全体ハッシュ、連番・取引根拠・重複を検証し、既存差分処理を用いて全関連帳簿へ一括反映。PayPayはRustでも照合。注文・参考情報のみでは収支計上せず、実決済の科目だけ未確定ならその他（要確認）、金額・支払元等の相違は保留する。元帳・収支・購入・電子決済の既存投影、セル編集、P番号、バックアップを維持。自動反映の実機確認と照合済み実データ配信、各社の正式API取得は今後の作業。</p><p data-development-stage="service-rust-91">Ver.1.0.91：Amazon・Paidy・Uber Eats・メルペイ・Google Playの保存済みメール／通知を対象にRust読み取り専用照合を追加。参照情報と決済の確定を区別。既存帳簿は変更しない。</p><p data-development-stage="paypay-rust-90">Ver.1.0.90：実データ接続の最初としてPayPay公式CSVと保存済みPayPay明細を同一アカウントであることを利用者がその都度確認し、Rustの読み取り専用照合を実行。既存一致・新規候補・要確認・参考の件数と相違の内訳を表示。確認用アカウント範囲は一時的であり、認証・自動計上・口座連携ではない。既存登録手順、通知、P番号及びバックアップを維持。</p><p data-development-stage="rust-bridge-89">Ver.1.0.89：第4段階。Rust統合照合コアをJNI経由でAndroidから呼び出す境界を実装。利用対象6サービスの試験用明細による30項目の端末自己検査をChatGPT連携の下に追加。既存データ・P番号・通知登録・公式明細登録処理は不変。正規の口座識別を持つ実データアダプターと自動反映は未接続。</p><p data-development-stage="payment-status-88">Ver.1.0.88：現行利用対象6サービス以外の12決済サービスは、電子決済の選択欄と対応予定一覧に濃い赤色・太字の（未実装）表示。未実装サービスは通常選択対象外とし、既存明細・編集・通知照合、会計集計、P番号を維持。Rust照合コアは独立検証済みで、実運用接続は未実装。</p><p data-development-stage="chat-sync-87">第2段階：ChatGPT連携は、Google Drive上の選択済み接続テストJSONをAndroidの定期ジョブで読み取り専用確認します。手動のバックグラウンド確認と停止・再開に対応します。古い更新番号・同一番号の相違・不正ファイルは反映せず、既存帳簿を変更しません。実機の定期動作確認と実データ照合は次の検証です。</p><p data-development-roadmap="2026-12-21">2026-12-21 Aurelia Ledger Android版 開発・引き継ぎ方針（正式HTMLの既存機能・データは変更しない）。取得は、りそな銀行・ゆうちょ銀行の正式API（認可後）、Gmail/Yahoo!メール、取引CSV・PDF、手書き家計簿ノート、Androidアプリ通知、レシート・領収書・注文明細書画像を併用する。PayPayは全取引のメール配信が保証されないため、公式CSV、端末取引通知、購入・支払資料・手書きノートを主とし、メールは届いた場合に補助利用。決済サイトへの直接自動アクセスは廃止、銀行の自動連携は上記2行に限定。メールと通知確認は独立。資料・通知・注文の参考情報自体を収支や銀行残高に直接加算せず、確認済み資金移動のみを一度記帳。注文・支払い・請求予定・返金・振替・チャージ・ポイント・代引き代金・送料・代引き手数料を区別し、同一取引IDと矛盾のない証拠を優先して照合。金額・日付だけで同一と断定せず、不明・矛盾は保留し、正式科目確定後に適切に振り分ける。一元データから現金出納帳・預金出納帳・電子決済帳・購入履歴・総勘定元帳・収支計算書・月次/年次帳票に該当情報を投影し、二重計上しない。手書きノート・注文/領収画像はユーザーがChatGPTに送付し、最新版JSONと原本を照合して確認済みの差分JSONを作成、利用者が確認して取り込む。認証コード、私的通知、原文、認証情報は保存しない。端末通知は許可済みで実際に届いた通知のみ。Android通知元識別は本人認証・公式決済証明ではなく、未登録アプリも同意設定で明確な取引通知のみ参考取得。現時点のGmail読み取り専用APIは接続成功報告あり、Yahoo!メールは端末通知のみ、銀行直接APIは正式認可・仕様待ち。実機の通知取得・照合・長期動作確認は残る。次工程：複数取得経路に共通する明示取引IDの照合精度、矛盾保留、元帳投影・回帰試験を強化し、認可が得られた銀行の正式API、Yahoo!メール公式読み取り連携の可否確認へ進む。既存データ・初期残高・P番号・署名互換を維持し、最新版と確認済みバックアップはChatGPTライブラリで管理。Google Driveには保存しない。実機確認前の旧版は削除しない。</p><p>Ver.1.0.83：自動連携とは独立した通知の自動確認・照合。PayPay等の通知を再対象化し、未登録アプリの明確な取引通知は追加許可で端末内確認。通知元はAndroidが提供するパッケージ名で識別し、本人認証や公式決済の証明とはしない。追加対象の通知は参考のみ、既存の確認済み記録との厳密な照合・重複防止を維持。認証コードや私的通知を保存しない。既存帳簿・P番号・銀行とメールのプルダウン構成を維持。</p><p>Ver.1.0.66：自動連携を通知取得・自動反映に一本化。Androidの通知アクセス許可後、対応サービスの新着通知を端末内で取得し、台帳を開いている間と次回起動時に自動保存。通知設定を開くボタン、手動入力、共有受付、候補照合画面を廃止。明示された取引番号・日時・金額・決済方法・取引先が揃うPayPay残高／ポイント決済は重複防止後に会計へ反映。不足・曖昧な通知は受信日付きの参考明細として収支・残高に加えない。本文・認証情報を保存しない。JSONバックアップに通知明細を含め、P番号・既存記帳・公式明細取込・セル編集を維持。Ver.1.0.64：その他（未確認）は暫定的にその他の収支に計上。銀行帳簿・総勘定元帳から正式科目を選択して保存すると同一明細を更新し、月別・年別の収支・PDFを再計算。内訳だけの編集では未確認を維持。原本の金額・残高・日付、既存の確認済み取引と重複防止を維持する。Ver.1.0.63：公式明細は一括登録のみ。自動確定できない銀行明細もその他として銀行帳簿・総勘定元帳および収支へ反映、現金振替には未計上。公式明細の日末残高を残高基準に反映し、各帳簿の明細セルから編集。合計は自動再計算。Ver.1.0.62：銀行公式明細は過去の同一摘要・明確な科目・一意の既存明細から自動候補を選択し、要確認のみ表示。全明細表示で候補を修正し、同一摘要の新規明細は一括指定可。登録前に確認し、重複・関連候補・不明な振替は保留する。Ver.1.0.61：公式銀行明細を既存帳簿に照合し、科目・関連取引を確認後に新規記帳または既存明細の残高補完。公式CSV/PDFは最大10ファイルを同時選択。確認・保存成功時のみP番号を1つ進める。Ver.1.0.60：銀行専用解析のAndroidローカル読込許可を修正。Ver.1.0.59：ゆうちょCSV・りそなPDFの専用解析、取引後残高の連続性、集計欄の不一致警告、登録済み・関連取引候補を追加。当時は銀行記帳を読み取り専用とした。Ver.1.0.58：公式明細取込の第1段階。Importに取得元選択、公式取得手順、CSV/PDF選択を追加。PayPayの公式CSVは取引番号をハッシュ化して従来の差分確認・重複防止へ直結し、登録成功時のみPを進める。銀行等のCSVはUTF-8/Shift_JISの読み取り専用プレビュー（口座情報・原本・CSVの内容は端末に永続保存しない）。その他サービスのPDFは1ページ目と総ページ数を読み取り専用確認（最大20MB）。銀行固有CSV形式の自動記帳と直接API連携は未接続。ブラウザーの公式案内のみ開き、アプリにネットワーク権限・認証情報・決済権限を追加しない。</p><p>Ver.1.0.57：全36種の内蔵ロゴの外形表示サイズを128×32 CSS px（PDF帳簿は52×13 pt）に統一。元の画像は維持し、表示時だけ長方形へフィット。店舗バッジと支店名を1つの縦並びの中央揃えグループとして各セルの上下左右中央へ配置。長い支店／サービス補足は欠落させない。登録済み個別ロゴは比率を保持。金額・データ・P番号・PDF集計と罫線は変更なし。</p><p>Ver.1.0.56：正式採用したEVANGELION STORE、BOOKOFF（ブックオフ）、駿河屋、タグアーツ、東豊精工、Joshin webの店舗ロゴ6種類を追加し、その他電子決済の画像を採用版に更新。メルカリは既存赤背景版の画像そのものを維持。全36種類をアプリ・PDFで共用し、店名の表記揺れは表示時のみ吸収。明細、支店名、既存会計・P版・個別画像設定を維持。</p><p>Ver.1.0.55：正式採用した店舗ロゴ8種類（ホビーセンターカトー、モノタロウ、Yahoo!ショッピング、Yahoo!フリマ、セブンイレブン、マクドナルド、ABC-MART、ケンタッキー）をアプリ・PDFの店名／購入サイト欄で共用。支店名と取引内訳は保持、会計データ・既存22ロゴ・P版は変更なし。端末内の利用許諾済み個別画像の優先表示も維持。</p><p>Ver.1.0.54：Suica・WAON・PASMO・nanaco・楽天Edy・FamiPay・QUICPay・iDの正式採用デザインに更新。アプリとPDFの共通画像のみを差し替え、その他のロゴ・既存データ・会計集計・P番号を維持。</p><p>Ver.1.0.53：電子決済・銀行21種類と、指定された赤背景のメルカリのクレヨン調識別マークをアプリ・PDFに内蔵。個々の許諾済み画像は維持。購入店舗のその他の新デザインは1.0.55以降で追加。保存データ・P版・集計処理は従来通り。</p><p>Ver.1.0.52：既存取引の内訳名称・購入履歴の照合情報のみを安全に訂正する差分形式を追加。対象ID・訂正前の情報が一致した場合のみ変更し、金額・科目・資産・他の取引を維持。重複取込なし、保存成功時のみP番号を1進める。</p><p>Ver.1.0.51：Google Play照合開始日より前の確認済み残高払いを支出として記帳し、手持ち現金・照合済み開始残高以降の電子マネー残高には影響させない。当時のチャージ・残高は未確認とし、推定登録しない。取引は非公開差分で取り込む。既存のPDF描画・保存キーを維持。</p><p>Ver.1.0.50：PDF集計ラベルを全帳簿同一書体・サイズに統一。二重罫線内側の中央位置と文字の輪郭を基準に集計・金額表示を調整。会計・既存データは維持。Ver.1.0.49：PDF帳簿のロゴ・店名・購入サイトの上下左右中央揃え、集計欄の背景色と共通罫線、最終収支の直立文字を修正。会計処理・取引データには変更なし。Ver.1.0.48：ホビーセンターカトー部品の品番・名称と購入先を2段に統一。Homeの管理資産合計の負額は赤▲。Google Playを残高口座ではない購入・決済サービスとして追加し、預金出納帳に記録済みの直接支払は参考表示・重複防止。保存データとP版は維持。</p><p>Ver.1.0.46：表示のみ調整。振替・還元は緑、科目区分は中央、金額は右、Home負残高は▲、帳簿の負額は赤の絶対値、最終赤字は▲。内訳2段。Amazon・Paidyの集計行に0円と注文収支。原明細・保存キー・計上は維持。</p><p>Ver.1.0.45：勘定科目は中央、照合は左、PayPayの生計費表記を表示のみ省略。収支の金額位置・色・▲を統一し、内訳の表示とPDFの改行・縦罫線を調整。原明細・集計・保存キーは維持。</p><p>Ver.1.0.46：全帳簿の日付・上下左右位置・合計セル・二重罫線を統一し、購入履歴には商品と店舗のみ表示。公式ロゴは利用許諾済み画像を端末内で登録しアプリ/PDF共用。未登録時は企業名のクレヨン調の枠。従来のVer.1.0.43：Paymentsの次にPurchase Historyを追加。購入サイト、日付・日付根拠、内訳、収入・支出・合計を月別・年別表示し、PDFにも含める。電子決済はログイン可能な公式取引履歴とYahoo!メール・Gmailを取得可能な範囲で照合。購入履歴はYahoo!メール・Gmail・電子決済・レシートを照合し、欠落・矛盾・未確認を明示。購入記録は参照専用で会計を重複計上しない。全データバックアップのファイル名はAurelia Ledger【全データバックアップ】.json。差分はAurelia Ledger【差分バックアップ】.json。</p><p>Ver.1.0.42：現金出納帳・月次帳簿・総勘定元帳で勘定科目を左右中央揃え。店名と支店名を2段中央揃え。総勘定元帳の店名を末尾1回に統一し、商品名未確認と店名は1行表示。PDFを一時ファイルへ完成後、読み取り検査し、保存先へのコピーを閉じてからSHA-256で再読込照合する。コンビニ現金決済を残高払いから区別し、対応サービス帳簿には同じ支出を参考表示する（二重計上なし）。既存の保存キー・データを維持。</p><p>Ver.1.0.40：Paidyの直後にUber Eatsを追加（残高口座ではなく購入サービス）。月次PDFは角丸・色付きグラフカード、文字幅に応じた帳簿列幅、全サービスのブランド風識別バッジを採用。総勘定元帳の未確認商品名と店舗名を改行表示。取引・会計集計・保存キー・署名・P番号維持。Ver.1.0.39：Reconcileページ・連携先選択・専用ショートカットを廃止し、全9ページに整理。公式明細・取引データ間の照合と各帳簿への反映内容の作成はChatGPTが担当。Importで確認済み差分JSONを登録し、Settingsでバックアップを復元する。重複防止・検証・既存の照合記録と集計・データ版は維持。Ver.1.0.38：メルペイを楽天ペイの直前に配置。電子決済帳の明細反映ショートカットを廃止。公式明細はアプリ外で照合し、データ管理から非公開差分JSONまたはバックアップを取り込む。既存の取引・保存キー・署名・P番号を維持。Ver.1.0.37：Monthly Statement の本文とPDFを日本語化。現金出納帳・預金出納帳・総勘定元帳・電子決済帳を月別レポートに追加。Klee One の太めの手書き文字、回転なしの手塗り風ブランドバッジ。既存の保存キー、P番号、収支計算は維持。Ver.1.0.36：Aurelia Ledger に改称。決済バッジは手描き調へ。末尾に Monthly Statement を追加し、同じ会計集計から月別円グラフ・明細概要・PDF直接保存を提供。P番号・保存領域・集計規則は維持。Ver.1.0.35：タイトル・P番号・アプリ内の文字・帳簿・入力欄を手書きイタリック調に統一。英数字は手書きフォント、日本語は明朝系の斜体。決済ブランド、金額の色、帳簿データ、P番号を維持。Ver.1.0.34：深紅・金・白のノート装丁に統一。英語のイタリック体の中央見出し、左右矢印・目次・見出しのスワイプによるページ移動を追加。帳簿の横スクロール・ロゴ・収支色・データ版はそのまま維持。Ver.1.0.33：正式採用した Household Ledger アイコンを軽量WebPに変換して適用。アプリ本体のデータ処理・帳簿・P番号は変更しない。赤い▲は収入－支出の最終収支がマイナスの場合にだけ表示。支出明細・支出合計は赤字の金額のみ、負の途中残高や資産はマイナス符号で表示。現金出納帳・勘定科目別入出金・電子決済帳簿に独立した収支差額行を追加。電子決済の注文額は除外し、チャージ・還元を含む明細収支と会計収支は区別。総勘定元帳の日付の中央揃えは維持。入金・ポイント還元、集計、保存データ、P番号は変更なし。全取引帳簿の入出金合計を明示し、入金は青字、出金は赤字、いずれもゼロを含め金額を表示。収支計算書は収入合計・支出合計の別行を維持。明細収支の計算対象・除外規則は帳簿ごとに従来通り。資産・注文額・支払予定は入出金合計と区別する。Amazon注文帳は最終行に注文収支（参考）として注文合計の負額を表示。注文額は会計上の支出・総資産に加算しない。Paidy予定も引き続き支払額と区別する。前版Ver.1.0.25：全帳簿の決済サービス名を電子決済欄と同一のロゴに統一。括弧内の用途名はロゴの外側に置き、元の取引色を維持。科目・口座等のサービス名だけの表示変更で、帳簿構成・内訳・金額・照合・P番号は変更なし。前版Ver.1.0.24：電子決済帳簿をサービス別プルダウンと月別・年別選択に統合し、決済サービスのセル中央・ロゴ幅112px・左右余白3pxを共通適用。Amazon注文帳を総合会計表から電子決済へ移設、【Amazon】は表示上除去し、注文額を実支払額から分離。PayPay公式明細は登録済み手入力明細と同じ共通帳簿に表示し、重複候補は保留のまま。Paidy支払予定・実績と照合設定は折りたたみ表示。Amazon以外の全サービス名の前に識別マークを付与し、各サービスのイメージ色に合わせた背景に変更。文字・CSSの独自表現で外部画像なし。PayPayの白Pを白い角丸正方形の枠で囲み、Amazonは淡いオレンジの背景。その他のサービスは固有の背景色・識別マークを設定。PayPayは赤背景・白文字・白マークに統一。取引区分から独立した識別表示とし、他サービスのデザインは維持。決済サービスのブランド風表示を各社の公開ロゴ資料の配色・書体の特徴に近づけて洗練。文字とCSSによる識別用の独自表示であり公式ロゴ画像は使用しない。勘定科目別集計表の科目名・合計ラベルを通常色に統一。決済サービス欄は取引色から独立し、ブランドカラーと文字を組み合わせたロゴ風の表示とする（原画像や外部ロゴ画像は使用しない）。各帳簿の取引行を総勘定元帳と同じ配色（支出赤・収入青・還元緑）に統一。商品名【店舗名】の店舗名内の半角・全角ハイフン区切りを全角空白1文字で表示し、元の摘要・型番・金額・照合情報は維持。各帳簿の取引行を太字化。銀行・ATM等からのチャージ内訳はチャージ【チャージ元➡決済サービス名】、ポイント還元は独立科目・緑色を維持。総勘定元帳の購入内訳は商品名【店舗名】に統一し、商品名不明は未確認表示。PayPayの商品名は同一取引IDへの非公開差分で補完し、重複計上しない。原本照合・最新の全体バックアップ保存確認後に使用済み差分を整理する。ポイント還元を独立科目・緑色表示とし、残高還元と内訳未確認の還元も区分する。現金収入・支出との二重計上は行わない。アプリ名をネコ飛鳥流金銭管理台帳に統一。P195は明細反映済み状態であり、本体更新・表示名変更ではP番号を進めない。画像資産と明細データをアプリ本体から分離。データ版はP194を起点に、明細差分の登録成功時だけ更新。外部で確認した明細は非公開JSON差分として確認・登録する。既存データ、保存キー、口座IDと過去の照合記録を維持する。自動照合の連携先はりそな銀行（自己管理）、ゆうちょ銀行（社協管理）、Paidy（後払い）、PayPay（生計費）。自動連携は未接続。Amazon注文履歴・PayPay公式CSVはChatGPTで確認・編集し、非公開の明細差分で登録する。PayPayの原本CSVや口座番号・利用者情報を保存せず、取引番号のハッシュで重複を防ぐ。保存済みPayPay支払い（ポイント込み）は会計表・集計・総勘定元帳に記帳し、チャージ・獲得は収支から除外する。既存支払との重複候補は追加計上保留。Amazon注文額は支払と分けて集計する。現金・預金および開始残高未確認の電子決済残高を捏造しない。本体更新でP番号は進めない。差分のみの更新にAPK再導入は不要。</p></details></main><dialog id="editor"><form id="form"><h2 id="editTitle">取引登録</h2><label for="date">日付</label><input type="date" id="date" required><label for="kind">区分</label><select id="kind"><option value="expense">支出</option><option value="income">収入</option></select><label for="category">勘定科目</label><select id="category"></select><div id="paymentField"><label for="payment">決済サービス</label><select id="payment"><option value="">現金（電子決済なし）</option><option>PayPay</option><option>Paidy</option><option>Uber Eats</option><option>メルペイ</option><option>Google Play</option></select></div><label for="memo" id="memoLabel">購入品・収入内容</label><input id="memo" maxlength="200"><div id="purchaseFields"><label for="store">店舗名</label><input id="store" maxlength="200"><label>購入品・税込金額（¥）</label><div id="purchaseRows"></div><button type="button" id="addPurchase">＋購入品を追加</button><p id="purchaseTotal" class="muted"></p></div><label for="amount">支払・受取金額（¥）</label><input id="amount" type="number" min="1" max="999999999" step="1" required><p class="row"><button type="button" id="deleteEdit" hidden>削除</button><button type="button" id="cancel">取消</button><button class="primary">保存</button></p></form></dialog><dialog id="pasteDialog"><h2>貼り付け復元</h2><textarea id="pasteData" rows="10" style="width:100%" placeholder="JSONを貼り付け"></textarea><button id="pasteApply">復元</button><button onclick="this.closest('dialog').close()">閉じる</button></dialog><script src="ledger-paypay.js"></script><script src="ledger-data.js"></script><script src="ledger-files.js"></script><script src="ledger-import.js"></script><script src="ledger-bank-import.js"></script><script src="ledger-official-sync.js"></script><script src="ledger-official-transaction.js"></script><script src="ledger-notifications.js"></script><script src="ledger-service-reconcile.js"></script><script src="ledger-auto-delta.js"></script><script>
 'use strict';
 const bankPaymentNames=[[/PayPay|ペイペイ/i,'PayPay'],[/メルペイ|merpay/i,'メルペイ'],[/楽天ペイ|楽天キャッシュ|Rakuten Pay/i,'楽天ペイ'],[/d払い|d払い残高/i,'d払い'],[/au\s*PAY|auペイ/i,'au PAY'],[/モバイルSuica|Suica|スイカ/i,'Suica'],[/ICOCA|イコカ/i,'ICOCA'],[/PASMO|パスモ/i,'PASMO'],[/WAON|ワオン/i,'WAON'],[/nanaco|ナナコ/i,'nanaco'],[/楽天Edy|Edy|エディ/i,'楽天Edy'],[/FamiPay|ファミペイ/i,'FamiPay'],[/QUICPay|クイックペイ/i,'QUICPay'],[/iD決済|\biD\b/i,'iD']];
 const electronicNames=new Set(bankPaymentNames.map(([,name])=>name));
@@ -848,7 +862,7 @@ const pageIds=Object.keys(tabs);let activePage=null;
 function switchTab(t){
  const next=pageIds.indexOf(t);if(next<0)return;
  const prev=pageIds.indexOf(activePage),changed=activePage!==t;
- if(changed&&activePage==='data'){clearStatementPreview();$('deltaPreview').replaceChildren()}
+ if(changed&&activePage==='data'){clearStatementPreview();clearDeltaPreview()}
  for(const id of pageIds){const page=$(id);page.hidden=id!==t;if(id===t)page.dataset.turn=changed&&prev>=0?(next>prev?'next':'prev'):''}
  for(const b of $('nav').children){const active=b.dataset.tab===t;b.classList.toggle('active',active);b.setAttribute('aria-current',active?'page':'false')}
  activePage=t;$('pageTitle').textContent=tabs[t];$('pageNumber').textContent=(next+1)+' / '+pageIds.length;
@@ -1551,13 +1565,15 @@ function renderDeltaAccounts(){
 }
 // Official file acquisition: keep only the current read-only preview in memory.
 const statementSources=Object.freeze({
- resona:{name:'りそな銀行',note:'マイゲートの入出金明細PDFを複数選択し、自動照合・科目推定後に一括確認し帳簿へ登録。銀行APIは未接続。',guide:true},
- yucho:{name:'ゆうちょ銀行',note:'ゆうちょダイレクトの入出金明細CSVを複数選択し、自動照合・科目推定後に一括確認し帳簿へ登録。ZIPは解凍してCSVを選択。銀行APIは未接続。',guide:true},
- paypay:{name:'PayPay',note:'PayPayアプリから取得した取引履歴CSVを選択。取引番号で重複を照合し、確認後に関連帳簿へ一括反映します。CSV原本・利用者名・元の取引番号は保存しません。',guide:false,csvOnly:true},
+ resona:{name:'りそな銀行',guide:true},yucho:{name:'ゆうちょ銀行',guide:true},
+ paidy:{name:'Paidy',reference:true},amazon:{name:'Amazon',reference:true},
+ paypay:{name:'PayPay',csvOnly:true},googleplay:{name:'Google Play',reference:true},
+ merpay:{name:'メルペイ',reference:true},ubereats:{name:'Uber Eats',reference:true}
 });
-let statementToken=0,statementBusy=false;
+let statementToken=0,statementBusy=false,statementReviewPending=false,deltaReviewPending=false;
+function clearDeltaPreview(){$('deltaPreview').replaceChildren();deltaReviewPending=false;}
 function clearStatementPreview(){
- statementToken++;
+ statementToken++;statementReviewPending=false;
  $('statementPreview').replaceChildren();
 }
 function initStatementPanel(){
@@ -1566,18 +1582,23 @@ function initStatementPanel(){
  for(const [id,source] of Object.entries(statementSources))select.append(option(id,source.name));
  select.value='resona';
  const note=el('p',undefined,'muted');note.id='statementSourceNote';
- const guide=button('公式取得手順を開く',async()=>{
+ const guide=button('公式取得手順',async()=>{
   try{await window.ledgerFiles.officialGuide(select.value)}catch(e){status(e.message||'公式手順を開けませんでした。')}
  });
- const csvBtn=button('CSV明細を選択（複数可）',()=>chooseStatement('csv'));
- const pdfBtn=button('PDF明細を選択（複数可）',()=>chooseStatement('pdf'));
- const clear=button('明細の表示を閉じる',()=>{
-  clearStatementPreview();$('deltaPreview').replaceChildren();
- });
+ const csvBtn=button('CSV明細を選択',()=>chooseStatement('csv'));
+ const pdfBtn=button('PDF明細を選択',()=>chooseStatement('pdf'));
+ const clear=button('明細を閉じる',()=>{clearStatementPreview();clearDeltaPreview();});
  const preview=el('div');preview.id='statementPreview';preview.setAttribute('aria-live','polite');
- const refresh=()=>{clearStatementPreview();$('deltaPreview').replaceChildren();const selected=statementSources[select.value];note.textContent=selected.note;guide.hidden=!selected.guide||!window.ledgerFiles?.available();pdfBtn.hidden=!!selected.csvOnly;};
+ const controls=el('div',undefined,'import-actions');controls.append(guide,csvBtn,pdfBtn,clear);
+ const refresh=()=>{clearStatementPreview();clearDeltaPreview();const selected=statementSources[select.value];
+  if(!selected)return;
+  note.textContent=selected.reference?'公式明細は参考確認・照合済み差分は自動反映':select.value==='resona'?'公式PDF':select.value==='yucho'?'公式CSV（ZIPは解凍）':'公式取引CSV';
+  guide.hidden=!selected.guide||!window.ledgerFiles?.available();pdfBtn.hidden=!!selected.csvOnly;
+  $('serviceRustPanel').hidden=!selected.reference;
+  if(selected.reference){$('serviceRustSource').value=selected.name;$('serviceRustSource').onchange();}
+ };
  select.onchange=refresh;
- host.append(select,note,guide,csvBtn,pdfBtn,clear,preview);refresh();
+ host.append(select,note,controls,preview);refresh();
 }
 function previewStatementCsv(decoded,box=$('statementPreview')){
  const rows=LedgerImport.csv(decoded.text);if(!rows.length)throw Error('CSVに明細がありません。');
@@ -1619,7 +1640,7 @@ function previewBankStatement(results){
    if(!valid(plan.next))throw Error('帳簿の登録条件と一致しません。');
    if(!confirm('公式明細の口座・掲載最終残高を確認し、新規 '+plan.added.length+'件（未分類 '+plan.pending+'件）、残高補完 '+plan.matched.length+'件をまとめて取り込みますか？ 未分類は「その他」の収支に反映します。関連取引は帳簿でご確認ください。'))return;
    if(commit(plan.next,false,true)){
-    const newest=combined.rows.at(-1);
+    statementReviewPending=false;const newest=combined.rows.at(-1);
     if(newest){bankSelected=account.value;bankMonth=newest.date.slice(0,7);bankYear=bankMonth.slice(0,4);}
     box.replaceChildren(el('p','新規 '+plan.added.length+'件 ／ 未分類 '+plan.pending+'件 ／ 既存残高補完 '+plan.matched.length+'件 ／ 公式残高 '+plan.observedCount+'日を反映しました。 '+dataP(state)+'。'),
      el('p','同一口座の重複候補・照合保留 '+plan.held+'件 ／ 残高基準の競合 '+plan.referenceConflicts+'日。自動判定できない明細は「その他」に計上済み。預金出納帳・総勘定元帳のセルから訂正できます。','muted'),
@@ -1630,49 +1651,49 @@ function previewBankStatement(results){
  function refresh(){
   try{
    plan=account.value?LedgerBankImport.prepareBulk(combined,state,account.value,categories,()=>crypto.randomUUID(),(memo,kind)=>bankDisplayMemo({memo:normalizeBankPayment(memo),kind})):null;
-   apply.disabled=!plan?.changes;
+   apply.disabled=!plan?.changes;statementReviewPending=!!plan?.changes;
    count.textContent=plan?'新規 '+plan.added.length+'件（未分類 '+plan.pending+'件） ／ 登録済み '+plan.already+'件 ／ 残高補完 '+plan.matched.length+'件 ／ 重複・照合保留 '+plan.held+'件 ／ 公式残高 '+plan.observedCount+'日（競合 '+plan.referenceConflicts+'日）'+(plan.latest?' ／ 最新公式残高 '+yen(plan.latest.amount)+'（'+ledgerDate(plan.latest.date)+'）':''):'登録口座を選択してください。';
    if(plan&&!plan.changes)count.textContent+='。新しい反映対象はありません。';
-  }catch(e){plan=null;apply.disabled=true;count.textContent=e.message||String(e)}
+  }catch(e){plan=null;statementReviewPending=false;apply.disabled=true;count.textContent=e.message||String(e)}
  }
  account.onchange=refresh;
- box.replaceChildren(heading,summary,el('label','登録先口座'),account,count,apply,el('p','科目を選ぶ作業は不要です。明細を銀行帳簿へ一括反映し、未分類は「その他」に計上し、帳簿で編集できます。重複候補は追加せず、残高の差額を収支として登録しません。','muted'));
+ box.replaceChildren(heading,summary,el('label','登録先口座'),account,count,apply,el('p','科目不明：その他（要確認）','muted'));
  if(!matched.length)box.append(el('p','該当銀行の登録口座がありません。Bank Bookで口座を追加後、明細を選択し直してください。','expense'));
  refresh();
 }
 // Supplement the established, explicit import preview; do not change its
 // registration decisions, saved data, or P number. Confirmation is per preview.
-function attachPayPayRustPreview(preview,records,snapshot,current){
+async function attachPayPayRustPreview(preview,records,snapshot,current){
  const root=el('div',undefined,'card'),result=el('div');result.setAttribute('role','status');
- const run=button('Rustで登録済み明細と照合',async()=>{
+ const run=button('再照合',async()=>{
   if(run.disabled||!current())return;
   if(snapshot!==JSON.stringify(state)){result.textContent='帳簿が変更されました。CSVを選択し直してください。';return}
   if(!window.ledgerFiles?.available()||!window.ledgerFiles.paypayRustPreview){result.textContent='Androidアプリで利用できます。';return}
-  if(records.length>1024||(state.paypayTransactions||[]).length>20000){result.textContent='Rust照合は一度に1,024件までです。対象期間を分けてください。';return}
+  if(records.length>1024||(state.paypayTransactions||[]).length>20000){result.textContent='1,024件ずつ照合してください。';return}
   if(!confirm('今回選択した公式CSVと登録済みPayPay明細は、すべて同じPayPayアカウントのものですか？ 今回の照合だけに使用し、認証情報・口座識別情報は保存しません。'))return;
-  run.disabled=true;result.textContent='Rustで読み取り専用照合中…';
+  run.disabled=true;result.textContent='照合中…';
   try{
    const decisions=await window.ledgerFiles.paypayRustPreview({confirmed:true,incoming:LedgerPayPay.rustPreviewRows(records),known:LedgerPayPay.rustPreviewRows(state.paypayTransactions||[])});
    if(!current())return;
    if(snapshot!==JSON.stringify(state)){result.textContent='照合中に帳簿が変更されました。CSVを選択し直してください。';return}
    if(!Array.isArray(decisions)||decisions.length!==records.length||decisions.some(d=>!Array.isArray(d)||d.length!==2||!Number.isInteger(d[0])||d[0]<1||d[0]>6||!Number.isInteger(d[1])||(d[0]===5?(d[1]<1||d[1]>6):d[1]!==-1)))throw Error('照合結果が不正です。');
    const count=[0,0,0,0,0,0,0];for(const d of decisions)count[d[0]]++;
-   result.replaceChildren(el('p','Rust照合完了 ／ 既存一致 '+(count[1]+count[2])+'件 ／ 新規明細候補 '+count[4]+'件 ／ 要確認 '+count[5]+'件 ／ 参考 '+count[3]+'件'+(count[6]?' ／ 同一バッチ内照合 '+count[6]+'件':'')),el('p','候補の照合結果です。帳簿への反映・登録は行っていません。','muted'));
+   result.replaceChildren(el('p','照合完了 ／ 既存一致 '+(count[1]+count[2])+'件 ／ 新規明細候補 '+count[4]+'件 ／ 要確認 '+count[5]+'件 ／ 参考 '+count[3]+'件'+(count[6]?' ／ 同一バッチ内照合 '+count[6]+'件':'')),el('p','照合のみ','muted'));
    if(count[5]){
     const reason={1:'形式不正',2:'同じ取得元の内容が変化',3:'取引IDの情報が相違、または決済内訳不足',4:'複数の既存候補',5:'重複・相違の可能性',6:'決済情報の不足'};
     const detail=el('details'),list=el('ul');detail.append(el('summary','要確認の内訳（'+count[5]+'件）'));
     for(let i=0;i<decisions.length;i++)if(decisions[i][0]===5){const r=records[i];list.append(el('li',r.date+' '+r.type+' '+yen(r.out||r.inc)+' ／ '+reason[decisions[i][1]]))}
     detail.append(list);result.append(detail);
    }
-  }catch(e){if(current())result.textContent='Rust照合失敗：'+String(e?.message||e)}
+  }catch(e){if(current())result.textContent='照合失敗：'+String(e?.message||e)}
   finally{run.disabled=false}
  });
- root.append(el('h3','Rust照合（読み取り専用）'),el('p','同一アカウントの公式CSVであることを確認して実行できます。既存の差分登録とは別の照合です。','muted'),run,result);
- preview.append(root);
+ root.append(result,run);
+ preview.append(root);await run.onclick();
 }
 async function chooseStatement(kind){
  if(statementBusy)return;
- clearStatementPreview();$('deltaPreview').replaceChildren();
+ clearStatementPreview();clearDeltaPreview();
  const token=statementToken,source=$('statementSource').value,preview=$('statementPreview');
  const current=()=>activePage==='data'&&token===statementToken;
  try{
@@ -1698,8 +1719,9 @@ async function chooseStatement(kind){
     const packet=await LedgerImport.packet(text,crypto,state.paypayTransactions||[]);
     if(!current())return;
     if(snapshot!==JSON.stringify(state))throw Error('帳簿が変更されました。CSVを選択し直してください。');
-    preview.replaceChildren(el('h3','PayPay公式明細'),el('p',files.length+'ファイル ／ 取引番号照合後 '+packet.rows.length+'件。下の確認欄で結果をご確認ください。','muted'),el('p','登録済みの同じ取引は追加しません。相違がある通知・メールは参考情報として保持し、確認済み支払・返金の暫定科目に反映します。公式CSV同士で内容が矛盾する場合は登録を保留します。','muted'));
-    attachPayPayRustPreview(preview,packet.rows.map(r=>r.record),snapshot,current);
+    preview.replaceChildren(el('h3','PayPay公式明細'),el('p',files.length+'ファイル ／ 取引番号照合後 '+packet.rows.length+'件。下の確認欄で結果をご確認ください。','muted'),el('p','重複・相違は照合して保留','muted'));
+    await attachPayPayRustPreview(preview,packet.rows.map(r=>r.record),snapshot,current);
+    if(!current()||snapshot!==JSON.stringify(state))return;
     showDelta(JSON.stringify(packet));
    }else{
     preview.replaceChildren();
@@ -1716,7 +1738,7 @@ async function chooseStatement(kind){
  finally{statementBusy=false}
 }
 function showDelta(raw){
- const root=$('deltaPreview');root.replaceChildren();
+ const root=$('deltaPreview');clearDeltaPreview();
  try{
   if(typeof raw!=='string'||new Blob([raw]).size>5*1024*1024)throw Error('差分ファイルが大きすぎます。');
   const packet=JSON.parse(raw),plan=LedgerData.prepare(state,packet);
@@ -1742,13 +1764,13 @@ function showDelta(raw){
    box.append(el('p',row.result+(row.candidate?'（同日・同額の関連取引を要確認）':''),'muted'));root.append(box);
   }
   if(!plan.changes)return;
-  const snapshot=JSON.stringify(state);
+  deltaReviewPending=true;const snapshot=JSON.stringify(state);
   const apply=button('確認した明細を登録',()=>{
-   if(snapshot!==JSON.stringify(state)){root.replaceChildren(el('p','帳簿の変更を検出しました。もう一度差分を選択してください。'));return}
+   if(snapshot!==JSON.stringify(state)){deltaReviewPending=false;root.replaceChildren(el('p','帳簿の変更を検出しました。もう一度差分を選択してください。'));return}
    if(!confirm('原本との照合と二重登録がないことを確認しましたか？ '+plan.changes+'件を反映します。'))return;
-   if(commit(plan.next,false,true)){root.replaceChildren(el('p',plan.changes+'件を反映しました。 '+dataP(state)+'。帳簿は対象月を選択してご確認ください。'));renderDeltaAccounts()}
+   if(commit(plan.next,false,true)){deltaReviewPending=false;root.replaceChildren(el('p',plan.changes+'件を反映しました。 '+dataP(state)+'。帳簿は対象月を選択してご確認ください。'));renderDeltaAccounts()}
   });
-  apply.className='primary';root.append(apply,button('取消',()=>root.replaceChildren()));
+  apply.className='primary';root.append(apply,button('取消',clearDeltaPreview));
  }catch(e){root.append(el('p',String(e.message||e),'expense'))}
 }
 let chatSyncBusy=false,chatStatusBusy=false,chatRenderEpoch=0;
@@ -1820,14 +1842,14 @@ $('serviceRustRun').onclick=async()=>{
   if(snapshot!==JSON.stringify(state)){result.textContent='帳簿が更新されました。もう一度照合してください。';return}
   if(!Array.isArray(decisions)||decisions.length!==data.incoming.length||decisions.some(d=>!Array.isArray(d)||d.length!==2||![1,2,3,5,6].includes(d[0])||!Number.isInteger(d[1])||(d[0]===5?(d[1]<1||d[1]>6):d[1]!==-1)))throw Error('照合結果が不正です。');
   const count=[0,0,0,0,0,0,0];for(const d of decisions)count[d[0]]++;
-  result.replaceChildren(el('p',service+' ／ '+month+' ／ Rust照合完了'),el('p','メール・通知 '+data.incoming.length+'件 ／ 登録済み比較明細 '+data.known.length+'件'+(data.skipped?' ／ 対象外 '+data.skipped+'件':''),'muted'),el('p','既存一致（参考含む） '+(count[1]+count[2])+'件 ／ 要確認 '+count[5]+'件 ／ 参考 '+count[3]+'件 ／ 同一バッチ照合 '+count[6]+'件'),el('p','金額・科目・帳簿・データ版は変更していません。通知のみの取引は新規計上しません。','muted'));
+  result.replaceChildren(el('p',service+' ／ '+month+' ／ 照合完了'),el('p','メール・通知 '+data.incoming.length+'件 ／ 登録済み比較明細 '+data.known.length+'件'+(data.skipped?' ／ 対象外 '+data.skipped+'件':''),'muted'),el('p','既存一致（参考含む） '+(count[1]+count[2])+'件 ／ 要確認 '+count[5]+'件 ／ 参考 '+count[3]+'件 ／ 同一バッチ照合 '+count[6]+'件'),el('p','照合のみ','muted'));
   if(count[5]){
    const reason={1:'形式不正',2:'同じ取得元の内容が変化',3:'取引IDの内容が相違、または情報不足',4:'複数の既存候補',5:'重複・相違の可能性',6:'決済情報の不足'};
    const detail=el('details'),list=el('ul');detail.append(el('summary','要確認の内訳（'+count[5]+'件）'));
    decisions.forEach((d,i)=>{if(d[0]===5){const r=data.labels[i];list.append(el('li',r.day+' ／ '+r.event+' '+(r.amount===null?'金額要確認':yen(r.amount))+' ／ '+r.origin+' ／ '+reason[d[1]]))}});
    detail.append(list);result.append(detail);
   }
- }catch(e){if(current())result.textContent='Rust照合失敗：'+String(e?.message||e)}
+ }catch(e){if(current())result.textContent='照合失敗：'+String(e?.message||e)}
  finally{run.disabled=false}
 };
 
@@ -1838,7 +1860,7 @@ if(window.ledgerFiles?.available()&&typeof setInterval==='function'){
  setInterval(refreshChatStatus,5000);
 }
 $('chooseDelta').onclick=async()=>{
- clearStatementPreview();$('deltaPreview').replaceChildren();
+ clearStatementPreview();clearDeltaPreview();
  if(window.ledgerFiles?.available()){try{showDelta(await window.ledgerFiles.restore())}catch(e){status(String(e.message||e))}}
  else $('deltaFile').click();
 };
@@ -1848,38 +1870,55 @@ $('deltaFile').onchange=async()=>{const f=$('deltaFile').files[0];try{if(f){if(f
 // Authentication pages are launched by the Android browser or the official app.
 // This panel never reads login forms or changes ledger state.
 let officialPanelLoading=false,officialPanelState=null,gmailControlBusy=false,gmailControlEpoch=0;
+// Gmail: メルカリ・メルペイもメールから取得します。Yahoo!は通知のみ。公式銀行APIは未接続。
 function initOfficialConnectionPanel(){
  const root=$('officialConnectionPanel');if(!root||root.dataset.officialInitialized)return;root.dataset.officialInitialized="1";
- if(!window.ledgerFiles?.available()||!window.ledgerFiles.connectionStatus){root.append(el('p','公式サイト連携・定期接続チェックはAndroidアプリで利用できます。','muted'));return;}
- const bankSiteIds=new Set(['resona','yucho']);
- const interval=el('select'),service=el('select'),note=el('p','連携先を確認中','muted'),health=el('p','定期実行を確認中','muted');
- interval.setAttribute('aria-label','定期通知確認間隔');service.id='bankConnectionSource';service.setAttribute('aria-label','銀行の自動連携先');
+ if(!window.ledgerFiles?.available()||!window.ledgerFiles.connectionStatus){root.append(el('p','Androidアプリで利用できます。','muted'));return;}
+ const banks=new Set(['resona','yucho']),allowedIds=new Set(['resona','yucho','gmail','yahoomail']);
+ const interval=el('select'),service=el('select'),note=el('p','接続確認中','muted'),health=el('p','確認中','muted');
+ interval.setAttribute('aria-label','定期通知確認間隔');service.id='connectionSource';service.setAttribute('aria-label','自動連携先');
  for(const [v,label] of [[60,'1時間ごと＋起動時'],[30,'30分ごと＋起動時'],[15,'15分ごと＋起動時'],[1440,'1日1回＋起動時'],[0,'定期チェック停止']])interval.append(option(String(v),label));
  interval.disabled=true;service.disabled=true;
- const open=button('公式ログイン・案内を開く',async()=>{
-  if(!officialPanelState||!service.value)return;
+ const bankPanel=el('div'),gmailPanel=el('div'),yahooPanel=el('div');bankPanel.id='bankRecognitionPanel';gmailPanel.id='gmailRecognitionPanel';yahooPanel.id='yahooRecognitionPanel';
+ const open=button('公式画面を開く',async()=>{
+  if(!officialPanelState||!banks.has(service.value))return;
   open.disabled=true;
   try{await window.ledgerFiles.officialSite(service.value);status('公式画面を開きました。ログイン状態・明細は台帳に共有されません。')}
   catch(e){status(String(e.message||e))}
   finally{describe()}
  });
- open.disabled=true;
+ bankPanel.append(note,open);
+ const mail=el('p','Gmail連携：確認中','muted');mail.id='gmailConnectionStatus';
+ const detail=el('p','','muted');detail.id='gmailDiagnostic';detail.setAttribute('role','status');
+ async function changeGmail(action){
+  if(gmailControlBusy)return;
+  gmailControlBusy=true;gmailControlEpoch++;connect.disabled=disconnect.disabled=true;
+  try{const v=await window.ledgerFiles[action]();renderGmailStatus(v);if(action==='gmailDisconnect'&&v.enabled===false)mail.textContent='Gmail連携：停止';}
+  catch(e){status(String(e.message||e));mail.textContent='Gmail連携：要確認';}
+  finally{gmailControlBusy=false;connect.disabled=disconnect.disabled=false;syncReceipts()}
+ }
+ const connect=button('連携・再認証',()=>changeGmail('gmailConnect')),disconnect=button('停止',()=>changeGmail('gmailDisconnect'));
+ const mailActions=el('div',undefined,'import-actions');mailActions.append(connect,disconnect);
+ const mailDetail=el('details');mailDetail.append(el('summary','取得状況'),detail);
+ gmailPanel.append(mail,mailActions,mailDetail);
+ const yahooStatus=el('p','Yahoo!メール通知アクセス：確認中','muted');yahooStatus.id='yahooMailStatus';yahooStatus.setAttribute('role','status');
+ yahooPanel.append(yahooStatus,button('公式ログイン／開く',async()=>{try{await window.ledgerFiles.officialSite('yahoomail')}catch(e){status(String(e.message||e))}}),el('p','通知連携のみ。直接API未接続。','muted'));
  function describe(){
-  const site=officialPanelState?.sites.find(s=>bankSiteIds.has(s.id)&&s.id===service.value);
-  if(!site){note.textContent='連携先を選択してください。';open.disabled=true;return}
-  open.textContent=site.mode==='web'?'公式ログイン・会員ページを開く':site.mode==='app'?'公式アプリ・案内を開く':site.mode==='guide'?'公式案内を開く':'公式ログイン先未確認';
-  open.disabled=!site.openable;
-  note.textContent=(site.host?site.host+' ／ ':'')+site.api;
+  bankPanel.hidden=!banks.has(service.value);gmailPanel.hidden=service.value!=='gmail';yahooPanel.hidden=service.value!=='yahoomail';
+  const site=officialPanelState?.sites.find(s=>banks.has(s.id)&&s.id===service.value);
+  note.textContent=site?site.api+' ／ サイト自動取得は未開始':'連携先を選択';open.disabled=!site?.openable;
+  connect.disabled=disconnect.disabled=gmailControlBusy||!window.ledgerFiles.gmailStatus;
  }
  function apply(v){
   officialPanelState=v;interval.value=String(v.minutes);interval.disabled=false;
   const previous=service.value;service.replaceChildren();
-  const banks=v.sites.filter(s=>bankSiteIds.has(s.id));
-  for(const site of banks)service.append(option(site.id,site.name));
-  if(banks.some(s=>s.id===previous))service.value=previous;service.disabled=!banks.length;describe();
-  let prefix=v.minutes===0?'定期接続チェック：停止':!v.allowed?'通知アクセスの初回許可待ち':v.scheduled?'定期接続チェック：予約済み':'定期接続チェック：Androidの予約待ち';
-  if(v.lastHealthCheck){const label={active_scanned:'通知を再確認済み',connected:'接続確認済み',rebind_requested:'再接続要求済み',not_connected:'接続未確認'}[v.lastHealthResult]||'接続確認';prefix+=' ／ '+label+' '+new Date(v.lastHealthCheck).toLocaleString('ja-JP')}
-  health.textContent=prefix+' ／ 銀行直接API接続 '+v.authorizedApiCount+'件（サイト自動取得は未開始）';
+  const sites=v.sites.filter(x=>allowedIds.has(x.id));
+  for(const site of sites)service.append(option(site.id,site.name));
+  if(sites.some(x=>x.id===previous))service.value=previous;else if(sites.some(x=>x.id==='gmail'))service.value='gmail';
+  service.disabled=!sites.length;describe();
+  let prefix=v.minutes===0?'定期チェック：停止':!v.allowed?'通知アクセス：未許可':v.scheduled?'定期チェック：予約済み':'定期チェック：予約待ち';
+  if(v.lastHealthCheck){const label={active_scanned:'通知を再確認済み',connected:'接続確認済み',rebind_requested:'再接続要求済み',not_connected:'接続要確認'}[v.lastHealthResult]||'確認済み';prefix+=' ／ '+label+' '+new Date(v.lastHealthCheck).toLocaleString('ja-JP');}
+  health.textContent=prefix;
   renderYahooMailStatus({allowed:v.allowed,connected:v.listenerConnected});
  }
  async function refresh(){
@@ -1894,55 +1933,30 @@ function initOfficialConnectionPanel(){
   catch(e){status(String(e.message||e));if(officialPanelState)interval.value=String(officialPanelState.minutes);interval.disabled=false}
   finally{officialPanelLoading=false}
  };
- service.onchange=describe;
- root.append(el('h3','銀行の自動連携'),service,open,note,el('h3','定期通知接続チェック'),interval,health,el('p','通知接続を自動点検し、まだ端末に残っている許可済みの取引通知を再確認します。既に消えた通知や未配信の通知は取得できません。銀行への直接APIは未接続です。PayPay・メルカリ・メルペイ等の購入・決済サイトには直接アクセスせず、端末通知と下のメール認識を併用します。実行時刻はAndroidの制御により前後します。','muted'));
- if(window.ledgerFiles.gmailStatus){
-  const mailSource=el('select');mailSource.id='mailRecognitionSource';mailSource.setAttribute('aria-label','メール認識の連携先');mailSource.append(option('gmail','Gmail'),option('yahoomail','Yahoo!メール'));mailSource.value='gmail';
-  const gmailPanel=el('div'),yahooPanel=el('div');gmailPanel.id='gmailRecognitionPanel';yahooPanel.id='yahooRecognitionPanel';
-  const mail=el('p','Gmail連携：確認中','muted');
-  mail.id='gmailConnectionStatus';
-  const detail=el('p','','muted');detail.id='gmailDiagnostic';detail.setAttribute('role','status');
-  async function changeGmail(action){
-   if(gmailControlBusy)return;
-   gmailControlBusy=true;gmailControlEpoch++;connect.disabled=disconnect.disabled=true;
-   try{
-    const v=await window.ledgerFiles[action]();renderGmailStatus(v);
-    if(action==='gmailDisconnect'&&v.enabled===false)mail.textContent='Gmail連携：停止（保存済み・保留中のデータは保持）';
-   }catch(e){status(String(e.message||e));mail.textContent='Gmail連携：操作の結果を確認してください。'}
-   finally{gmailControlBusy=false;connect.disabled=disconnect.disabled=false;syncReceipts()}
-  }
-  const connect=button('Gmail連携を許可・再認証／取得',()=>changeGmail('gmailConnect'));
-  const disconnect=button('Gmail自動取得を停止',()=>changeGmail('gmailDisconnect'));
-  gmailPanel.append(mail,detail,connect,disconnect,el('p','注文・領収・定期購入・決済・返金・チャージ・請求等の取引メールを読み取り専用で検索します。メルカリ・メルペイもメールから取得します（取引メールが届く場合）。PayPayなど取引メールが届かない場合は通知・公式明細等のメール以外の経路で照合します。代引きはヤマト運輸・佐川急便・日本郵便の配送通知を検索し、同じ配送識別情報が確認できれば配送通知を優先します。配送情報がない場合は取得済みの購入サイト明細・注文メールを参照します。購入サイトへの直接自動アクセスは未接続です。送料・配送業者は不明なら未確認とし、代引き代金を送料と見なしません。差出人・件名とプレビューで判定した既知サービスの取引候補のみ、必要に応じて本文を端末上で解析し、日付・金額・商品名等の明細を補完します。添付ファイルは解析せず、本文・認証情報は保存しません。初回・解析更新時は過去30日間が対象です。登録済みの明細を上書きせず、残高・収支に直接加算しません。Google側の許可はGoogleアカウントの接続管理から解除できます。','muted'));
-  const yahooStatus=el('p','Yahoo!メール通知アクセス：確認中','muted');yahooStatus.id='yahooMailStatus';yahooStatus.setAttribute('role','status');
-  yahooPanel.append(yahooStatus,button('Yahoo!メール公式ログイン／開く',async()=>{try{await window.ledgerFiles.officialSite('yahoomail')}catch(e){status(String(e.message||e))}}),el('p','Yahoo!メール公式アプリまたは公式ブラウザ画面で本人がログインしてください。帳簿アプリはログイン情報・セッションにアクセスしません。Yahoo!メールアプリに届いた取引通知を、通知アクセス許可後に自動照合します。Yahoo!側で通知を有効にしてください。アカウントの安全を優先し、パスワード認証によるIMAP・全メールの自動転送は使用しません。過去メール・通知に含まれない本文は取得できません。パスワード不要の正式連携を確認できるまで直接APIは未接続です。','muted'));
-  const showMail=()=>{gmailPanel.hidden=mailSource.value!=='gmail';yahooPanel.hidden=mailSource.value!=='yahoomail'};
-  mailSource.onchange=showMail;showMail();
-  root.append(el('h3','メール認識'),mailSource,gmailPanel,yahooPanel);
-  root.append(el('p','連携先の切替は操作欄の表示のみです。許可済みのメール自動取得は継続します。','muted'));
-
- }
+ service.onchange=describe;root.append(service,bankPanel,gmailPanel,yahooPanel);
+ $('notificationIntervalHost').append(interval,health);
+ describe();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
  window.addEventListener('focus',refresh);
- setInterval(refresh,15000);
- refresh();
+ setInterval(refresh,15000);refresh();
 }
 
 let autoDeltaBusy=false,autoDeltaLinked=false,autoDeltaStream='',autoDeltaEpoch=0;
-const autoDeltaBlocked=()=>recoveryRequired||nativeBackupBusy||receiptSyncRunning||document.hidden||document.querySelector?.('dialog[open]')||statementBusy||($('statementPreview')?.children.length||0)>0||($('deltaPreview')?.children.length||0)>0;
+const autoDeltaBlocked=()=>recoveryRequired||nativeBackupBusy||receiptSyncRunning||document.hidden||document.querySelector?.('dialog[open]')||statementBusy||statementReviewPending||deltaReviewPending;
 function autoDeltaLinkStatus(v){
  autoDeltaLinked=v.linked===true;autoDeltaStream=autoDeltaLinked?v.streamId:'';
  $('autoDeltaRun').disabled=!autoDeltaLinked||autoDeltaBusy;
  $('autoDeltaDisconnect').disabled=!autoDeltaLinked||autoDeltaBusy;
 }
-function autoDeltaMessage(t){$('autoDeltaStatus').textContent=reviewText(t)}
+function autoDeltaMessage(t,checked=false){$('autoDeltaStatus').textContent=reviewText(t);if(checked)$('autoDeltaLastCheck').textContent='最終確認 '+new Date().toLocaleTimeString('ja-JP');}
 async function refreshAutoDelta(){
  if(autoDeltaBusy||!window.ledgerFiles?.available()||!window.ledgerFiles.autoDeltaStatus)return;
  if(document.hidden)return;
- try{const v=await window.ledgerFiles.autoDeltaStatus();autoDeltaLinkStatus(v);if(!v.linked)autoDeltaMessage('未接続');else autoDeltaMessage('自動反映先：接続済み');}catch(e){autoDeltaMessage('自動反映先の状態を確認できません。')}
+ try{const v=await window.ledgerFiles.autoDeltaStatus(),wasLinked=autoDeltaLinked;autoDeltaLinkStatus(v);if(!v.linked)autoDeltaMessage('未接続');else if(!wasLinked)autoDeltaMessage('接続済み');}catch(e){autoDeltaMessage('自動反映先の状態を確認できません。')}
 }
-async function pollAutoDelta(){
- if(autoDeltaBusy||!autoDeltaLinked||autoDeltaBlocked()||!window.ledgerFiles?.available()||!window.ledgerFiles.autoDeltaRead)return;
+async function pollAutoDelta(manual=false){
+ if(autoDeltaBusy||!autoDeltaLinked||!window.ledgerFiles?.available()||!window.ledgerFiles.autoDeltaRead)return;
+ if(autoDeltaBlocked()){if(manual)autoDeltaMessage('編集中・他の照合処理中。終了後、再確認します。');return;}
  autoDeltaBusy=true;const epoch=autoDeltaEpoch,snapshot=JSON.stringify(state);
  $('autoDeltaRun').disabled=$('autoDeltaConnect').disabled=$('autoDeltaDisconnect').disabled=true;
  const current=()=>epoch===autoDeltaEpoch&&!autoDeltaBlocked()&&snapshot===JSON.stringify(state)&&autoDeltaLinked;
@@ -1952,19 +1966,19 @@ async function pollAutoDelta(){
   if(got.streamId!==autoDeltaStream)throw Error('自動反映先が変更されました。');
   const packet=LedgerAutoDelta.parse(got.raw),plan=await LedgerAutoDelta.prepare(state,packet,autoDeltaStream);
   if(!current()){autoDeltaMessage('帳簿更新・画面切替を検出したため次回に再確認します。');return;}
-  if(plan.status!=='ready'){autoDeltaMessage(plan.status==='held'?'要確認：'+plan.reason+(plan.rows?.length?' 対象ID：'+plan.rows.join('、'):''):plan.reason);return;}
+  if(plan.status!=='ready'){autoDeltaMessage(plan.status==='empty'?'接続済み ／ 新しい照合済み差分なし（配信待ち）':plan.status==='held'?'要確認：'+plan.reason+(plan.rows?.length?' 対象ID：'+plan.rows.join('、'):''):plan.reason,true);return;}
   // A PayPay amount is eligible only after the same native Rust planner
   // that drives the CSV preview independently approves the incoming ID.
   if(plan.paypay.length){
-   if(!window.ledgerFiles.paypayRustPreview)throw Error('Rust照合を利用できません。');
+   if(!window.ledgerFiles.paypayRustPreview)throw Error('照合機能を利用できません。');
    const decisions=await window.ledgerFiles.paypayRustPreview({confirmed:true,incoming:LedgerPayPay.rustPreviewRows(plan.paypay),known:LedgerPayPay.rustPreviewRows(state.paypayTransactions||[])});
    if(!current()){autoDeltaMessage('帳簿更新・画面切替を検出したため次回に再確認します。');return;}
-   if(!Array.isArray(decisions)||decisions.length!==plan.paypay.length||decisions.some((d,i)=>!Array.isArray(d)||d.length!==2||![1,2,3,4].includes(d[0])||d[1]!==-1||d[0]===3&&['支払い','返金','チャージ'].includes(plan.paypay[i].type))){autoDeltaMessage('要確認：Rust照合でPayPay取引を確定できません。一括保存を保留します。');return}
+   if(!Array.isArray(decisions)||decisions.length!==plan.paypay.length||decisions.some((d,i)=>!Array.isArray(d)||d.length!==2||![1,2,3,4].includes(d[0])||d[1]!==-1||d[0]===3&&['支払い','返金','チャージ'].includes(plan.paypay[i].type))){autoDeltaMessage('要確認：PayPay取引を確定できません。一括保存を保留します。');return}
   }
   if(!current()){autoDeltaMessage('帳簿更新・画面切替を検出したため次回に再確認します。');return;}
   if(!valid(plan.next)||!commit(plan.next,false,plan.changes>0)){autoDeltaMessage('要確認：帳簿の保存に失敗。差分は未反映のままです。');return}
-  autoDeltaMessage('自動反映完了：'+plan.changes+'件 ／ 更新番号 '+packet.revision+' ／ '+dataP(state));
- }catch(e){if(epoch===autoDeltaEpoch)autoDeltaMessage('要確認：'+String(e?.message||e));}
+  autoDeltaMessage('自動反映完了：'+plan.changes+'件 ／ 更新番号 '+packet.revision+' ／ '+dataP(state),true);
+ }catch(e){if(epoch===autoDeltaEpoch)autoDeltaMessage('要確認：'+String(e?.message||e),true);}
  finally{autoDeltaBusy=false;$('autoDeltaConnect').disabled=false;$('autoDeltaRun').disabled=$('autoDeltaDisconnect').disabled=!autoDeltaLinked;}
 }
 $('autoDeltaConnect').onclick=async()=>{
@@ -1983,7 +1997,7 @@ $('autoDeltaDisconnect').onclick=async()=>{
  catch(e){autoDeltaMessage(String(e?.message||e));}
  finally{autoDeltaBusy=false;$('autoDeltaConnect').disabled=false;$('autoDeltaRun').disabled=$('autoDeltaDisconnect').disabled=!autoDeltaLinked;}
 };
-$('autoDeltaRun').onclick=pollAutoDelta;
+$('autoDeltaRun').onclick=()=>pollAutoDelta(true);
 $('autoDeltaBasis').onclick=async()=>{
  const out=$('autoDeltaBasisText');out.hidden=false;
  try{
@@ -1999,7 +2013,7 @@ if(window.ledgerFiles?.available()&&window.ledgerFiles.autoDeltaStatus){
  refreshAutoDelta().then(pollAutoDelta);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAutoDelta().then(pollAutoDelta)});
  window.addEventListener('focus',()=>{if(!autoDeltaLinked)refreshAutoDelta().then(pollAutoDelta);else pollAutoDelta()});
- setInterval(pollAutoDelta,60000);
+ setInterval(pollAutoDelta,10000);
 }
 let receiptSyncRunning=false,receiptSummaryState=null,receiptSummary=null;
 let scopeChanging=false;
