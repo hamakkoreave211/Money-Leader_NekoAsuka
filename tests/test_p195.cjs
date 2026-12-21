@@ -1136,6 +1136,23 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(c.yahooAcked.length,1);assert.equal(c.yahooQueue.length,0);
  assert.equal(run('statementData(state,"2026-12").expense'),800);
  assert.equal(run('cashBalance()'),2000);assert.equal(run('dataP(state)'),'P201');
+ // Auto-delta integration: real commit, all projections, replay and guard.
+ c.LedgerAutoDelta=require('../app/src/main/assets/ledger-auto-delta.js');
+ c.autoStream='c'.repeat(32);
+ run("switchTab('home');$('deltaPreview').replaceChildren();$('statementPreview').replaceChildren();autoDeltaLinked=true;autoDeltaStream=autoStream");
+ const beforeAuto=run('dataRevision(state)'),beforeCash=run('cashBalance()'),beforeExpense=run('statementData(state,"2026-12").expense');
+ const autoCash={id:'newcash',type:'cash',date:'2026-12-21',kind:'expense',category:'日用品',memo:'自動反映テスト',amount:1777};
+ const autoPacket={schema:c.LedgerAutoDelta.SCHEMA,kind:'delta',streamId:c.autoStream,revision:1,baseRevision:beforeAuto,baseHash:await c.LedgerAutoDelta.digest(run('state'),require('node:crypto').webcrypto),packet:{schema:'neko-money-delta-v1',batchId:'autotest',rows:[autoCash]},evidence:[{id:autoCash.id,eventHash:hash('auto-cash'),status:'settled',funding:'cash',category:'review',channels:['receipt','handwritten-note']}]};
+ c.window.ledgerFiles.autoDeltaRead=async()=>({linked:true,streamId:c.autoStream,raw:JSON.stringify(autoPacket)});
+ await run('pollAutoDelta()');
+ assert.match(nodes.get('autoDeltaStatus').textContent,/自動反映完了/);
+ assert.equal(run('dataRevision(state)'),beforeAuto+1);assert.equal(run('cashBalance()'),beforeCash-1777);
+ assert.equal(run('statementData(state,"2026-12").expense'),beforeExpense+1777);
+ assert.equal(run('accounting(state,"2026-12").rows.some(x=>x.amount===1777&&x.category==="その他")'),true);
+ assert.match(run('accountingMemo(state.entries.find(x=>x.id==="delta:autotest:newcash"))'),/その他（要確認）/);
+ assert.equal(JSON.parse(store.get('neko_money_master_v1')).autoDeltaHistory.revision,1);
+ await run('pollAutoDelta()');assert.match(nodes.get('autoDeltaStatus').textContent,/反映済み/);assert.equal(run('dataRevision(state)'),beforeAuto+1);
+ console.log('PASS: automatic delta actual atomic commit, cash/accounting/report projection, review memo, durable checkpoint and replay');
  console.log('PASS: Gmail and Yahoo independent queues, before-ack persistence, failure/replay, stop epoch, malformed origin isolation, no duplicate financial posting');
  console.log('PASS: stage 7 idle cache, no ack when consent revoked, backup/restore exclusion, recovery');
  console.log('PASS: stage 6-D au PAY totals and wallet, order-only KATO purchase logo row, duplicate notice, backup and P');
