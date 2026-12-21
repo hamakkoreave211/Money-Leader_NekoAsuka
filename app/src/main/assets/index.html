@@ -838,7 +838,7 @@ function shippingMemo(value,amountKnown=true){
  });
 }
 function shippingItem(value,amount){return shippingMemo(value,Number.isSafeInteger(amount))}
-function ledgerItemGroups(e){let map=new Map(),add=(category,item)=>{if(!map.has(category))map.set(category,[]);map.get(category).push(item)};if(!e.items?.length)add(e.category,{name:e.category==='ジュース'?(e.store||'自販機'):shippingItem(bankDisplayMemo(e)||e.category,e.amount),amount:e.amount});else{let complete=e.items.every(r=>r.amount!==null),total=e.items.reduce((n,r)=>n+(r.amount||0),0),matched=complete&&total===e.amount;for(let r of e.items)add(r.category||e.category,{name:(r.category||e.category)==='ジュース'?(e.store||'自販機'):shippingItem(r.name,matched?r.amount:null),amount:matched?r.amount:null});if(!matched)add(e.category,{name:'支払総額（内訳未照合）',amount:e.amount})}return [...map].map(([category,items])=>({category,items}))}
+function ledgerItemGroups(e){let map=new Map(),add=(category,item)=>{if(!map.has(category))map.set(category,[]);map.get(category).push(item)};if(!e.items?.length)add(e.category,{name:e.category==='ジュース'?(e.store||'自販機'):shippingItem(bankDisplayMemo(e)||e.category,e.amount),amount:e.amount});else{let complete=e.items.every(r=>r.amount!==null),total=e.items.reduce((n,r)=>n+(r.amount||0),0),matched=complete&&total===e.amount;for(let r of e.items)add(r.category||e.category,{name:(r.category||e.category)==='ジュース'?(e.store||'自販機'):shippingItem(r.name,matched?r.amount:null),amount:matched?r.amount:null});if(!matched)add(e.category,{name:'支払総額（内訳未照合）',amount:e.amount})}if(e.items?.length&&e.category==='その他'&&String(e.memo).startsWith('その他（要確認）')){const g=map.get('その他');if(g?.length)g[0]={...g[0],name:reviewMemo(g[0].name)}}return [...map].map(([category,items])=>({category,items}))}
 function pair(es){return flowPair(sum(es,'income'),sum(es,'expense'))}
 function flowPair(income,expense){let d=el('div',undefined,'grid');d.append(card('入金合計',yen(income),'income'),card('出金合計',yen(expense),'expense'));return d}
 function combinedFlow(s,period){const a=accounting(s,period);return flowPair([...a.totals.income.values()].reduce((n,v)=>n+v,0),[...a.totals.expense.values()].reduce((n,v)=>n+v,0))}
@@ -1317,7 +1317,7 @@ function editOfficialPayPay(e){
     for(const r of (state.notificationRecords||[]).filter(r=>ids.has(r.id)))f.append(el('p',r.origin+'：'+LedgerNotifications.displayMemo(r,yen,state),'muted'));
    }
    cat=el('select');const kind=e.out?'expense':'income';
-   cat.append(option('',review.evidence.length?pendingBankLabel:'自動判定（'+(supplement?.category||(e.out?'PayPay':'PayPay返金'))+'）'),...[...new Set([...activeCats()[kind],...(e.review?[e.review.category]:[])])].filter(k=>!excludedFlow(k)&&!legacyPendingBankCategories.has(k)).map(k=>option(k,k)));
+   cat.append(option('',review.pending?pendingBankLabel:'自動判定（'+(supplement?.category||(e.out?'PayPay':'PayPay返金'))+'）'),...[...new Set([...activeCats()[kind],...(e.review?[e.review.category]:[])])].filter(k=>!excludedFlow(k)&&!legacyPendingBankCategories.has(k)).map(k=>option(k,k)));
    cat.value=review.category||'';f.append(el('label','勘定科目'),cat);
   }
   if(name||cat)f.append(button('保存',()=>{
@@ -1653,7 +1653,7 @@ function attachPayPayRustPreview(preview,records,snapshot,current){
   run.disabled=true;result.textContent='Rustで読み取り専用照合中…';
   try{
    const decisions=await window.ledgerFiles.paypayRustPreview({confirmed:true,incoming:LedgerPayPay.rustPreviewRows(records),known:LedgerPayPay.rustPreviewRows(state.paypayTransactions||[])});
-   if(!current()){autoDeltaMessage('帳簿更新・画面切替を検出したため次回に再確認します。');return;}
+   if(!current())return;
    if(snapshot!==JSON.stringify(state)){result.textContent='照合中に帳簿が変更されました。CSVを選択し直してください。';return}
    if(!Array.isArray(decisions)||decisions.length!==records.length||decisions.some(d=>!Array.isArray(d)||d.length!==2||!Number.isInteger(d[0])||d[0]<1||d[0]>6||!Number.isInteger(d[1])||(d[0]===5?(d[1]<1||d[1]>6):d[1]!==-1)))throw Error('照合結果が不正です。');
    const count=[0,0,0,0,0,0,0];for(const d of decisions)count[d[0]]++;
@@ -1681,7 +1681,7 @@ async function chooseStatement(kind){
   if(statementSources[source].csvOnly&&kind!=='csv')throw Error('PayPayは公式取引CSVを選択してください。');
   if((source==='yucho'&&kind==='csv'||source==='resona'&&kind==='pdf')&&!window.LedgerBankImport)throw Error('銀行明細の読取機能を開始できませんでした。アプリを閉じて開き直してください。');
   const picked=await window.ledgerFiles.statement(source==='resona'&&kind==='pdf'?'bankpdf':kind);
-  if(!current()){autoDeltaMessage('帳簿更新・画面切替を検出したため次回に再確認します。');return;}
+  if(!current())return;
   const files=Array.isArray(picked)?picked:[picked];
   if(!files.length||files.length>10)throw Error('公式明細は1〜10ファイルを選択してください。');
   if(files.every(f=>f.kind==='bankpdf')&&source==='resona'){
@@ -1696,7 +1696,7 @@ async function chooseStatement(kind){
     const snapshot=JSON.stringify(state);
     const text=decoded.length===1?decoded[0].text:LedgerImport.combineCsv(decoded.map(f=>f.text));
     const packet=await LedgerImport.packet(text,crypto,state.paypayTransactions||[]);
-    if(!current()){autoDeltaMessage('帳簿更新・画面切替を検出したため次回に再確認します。');return;}
+    if(!current())return;
     if(snapshot!==JSON.stringify(state))throw Error('帳簿が変更されました。CSVを選択し直してください。');
     preview.replaceChildren(el('h3','PayPay公式明細'),el('p',files.length+'ファイル ／ 取引番号照合後 '+packet.rows.length+'件。下の確認欄で結果をご確認ください。','muted'),el('p','登録済みの同じ取引は追加しません。相違がある通知・メールは参考情報として保持し、確認済み支払・返金の暫定科目に反映します。公式CSV同士で内容が矛盾する場合は登録を保留します。','muted'));
     attachPayPayRustPreview(preview,packet.rows.map(r=>r.record),snapshot,current);
@@ -1812,11 +1812,11 @@ $('serviceRustRun').onclick=async()=>{
  run.disabled=true;result.textContent='明細を準備中…';
  try{
   const data=await LedgerServiceReconcile.prepare(state,service,month);
-  if(!current()){autoDeltaMessage('帳簿更新・画面切替を検出したため次回に再確認します。');return;}
+  if(!current())return;
   if(snapshot!==JSON.stringify(state)){result.textContent='帳簿が更新されました。もう一度照合してください。';return}
   if(!data.incoming.length){result.textContent='対象月に照合可能なメール・通知がありません。取得済みデータをご確認ください。'+(data.skipped?' 対象外 '+data.skipped+'件。':'');return}
   const decisions=await window.ledgerFiles.serviceRustPreview({service,confirmed:true,incoming:data.incoming,known:data.known});
-  if(!current()){autoDeltaMessage('帳簿更新・画面切替を検出したため次回に再確認します。');return;}
+  if(!current())return;
   if(snapshot!==JSON.stringify(state)){result.textContent='帳簿が更新されました。もう一度照合してください。';return}
   if(!Array.isArray(decisions)||decisions.length!==data.incoming.length||decisions.some(d=>!Array.isArray(d)||d.length!==2||![1,2,3,5,6].includes(d[0])||!Number.isInteger(d[1])||(d[0]===5?(d[1]<1||d[1]>6):d[1]!==-1)))throw Error('照合結果が不正です。');
   const count=[0,0,0,0,0,0,0];for(const d of decisions)count[d[0]]++;
