@@ -1715,7 +1715,7 @@ $('deltaFile').onchange=async()=>{const f=$('deltaFile').files[0];try{if(f){if(f
 
 // Authentication pages are launched by the Android browser or the official app.
 // This panel never reads login forms or changes ledger state.
-let officialPanelLoading=false,officialPanelState=null;
+let officialPanelLoading=false,officialPanelState=null,gmailControlBusy=false,gmailControlEpoch=0;
 function initOfficialConnectionPanel(){
  const root=$('officialConnectionPanel');if(!root||root.dataset.officialInitialized)return;root.dataset.officialInitialized="1";
  if(!window.ledgerFiles?.available()||!window.ledgerFiles.connectionStatus){root.append(el('p','公式サイト連携・定期接続チェックはAndroidアプリで利用できます。','muted'));return;}
@@ -1748,6 +1748,7 @@ function initOfficialConnectionPanel(){
   let prefix=v.minutes===0?'定期接続チェック：停止':!v.allowed?'通知アクセスの初回許可待ち':v.scheduled?'定期接続チェック：予約済み':'定期接続チェック：Androidの予約待ち';
   if(v.lastHealthCheck){const label={active_scanned:'通知を再確認済み',connected:'接続確認済み',rebind_requested:'再接続要求済み',not_connected:'接続未確認'}[v.lastHealthResult]||'接続確認';prefix+=' ／ '+label+' '+new Date(v.lastHealthCheck).toLocaleString('ja-JP')}
   health.textContent=prefix+' ／ 銀行直接API接続 '+v.authorizedApiCount+'件（サイト自動取得は未開始）';
+  renderYahooMailStatus({allowed:v.allowed,connected:v.listenerConnected});
  }
  async function refresh(){
   if(officialPanelLoading||document.hidden||$('data').hidden)return;
@@ -1769,10 +1770,20 @@ function initOfficialConnectionPanel(){
   const mail=el('p','Gmail連携：確認中','muted');
   mail.id='gmailConnectionStatus';
   const detail=el('p','','muted');detail.id='gmailDiagnostic';detail.setAttribute('role','status');
-  const connect=button('Gmail連携を許可・再認証／取得',async()=>{try{await window.ledgerFiles.gmailConnect();mail.textContent='Googleの許可画面を確認してください。'}catch(e){status(String(e.message||e))}});
-  const disconnect=button('Gmail自動取得を停止',async()=>{try{await window.ledgerFiles.gmailDisconnect();mail.textContent='Gmail連携：停止（保存済みデータは保持）'}catch(e){status(String(e.message||e))}});
-  gmailPanel.append(mail,detail,connect,disconnect,el('p','注文・領収・定期購入・決済・返金・チャージ・請求等の取引メールを読み取り専用で検索します。PayPay・メルカリ・メルペイもメールから取得します。PayPayの全取引・残高がメールに届くとは限りません。代引きはヤマト運輸・佐川急便・日本郵便の配送通知を検索し、同じ配送識別情報が確認できれば配送通知を優先します。配送情報がない場合は取得済みの購入サイト明細・注文メールを参照します。購入サイトへの直接自動アクセスは未接続です。送料・配送業者は不明なら未確認とし、代引き代金を送料と見なしません。差出人・件名とプレビューで判定した既知サービスの取引候補のみ、必要に応じて本文を端末上で解析し、日付・金額・商品名等の明細を補完します。添付ファイルは解析せず、本文・認証情報は保存しません。初回・解析更新時は過去30日間が対象です。登録済みの明細を上書きせず、残高・収支に直接加算しません。Google側の許可はGoogleアカウントの接続管理から解除できます。','muted'));
-  yahooPanel.append(button('Yahoo!メールを開く',async()=>{try{await window.ledgerFiles.officialSite('yahoomail')}catch(e){status(String(e.message||e))}}),el('p','端末の通知アクセスで、Yahoo!メールの対象取引通知（明示された代引き配送通知を含む）を取得します。Yahoo!メールの過去メール・メール本文への直接APIは未接続です。','muted'));
+  async function changeGmail(action){
+   if(gmailControlBusy)return;
+   gmailControlBusy=true;gmailControlEpoch++;connect.disabled=disconnect.disabled=true;
+   try{
+    const v=await window.ledgerFiles[action]();renderGmailStatus(v);
+    if(action==='gmailDisconnect'&&v.enabled===false)mail.textContent='Gmail連携：停止（保存済み・保留中のデータは保持）';
+   }catch(e){status(String(e.message||e));mail.textContent='Gmail連携：操作の結果を確認してください。'}
+   finally{gmailControlBusy=false;connect.disabled=disconnect.disabled=false;syncReceipts()}
+  }
+  const connect=button('Gmail連携を許可・再認証／取得',()=>changeGmail('gmailConnect'));
+  const disconnect=button('Gmail自動取得を停止',()=>changeGmail('gmailDisconnect'));
+  gmailPanel.append(mail,detail,connect,disconnect,el('p','注文・領収・定期購入・決済・返金・チャージ・請求等の取引メールを読み取り専用で検索します。取引メールが届くサービスを対象とし、PayPayなど取引メールが届かない場合は通知・公式明細等のメール以外の経路で照合します。代引きはヤマト運輸・佐川急便・日本郵便の配送通知を検索し、同じ配送識別情報が確認できれば配送通知を優先します。配送情報がない場合は取得済みの購入サイト明細・注文メールを参照します。購入サイトへの直接自動アクセスは未接続です。送料・配送業者は不明なら未確認とし、代引き代金を送料と見なしません。差出人・件名とプレビューで判定した既知サービスの取引候補のみ、必要に応じて本文を端末上で解析し、日付・金額・商品名等の明細を補完します。添付ファイルは解析せず、本文・認証情報は保存しません。初回・解析更新時は過去30日間が対象です。登録済みの明細を上書きせず、残高・収支に直接加算しません。Google側の許可はGoogleアカウントの接続管理から解除できます。','muted'));
+  const yahooStatus=el('p','Yahoo!メール通知アクセス：確認中','muted');yahooStatus.id='yahooMailStatus';yahooStatus.setAttribute('role','status');
+  yahooPanel.append(yahooStatus,button('Yahoo!メールを開く',async()=>{try{await window.ledgerFiles.officialSite('yahoomail')}catch(e){status(String(e.message||e))}}),el('p','Yahoo!メールアプリに届いた取引通知を、通知アクセス許可後に自動照合します。Yahoo!側で通知を有効にしてください。アカウントの安全を優先し、パスワード認証によるIMAP・全メールの自動転送は使用しません。過去メール・通知に含まれない本文は取得できません。パスワード不要の正式連携を確認できるまで直接APIは未接続です。','muted'));
   const showMail=()=>{gmailPanel.hidden=mailSource.value!=='gmail';yahooPanel.hidden=mailSource.value!=='yahoomail'};
   mailSource.onchange=showMail;showMail();
   root.append(el('h3','メール認識'),mailSource,gmailPanel,yahooPanel);
@@ -1817,17 +1828,41 @@ function receiptCounts(s){
  if(receiptSummaryState!==s){const r=LedgerNotifications.reconcile(s);receiptSummary={length:(s.notificationRecords||[]).length,matched:r.matched.size,duplicates:r.duplicates.size,held:r.pending.size+r.ambiguous.size};receiptSummaryState=s}
  return receiptSummary;
 }
-async function syncGmail(){
- if(!window.ledgerFiles?.gmailStatus)return;
- const v=await window.ledgerFiles.gmailStatus();
+function mailReceiptCounts(s){
+ if(mailCountState!==s){mailCountState=s;mailCounts={gmail:0,yahoo:0,yahooLatest:0};for(const r of s.notificationRecords||[]){
+  if(r.origin==='Gmail API（取引メール）')mailCounts.gmail++;
+  if(r.origin==='Yahoo!メール（領収・注文通知のみ）'){mailCounts.yahoo++;mailCounts.yahooLatest=Math.max(mailCounts.yahooLatest,r.receivedAt)}
+ }}
+ return mailCounts;
+}
+let mailCountState=null,mailCounts=null;
+function renderYahooMailStatus(snapshot){
+ const node=$('yahooMailStatus');if(!node)return;
+ const counts=mailReceiptCounts(state),prefix=!snapshot.allowed?'未許可（Androidの通知アクセス設定）':snapshot.connected?'許可済み・接続中':'許可済み・接続待ち';
+ const pending=Array.isArray(snapshot.rows)?snapshot.rows.filter(r=>r?.origin==='Yahoo!メール（領収・注文通知のみ）').length:null;
+ node.textContent='Yahoo!メール通知アクセス：'+prefix+' ／ 台帳保存済み '+counts.yahoo+'件'+(counts.yahooLatest?' ／ 最終通知 '+new Date(counts.yahooLatest).toLocaleString('ja-JP'):'')+(pending===null?'':' ／ 未反映 '+pending+'件');
+}
+function renderGmailStatus(v,suffix=''){
  const node=$('gmailConnectionStatus');
- const labels={off:'未連携・停止',syncing:'同期中',ready:'取得済み',more:'続きの取得待ち',retry:'次回再試行',reauth:'Googleの再認証が必要',cancelled:'認証を中止',full:'保留上限',account_mismatch:'最初に連携したGoogleアカウントで再認証してください',api_error:'API設定・取得要求の確認が必要',storage_error:'端末保存の確認が必要'};
- if(node)node.textContent='Gmail連携：'+(labels[v.status]||'確認中')+(v.lastSuccess?' ／ '+new Date(v.lastSuccess).toLocaleString('ja-JP'):'');
- const detail=$('gmailDiagnostic');if(detail)detail.textContent=(v.diagnostic||'')+(Number.isSafeInteger(v.scanned)?' ／ 検索 '+v.scanned+'件・候補 '+v.matched+'件・受信 '+v.saved+'件'+(Number.isSafeInteger(v.bodyRead)?'・本文解析 '+v.bodyRead+'件':''):'')+((v.lastAttempt&&v.status!=='syncing')?' ／ 最終試行 '+new Date(v.lastAttempt).toLocaleString('ja-JP'):'');
+ const labels={off:'未連携・停止',syncing:'同期中',ready:'検索完了',more:'続きの取得待ち',retry:'次回再試行',reauth:'Googleの再認証が必要',cancelled:'認証を中止',full:'保留上限',account_mismatch:'最初に連携したGoogleアカウントで再認証してください',api_error:'API設定・取得要求の確認が必要',storage_error:'端末保存の確認が必要'};
+ if(node)node.textContent='Gmail連携：'+(labels[v.status]||'確認中')+(v.lastSuccess?' ／ 最終API取得 '+new Date(v.lastSuccess).toLocaleString('ja-JP'):'')+' ／ 定期取得 '+(v.scheduled?'予約済み':v.enabled?'未予約・停止中':'停止');
+ const detail=$('gmailDiagnostic');if(detail)detail.textContent=(v.diagnostic||'')+(Number.isSafeInteger(v.scanned)?' ／ 検索 '+v.scanned+'件・候補 '+v.matched+'件・受信 '+v.saved+'件'+(Number.isSafeInteger(v.bodyRead)?'・本文解析 '+v.bodyRead+'件':''):'')+((v.lastAttempt&&v.status!=='syncing')?' ／ 最終試行 '+new Date(v.lastAttempt).toLocaleString('ja-JP'):'')+' ／ 台帳保存済み '+mailReceiptCounts(state).gmail+'件'+(Array.isArray(v.rows)?' ／ 受信キュー '+v.rows.length+'件':'')+(suffix?' ／ '+suffix:'');
+}
+async function syncGmail(){
+ if(!window.ledgerFiles?.gmailStatus||gmailControlBusy)return;
+ const epoch=gmailControlEpoch,v=await window.ledgerFiles.gmailStatus();
+ // A response from before an explicit stop/re-auth must not write to the ledger.
+ if(gmailControlBusy||epoch!==gmailControlEpoch)return;
+ renderGmailStatus(v);
  if(!v.enabled||!v.rows.length||recoveryRequired||nativeBackupBusy||document.hidden||document.querySelector?.('dialog[open]')||statementBusy)return;
- const plan=LedgerNotifications.planInbox(state,v.rows);
- if((plan.added||plan.enriched)&&!commit(plan.next,false,false))return;
- if(plan.ids.length)await window.ledgerFiles.gmailAck(plan.ids);
+ // The Gmail-native queue is an independent origin, not a wallet proof.
+ // Leave malformed/misrouted rows (including any shared ID) in the queue.
+ const invalidIds=new Set(v.rows.filter(r=>r?.origin!=='Gmail API（取引メール）').map(r=>r?.id));
+ const gmailRows=v.rows.filter(r=>r?.origin==='Gmail API（取引メール）'&&!invalidIds.has(r.id));
+ const plan=LedgerNotifications.planInbox(state,gmailRows);
+ if((plan.added||plan.enriched)&&!commit(plan.next,false,false)){renderGmailStatus(v,'台帳への保存に失敗。未反映の受信データは保持します。');return}
+ if(plan.ids.length){try{await window.ledgerFiles.gmailAck(plan.ids)}catch(e){renderGmailStatus(v,"台帳保存済み。受信キューの保存確認を再試行します。");return}}
+ renderGmailStatus({...v,rows:v.rows.filter(r=>!plan.ids.includes(r?.id))},invalidIds.size||plan.invalid?'形式不正・異なる取得元の明細は保持中':plan.remaining?'台帳保存上限：未反映明細は保持中':'');
  if(plan.added||plan.enriched)status('Gmailの取引参考情報：新規 '+plan.added+'件・補完 '+(plan.enriched||0)+'件を保存しました。');
 }
 async function syncReceipts(){
@@ -1836,16 +1871,18 @@ async function syncReceipts(){
  if(document.querySelector?.('dialog[open]')||statementBusy)return;
  receiptSyncRunning=true;
  try{
-  try{await syncGmail()}catch(e){/* Separate Gmail failures must not block notification imports. */}
+  try{await syncGmail()}catch(e){if(!gmailControlBusy)$('gmailDiagnostic').textContent='Gmail連携の状態を取得できません。次回自動再試行します。';/* Separate Gmail failures must not block notifications. */}
   const snapshot=await window.ledgerFiles.receiptPoll();
   if(nativeBackupBusy||document.hidden||document.querySelector?.('dialog[open]')||statementBusy)return;
   if(receiptScope&&!scopeChanging){receiptScope.checked=snapshot.allApps;receiptScope.disabled=!snapshot.allowed;}
+  renderYahooMailStatus(snapshot);
   if(!snapshot.allowed){receiptStatus('通知アクセス：未許可（Androidの設定で初回のみ許可）／保留中通知は保持しています。');return}
   if(recoveryRequired){receiptStatus('既存データ保護のため自動反映を一時停止しています。');return}
   const plan=snapshot.rows.length?LedgerNotifications.planInbox(state,snapshot.rows):{next:state,added:0,ids:[],remaining:0,invalid:0};
-  if(plan.added&&!commit(plan.next,false,false)){receiptStatus('通知の保存に失敗しました。自動再試行します。');return}
+  if((plan.added||plan.enriched)&&!commit(plan.next,false,false)){receiptStatus('通知の保存に失敗しました。自動再試行します。');return}
   // No acknowledgement when ledger validation or persistence fails.
   if(plan.ids.length)await window.ledgerFiles.receiptAck(plan.ids);
+  renderYahooMailStatus({...snapshot,rows:snapshot.rows.filter(r=>!plan.ids.includes(r?.id))});
   renderReceiptReview(state);
   const counts=receiptCounts(state),lead=snapshot.connected?'通知の自動確認：稼働中':'通知の自動確認：接続待ち';
   receiptStatus(lead+' ／ '+(snapshot.allApps?'全アプリ対象':'登録済みアプリ対象')+' ／ 保存済み '+counts.length+'件・照合済 '+counts.matched+'件・重複 '+counts.duplicates+'件・参考 '+counts.held+'件'+(snapshot.full?' ／ 受信上限に達した履歴があります。':'')+(plan.remaining?' ／ 台帳保存上限：未保存 '+plan.remaining+'件（保持中）':'')+(plan.invalid?' ／ 形式不正 '+plan.invalid+'件（保持中）':''));
