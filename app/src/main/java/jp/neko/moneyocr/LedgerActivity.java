@@ -34,7 +34,7 @@ import java.util.LinkedHashSet;
 public final class LedgerActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String PAGE = ORIGIN + "/assets/index.html";
-    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206, OPEN_SAVED_PDF = 207, CHAT_SYNC_DOCUMENT = 209;
+    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206, OPEN_SAVED_PDF = 207, CHAT_SYNC_DOCUMENT = 209, AUTO_DELTA_DOCUMENT = 210;
     private static final int MAX_BACKUP = BackupIntegrity.MAX_BYTES;
     private static final int MAX_IMPORT = 5 * 1024 * 1024;
     private WebView web;
@@ -49,6 +49,8 @@ public final class LedgerActivity extends Activity {
     private boolean writing;
     private String chatLinkId;
     private JavaScriptReplyProxy chatLinkReply;
+    private String autoDeltaId;
+    private JavaScriptReplyProxy autoDeltaReply;
     private String pdfId;
     private ReportPdf pdfReport;
     private JavaScriptReplyProxy pdfReply;
@@ -79,7 +81,7 @@ public final class LedgerActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-notifications.js").equals(url) || (ORIGIN + "/assets/ledger-service-reconcile.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-import.js").equals(url) || (ORIGIN + "/assets/ledger-bank-import.js").equals(url)
+                if (PAGE.equals(url) || (ORIGIN + "/assets/ledger-files.js").equals(url) || (ORIGIN + "/assets/ledger-notifications.js").equals(url) || (ORIGIN + "/assets/ledger-service-reconcile.js").equals(url) || (ORIGIN + "/assets/ledger-auto-delta.js").equals(url) || (ORIGIN + "/assets/ledger-data.js").equals(url) || (ORIGIN + "/assets/ledger-paypay.js").equals(url) || (ORIGIN + "/assets/ledger-import.js").equals(url) || (ORIGIN + "/assets/ledger-bank-import.js").equals(url)
                     || (ORIGIN + "/assets/ledger-official-sync.js").equals(url)
                     || (ORIGIN + "/assets/ledger-official-transaction.js").equals(url) || (ORIGIN + "/assets/ledger-pen-ja.ttf").equals(url) || ((request.getUrl().getScheme().equals("https")) && "appassets.androidplatform.net".equals(request.getUrl().getHost()) && url.matches(java.util.regex.Pattern.quote(ORIGIN)+"/assets/logos/[a-z]+\\.webp"))) {
                     WebResourceResponse response = loader.shouldInterceptRequest(request.getUrl());
@@ -134,7 +136,7 @@ public final class LedgerActivity extends Activity {
             send(reply,new JSONObject().put("id",id).put("opened",true).put("mode","browser").toString());
         }catch(JSONException|RuntimeException e){error(reply,id,"公式サイト・アプリを開けませんでした。");}
     }
-    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||openPdfId!=null||logoId!=null||statementId!=null||chatLinkId!=null||writing; }
+    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||openPdfId!=null||logoId!=null||statementId!=null||chatLinkId!=null||autoDeltaId!=null||writing; }
     private void handle(String raw, JavaScriptReplyProxy reply) {
         String id = null;
         try {
@@ -156,6 +158,22 @@ public final class LedgerActivity extends Activity {
                         send(reply,new JSONObject().put("id",id).put("verified",true).put("checks",checks).toString());
                     }catch(RuntimeException|LinkageError e){error(reply,id,"Rust照合エンジンの確認に失敗しました。");}
                     break;
+                case "autoDeltaConnect":
+                    if(busy()||!Boolean.TRUE.equals(msg.opt("data"))){error(reply,id,"自動反映の許可または他の処理をご確認ください。");break;}
+                    autoDeltaId=id;autoDeltaReply=reply;
+                    Intent deltaPick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"})
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                    try{startActivityForResult(deltaPick,AUTO_DELTA_DOCUMENT);}
+                    catch(RuntimeException e){autoDeltaId=null;autoDeltaReply=null;error(reply,id,"自動反映ファイルを選択できませんでした。");}
+                    break;
+                case "autoDeltaStatus":
+                    try{send(reply,AutoDeltaLink.status(this).put("id",id).toString());}
+                    catch(Exception e){error(reply,id,"自動反映先を確認できませんでした。");}
+                    break;
+                case "autoDeltaRead": case "autoDeltaDisconnect":
+                    if(busy()){error(reply,id,"別の処理が実行中です。");break;}
+                    runAutoDelta(id,reply,null,"autoDeltaDisconnect".equals(type));break;
                 case "chatSyncConnect":
                     if(busy()){error(reply,id,"別の処理が実行中です。");break;}
                     chatLinkId=id;chatLinkReply=reply;
@@ -433,8 +451,28 @@ public final class LedgerActivity extends Activity {
             }
         },"chat-sync-link").start();
     }
+    private void runAutoDelta(String id,JavaScriptReplyProxy reply,Uri connect,boolean disconnect){
+        writing=true;
+        try{
+            new Thread(()->{
+                try{
+                    JSONObject value=disconnect?AutoDeltaLink.disconnect(this):connect!=null?AutoDeltaLink.connect(this,connect):AutoDeltaLink.read(this);
+                    String output=value.put("id",id).toString();
+                    runOnUiThread(()->{writing=false;send(reply,output);});
+                }catch(Exception e){
+                    runOnUiThread(()->{writing=false;error(reply,id,"自動反映専用ファイルを確認できませんでした。形式・接続先をご確認ください。");});
+                }
+            },"ledger-auto-delta-read").start();
+        }catch(RuntimeException e){writing=false;error(reply,id,"自動反映の確認を開始できませんでした。");}
+    }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==AUTO_DELTA_DOCUMENT){
+            String id=autoDeltaId;JavaScriptReplyProxy reply=autoDeltaReply;autoDeltaId=null;autoDeltaReply=null;
+            if(id==null)return;
+            if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"自動反映ファイルの選択を中止しました。");return;}
+            runAutoDelta(id,reply,data.getData(),false);return;
+        }
         if(request==CHAT_SYNC_DOCUMENT){
             String id=chatLinkId;JavaScriptReplyProxy reply=chatLinkReply;chatLinkId=null;chatLinkReply=null;
             if(id==null)return;
