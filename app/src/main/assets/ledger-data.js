@@ -13,8 +13,17 @@ const stable=o=>JSON.stringify(o, function(k,v){return obj(v)?Object.fromEntries
 const purchaseValid=v=>obj(v)&&key(v.id)&&date(v.date)&&['注文日','購入日','支払日','返金日','振込予定日'].includes(v.dateBasis)&&str(v.site,160)&&!!v.site.trim()&&str(v.memo,2000)&&!!v.memo.trim()&&['income','expense'].includes(v.kind)&&(v.amount===null||amount(v.amount))&&str(v.status,200)&&Array.isArray(v.sources)&&v.sources.length>0&&v.sources.length<=12&&v.sources.every(x=>str(x,100)&&x.trim())&&Array.isArray(v.links)&&v.links.length<=20&&v.links.every(x=>str(x,300)&&x.trim())&&new Set(v.links).size===v.links.length;
 const validPurchases=rows=>rows===undefined||Array.isArray(rows)&&rows.length<=20000&&rows.every(purchaseValid)&&new Set(rows.map(r=>r.id)).size===rows.length&&new Set(rows.flatMap(r=>r.links)).size===rows.reduce((n,r)=>n+r.links.length,0);
 const typed=(r,batch)=>{
- if(!obj(r)||!key(r.id)||!['cash','bank','order','support','paypay','purchase','wallet-start'].includes(r.type))fail('明細IDまたは種類が不正です。');
+ if(!obj(r)||!key(r.id)||!['cash','bank','order','support','paypay','purchase','wallet-start','yahoo-mail-reference'].includes(r.type))fail('明細IDまたは種類が不正です。');
  const id='delta:'+batch+':'+r.id;
+ if(r.type==='yahoo-mail-reference'){
+  const api=notifications(),x=r.record;
+  // Deliberately reject all unknown fields, payment proofs and raw message/ID data.
+  if(Object.keys(r).some(k=>!['id','type','record'].includes(k))||!obj(x)||x.id!==r.id||
+   x.origin!==api.YAHOO_SCREEN||Object.keys(x).some(k=>!['id','service','origin','event','amount','receivedAt','details'].includes(k)))fail('Yahoo!メール参考明細の形式が不正です。');
+  const value={...x,disposition:'reference'};
+  if(!api.validRecords([value]))fail('Yahoo!メール参考明細の注文番号ハッシュ・日付・内容を確認してください。');
+  return {table:'notificationRecords',id:x.id,value};
+ }
  if(r.type==='wallet-start'){
   if(r.service!=='Google Play'||!date(r.date)||!Number.isSafeInteger(r.amount)||r.amount<0||r.amount>999999999||r.basis!=='reconciled')fail('電子マネー開始残高の形式が不正です。');
   return {table:'walletStarts',id:r.service,value:{id:r.service,date:r.date,amount:r.amount,basis:r.basis}};
@@ -140,7 +149,7 @@ function prepare(state,packet){
  if(!validPurchases(state.purchaseRecords))fail('既存購入履歴が不正です。');
  if(state.walletStarts||packet.rows.some(r=>r?.type==='wallet-start'))stage.walletStarts=[...(state.walletStarts||[])];
  if(state.purchaseRecords||packet.rows.some(r=>r?.type==='purchase'))stage.purchaseRecords=[...(state.purchaseRecords||[])];
- if(state.notificationRecords||packet.rows.some(r=>r?.type==='notification-cod-correction'))stage.notificationRecords=[...(state.notificationRecords||[])];
+ if(state.notificationRecords||packet.rows.some(r=>['notification-cod-correction','yahoo-mail-reference'].includes(r?.type)))stage.notificationRecords=[...(state.notificationRecords||[])];
  if(state.paypayTransactions||packet.rows.some(r=>r?.type==='paypay'))stage.paypayTransactions=[...(state.paypayTransactions||[])];
  const batches=state.ledgerDataImports||{};
  if(!obj(batches))fail('差分登録履歴が不正です。');
@@ -187,6 +196,7 @@ function prepare(state,packet){
  if(!validPurchases(stage.purchaseRecords))fail('購入履歴の保存形式が不正です。');
  const refs=new Set();for(const r of stage.purchaseRecords||[])for(const ref of r.links){if(refs.has(ref))fail('購入履歴と取引の照合先が重複しています。');refs.add(ref)}
  if(!PayPay.valid(stage.paypayTransactions))fail('PayPayの保存件数が上限を超えています。');
+ if(!notifications().validRecords(stage.notificationRecords))fail('通知参考明細の保存形式が不正、または保存件数が上限を超えています。');
  const changes=lines.filter(x=>x.result==='追加'||x.result==='不足情報を追加'||x.result==='内訳・照合情報を訂正').length;
  if(changes){stage.ledgerDataImports={...batches,[packet.batchId]:true};}
  return {next:changes?stage:state,lines,changes,repeat:false};
