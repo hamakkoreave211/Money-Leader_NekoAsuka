@@ -80,6 +80,7 @@ final class GmailConnector {
         return new JSONObject().put("enabled",enabled).put("linked",enabled&&!p.getString("accountHash","").isEmpty())
             .put("status",running?"syncing":persisted).put("lastSuccess",p.getLong("lastSuccess",0))
             .put("diagnostic",p.getString("diagnostic","")).put("lastAttempt",p.getLong("lastAttempt",0))
+            .put("scanned",p.getInt("scanCount",0)).put("matched",p.getInt("matchCount",0)).put("saved",p.getInt("saveCount",0))
             .put("scheduled",schedule(c)).put("rows",enabled?ReceiptInbox.gmailList(c):new JSONArray());
     }
     static void connect(Activity a){
@@ -110,7 +111,7 @@ final class GmailConnector {
     static void stopJob(Context c){synchronized(GmailConnector.class){if(running&&jobGeneration==generation){generation++;running=false;jobGeneration=-1;completion=null;prefs(c).edit().putString("status","retry").putString("diagnostic",GmailDiagnostics.failure("schedule","job")).apply();}}}
     static boolean silent(Context context,boolean force,Runnable done){
         Context c=context.getApplicationContext();SharedPreferences p=prefs(c);
-        if(!p.getBoolean("enabled",false)||AutoSyncCoordinator.minutes(c)==0||blocked(p.getString("status","off"))||(!force&&System.currentTimeMillis()-p.getLong("lastAttempt",0)<5*60000L))return false;
+        if(!p.getBoolean("enabled",false)||AutoSyncCoordinator.minutes(c)==0||blocked(p.getString("status","off"))||(!force&&p.getInt("queryVersion",0)==GmailReceipt.QUERY_VERSION&&System.currentTimeMillis()-p.getLong("lastAttempt",0)<5*60000L))return false;
         long g=begin();if(g<0)return false;
         synchronized(GmailConnector.class){if(!current(g))return false;if(done!=null){jobGeneration=g;completion=done;}}
         p.edit().putLong("lastAttempt",System.currentTimeMillis()).apply();progress(c,g,"auth");
@@ -122,6 +123,12 @@ final class GmailConnector {
             }).addOnFailureListener(e->authFailed(c,g,e,done));
         }catch(RuntimeException e){authFailed(c,g,e,done);}
         return true;
+    }
+    // Continue bounded pages only while the visible app is polling; no consent prompts.
+    static void continueIfMore(Context c){
+        SharedPreferences p=prefs(c);
+        if("more".equals(p.getString("status",""))&&System.currentTimeMillis()-p.getLong("lastAttempt",0)>=3000L)
+            silent(c,true,null);
     }
     private static void receive(Context c,long g,AuthorizationResult result,boolean interactive,Runnable done){
         String token=result.getAccessToken();
@@ -165,10 +172,18 @@ final class GmailConnector {
             if(!old.isEmpty()&&!old.equals(pin))return "account_mismatch";
             if(interactive&&!p.edit().putBoolean("enabled",true).putString("accountHash",pin).putString("status","syncing").putLong("lastAttempt",System.currentTimeMillis()).commit())return "storage_error";
             if(!p.getBoolean("enabled",false))return "off";
+            // Expand the past-30-day search once, keeping the original account pin,
+            // queued records and stable message identities intact across upgrades.
+            if(p.getInt("queryVersion",0)!=GmailReceipt.QUERY_VERSION){
+                if(!p.edit().putInt("queryVersion",GmailReceipt.QUERY_VERSION).remove("scanAnchor").remove("scanStart").remove("page").remove("completedAnchor")
+                    .remove("scanCount").remove("matchCount").remove("saveCount").commit())return "storage_error";
+            }
             schedule(c);
             anchor=p.getLong("scanAnchor",0);start=p.getLong("scanStart",0);page=p.getString("page","");
             if(anchor<=0||start<=0){anchor=System.currentTimeMillis();long completed=p.getLong("completedAnchor",0);start=completed<=0?anchor-30*DAY:Math.max(anchor-30*DAY,completed-DAY);page="";}
-            if(!p.edit().putLong("scanAnchor",anchor).putLong("scanStart",start).putString("page",page).commit())return "storage_error";
+            SharedPreferences.Editor window=p.edit().putLong("scanAnchor",anchor).putLong("scanStart",start).putString("page",page);
+            if(p.getLong("scanAnchor",0)<=0)window.putInt("scanCount",0).putInt("matchCount",0).putInt("saveCount",0);
+            if(!window.commit())return "storage_error";
         }
         // Process one bounded page per run; fixed window and persisted cursor avoid starving old messages.
         long after=start/1000;
@@ -179,6 +194,7 @@ final class GmailConnector {
         catch(HttpFailure e){if(e.code==400&&!page.isEmpty()){synchronized(GmailConnector.class){if(current(g))p.edit().putString("page","").commit();}return "cursor_retry";}throw e;}
         JSONArray rows=list.optJSONArray("messages");if(rows==null)rows=new JSONArray();
         if(rows.length()>25)return "retry";
+        int matched=0,savedCount=0;
         for(int i=0;i<rows.length();i++){
             if(!current(g))return "off";
             String id=rows.getJSONObject(i).getString("id");if(!id.matches("[A-Za-z0-9_-]{1,128}"))return "retry";
@@ -197,13 +213,15 @@ final class GmailConnector {
                 if(!current(g))return "off";
                 ReceiptInbox.Result saved=ReceiptInbox.addGmail(c,r,"gmail:"+pin+":"+id,time);
                 if(saved==ReceiptInbox.Result.FULL)return "full";
+                matched++;if(saved==ReceiptInbox.Result.SAVED)savedCount++;
                 if(saved!=ReceiptInbox.Result.SAVED&&saved!=ReceiptInbox.Result.DUPLICATE){progress(c,g,"save");return "storage_error";}
             }
         }
         String next=list.optString("nextPageToken","");
         synchronized(GmailConnector.class){
             if(!current(g))return "off";
-            SharedPreferences.Editor edit=p.edit().putLong("scanAnchor",next.isEmpty()?0:anchor).putString("page",next).putLong("lastSuccess",System.currentTimeMillis());
+            SharedPreferences.Editor edit=p.edit().putLong("scanAnchor",next.isEmpty()?0:anchor).putString("page",next).putLong("lastSuccess",System.currentTimeMillis())
+                .putInt("scanCount",p.getInt("scanCount",0)+rows.length()).putInt("matchCount",p.getInt("matchCount",0)+matched).putInt("saveCount",p.getInt("saveCount",0)+savedCount);
             if(next.isEmpty())edit.putLong("completedAnchor",anchor).remove("scanStart");
             if(next.length()>4096)return "retry";
             if(!edit.commit()){progress(c,g,"save");return "storage_error";}

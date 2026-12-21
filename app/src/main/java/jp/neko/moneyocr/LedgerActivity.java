@@ -147,6 +147,7 @@ public final class LedgerActivity extends Activity {
                 case "logo": startLogo(id,reply);break;
                 case "statement": startStatement(id,msg.optString("data"),reply);break;
                 case "gmailStatus":
+                    GmailConnector.continueIfMore(this);
                     send(reply,GmailConnector.snapshot(this).put("id",id).toString());break;
                 case "gmailConnect":
                     if(busy()){error(reply,id,"別の処理が実行中です。");break;}

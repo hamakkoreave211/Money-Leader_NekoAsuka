@@ -6,7 +6,7 @@ final class GmailDiagnostics {
         switch(code){
             case "auth":return "Google認可";
             case "profile":return "アカウント確認";
-            case "list":return "Amazonメール検索";
+            case "list":return "取引メール検索";
             case "message":return "明細の取得";
             case "save":return "明細保存";
             case "schedule":return "定期取得";

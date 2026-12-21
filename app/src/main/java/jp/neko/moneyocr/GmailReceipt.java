@@ -1,23 +1,105 @@
 package jp.neko.moneyocr;
 
+import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Restrict the first actual API adapter to Amazon transactional mail, never financial proof. */
+/** Header/preview transaction classifier. Mail is never payment proof, even from a recognized sender. */
 final class GmailReceipt {
-    static final String QUERY="from:(amazon.co.jp) {subject:注文 subject:領収書 subject:返金} -in:spam -in:trash";
-    private static final Pattern ADDRESS=Pattern.compile("^(?:[^<>]*<)?([A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z0-9-]+)>?$");
-    private static final Pattern SUBJECT=Pattern.compile("注文|領収書|返金");
-    private static final Pattern REJECT=Pattern.compile("認証|確認コード|承認コード|ワンタイム|ログイン|パスワード|セキュリティ|不正利用|本人確認|暗証|クーポン|キャンペーン|広告|セール|おすすめ|発送|配送|配達|verification|password|passcode|security|otp",Pattern.CASE_INSENSITIVE);
+    static final int QUERY_VERSION=2;
+    static final String QUERY="{subject:注文 subject:購入 subject:領収書 subject:支払い subject:支払 subject:決済 subject:請求 subject:返金 subject:払い戻し subject:チャージ subject:ポイント付与 subject:ご利用 subject:利用明細 subject:入金 subject:振込 subject:引落 subject:receipt subject:invoice subject:refund subject:purchase subject:\"order confirmation\" subject:\"payment confirmation\" subject:\"payment received\" subject:\"top up\"} -in:spam -in:trash -in:sent -in:drafts";
+    private static final Pattern ADDRESS=Pattern.compile("^(?:([^<>]*)<)?([A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z0-9-]+)>?$");
+    private static Pattern p(String s){return Pattern.compile(s,Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);}
+    private static boolean has(Pattern p,String s){return p.matcher(s).find();}
+    private static final Pattern SECURITY=p("認証|確認コード|承認コード|ワンタイム|ログインコード|ログイン通知|パスワード|セキュリティ|不正利用|本人確認|暗証|verification|password|passcode|security alert|one.time code|sign.in|otp");
+    private static final Pattern FAILED=p("注文(?:が|を)キャンセル(?:されました|しました)|決済(?:が)?失敗(?:しました|しました。)|支払(?:い)?(?:が)?失敗(?:しました|しました。)|payment (?:has failed|was declined)|order (?:was|has been) cancel[l]?ed");
+    private static final Pattern REJECT=p("クーポン|キャンペーン|広告|セール|おすすめ|特価|値下げ|発売|販売開始|抽選|発送|配送|配達|売れました|購入されました|出品|買取査定|落札されました|キャンセル|取り消し|取消|決済失敗|支払い失敗|未完了|支払い方法変更|promotion|coupon|campaign|shipping|dispatch|delivery update|your item sold|listing|cancelled|canceled|payment failed|declined");
+    private static final Pattern ORDER=p("注文(?:の確認|確認|完了|確定|受付|を受け付け|を承り|しました)|ご注文(?:ありがとう|を確認|の確認|内容)|購入(?:完了|しました|の確認)|ご購入(?:ありがとう|の確認)|order (?:confirmed|confirmation|received|placed)|thank you for your order|purchase (?:complete|confirmation)");
+    private static final Pattern PAYMENT=p("領収書|支払(?:い)?(?:が|を)?(?:完了|しました|されました|のお知らせ)|決済(?:が|を)?(?:完了|しました|されました|のお知らせ)|ご利用(?:内容)?(?:のお知らせ|がありました|通知|明細)|利用明細|receipt|payment (?:confirmation|complete|successful|received)|paid successfully");
+    private static final Pattern REFUND=p("返金(?:が|を)?(?:完了|されました|しました|のお知らせ)|払い戻し(?:が|を)?(?:完了|されました|のお知らせ)|refund(?:ed| complete| processed| confirmation)");
+    private static final Pattern CHARGE=p("チャージ(?:が|を)?(?:完了|しました|されました|のお知らせ)|top.?up (?:complete|successful|confirmation)");
+    private static final Pattern BILL=p("請求(?:書|額|金額|確定|のお知らせ|明細)|お支払い(?:期限|予定)|invoice|bill(?:ing)? statement|payment due");
+    private static final Pattern POINT=p("ポイント(?:が)?(?:付与|獲得|還元)(?:されました|しました|完了|のお知らせ)|points (?:earned|awarded)");
+    private static final Pattern BANK=p("入金(?:のお知らせ|確認|通知|されました)|振込(?:のお知らせ|受付|完了)|引落(?:し)?(?:のお知らせ|結果)");
+    private static final Pattern OTHER_AMOUNT=p("(?:注文合計|注文金額|合計金額|支払い金額|お支払い金額|決済金額|支払金額|ご利用金額|利用金額|返金金額|返金額|請求金額|請求額|チャージ金額|入金額|振込金額|引落金額|total|amount paid|refund amount)\\s*[:：]\\s*(?:[¥￥]\\s*[0-9][0-9,]*|[0-9][0-9,]*\\s*円)");
+    // Domains identify the provider, not the authenticity of an individual message.
+    private static boolean domain(String a,String d){return a.equals(d)||a.endsWith("."+d);}
+    private static boolean any(String a,String... ds){for(String d:ds)if(domain(a,d))return true;return false;}
+    private static boolean brand(String t,String re){return has(p(re),t);}
+    private static String service(String address,String title,String preview){
+        String d=address.substring(address.lastIndexOf('@')+1), t=title+" "+preview;
+        if(domain(d,"amazon.co.jp"))return "Amazon";
+        if(domain(d,"paidy.com"))return "Paidy";
+        if(address.equals("googleplay-noreply@google.com"))return "Google Play";
+        if(domain(d,"uber.com"))return brand(t,"uber eats|ウーバーイーツ|レストラン.*注文|お料理.*注文")?"Uber Eats":null;
+        if(domain(d,"mercari.jp"))return brand(title,"メルペイ|merpay")?"メルペイ":"メルカリ";
+        if(domain(d,"merpay.com"))return "メルペイ";
+        if(domain(d,"paypay.ne.jp"))return "PayPay";
+        if(domain(d,"rakuten.co.jp")){
+            if(brand(title,"楽天ペイ|rakuten pay"))return "楽天ペイ";
+            if(brand(title,"楽天edy|rakuten edy"))return "楽天Edy";
+            if(address.equals("order@rakuten.co.jp")||domain(d,"rms.rakuten.co.jp")||brand(title,"楽天市場"))return "楽天市場";
+            return null;
+        }
+        if(domain(d,"yahoo.co.jp")){
+            if(brand(title,"yahoo[!！]?\\s*フリマ|paypayフリマ"))return "Yahoo!フリマ";
+            if(address.equals("shopping-order-master@mail.yahoo.co.jp")||brand(title,"yahoo[!！]?\\s*(?:japan\\s*)?ショッピング"))return "Yahoo!ショッピング";
+            return null;
+        }
+        if(any(d,"nttdocomo.com","docomo.ne.jp")&&brand(title,"d払い"))return "d払い";
+        if(any(d,"au.com","kddi.com")&&brand(title,"au\\s*pay"))return "au PAY";
+        if(any(d,"jreast.co.jp","mobilesuica.com")&&brand(title,"suica"))return "Suica";
+        if(domain(d,"westjr.co.jp")&&brand(title,"icoca"))return "ICOCA";
+        if(domain(d,"pasmo.co.jp")&&brand(title,"pasmo"))return "PASMO";
+        if(domain(d,"waon.net"))return "WAON";
+        if(domain(d,"nanaco-net.jp"))return "nanaco";
+        if(domain(d,"famipay.jp")||domain(d,"family.co.jp")&&brand(title,"ファミペイ|famipay"))return "FamiPay";
+        if(domain(d,"edy.jp"))return "楽天Edy";
+        if(domain(d,"quicpay.jp"))return "QUICPay";
+        if(domain(d,"monotaro.com"))return "モノタロウ";
+        if(domain(d,"suruga-ya.jp"))return "駿河屋";
+        if(domain(d,"joshin.co.jp"))return "Joshin web";
+        if(domain(d,"abc-mart.co.jp"))return "ABC-MART";
+        if(any(d,"bookoff.co.jp","bookoffonline.co.jp"))return "ブックオフ";
+        if(domain(d,"mcdonalds.co.jp"))return "マクドナルド";
+        if(domain(d,"sej.co.jp"))return "セブンイレブン";
+        if(domain(d,"kfc.co.jp"))return "ケンタッキーフライドチキン";
+        if(domain(d,"evastore.jp"))return "EVANGELION STORE";
+        return null;
+    }
+    private static final Pattern KNOWN_BRAND=p("amazon|アマゾン|paidy|ペイディ|paypay|ペイペイ|uber|ウーバー|メルカリ|mercari|メルペイ|merpay|楽天|rakuten|yahoo|google play|グーグルプレイ|d払い|au pay|suica|icoca|pasmo|waon|nanaco|famipay|ファミペイ|quicpay|monotaro|モノタロウ|駿河屋|suruga|joshin|abc-mart|bookoff|ブックオフ|mcdonald|マクドナルド|セブンイレブン|セブン-イレブン|kfc|ケンタッキー|ホビーセンターカトー|kato-online|evangelion|evastore|タグアーツ");
+    private static String event(String s){
+        if(has(REFUND,s))return "返金";
+        if(has(CHARGE,s))return "チャージ";
+        if(has(BILL,s))return "請求・支払予定";
+        if(has(POINT,s))return "ポイント";
+        boolean order=has(ORDER,s),pay=has(PAYMENT,s);
+        if(order&&pay)return "要確認";
+        if(order)return "注文";
+        if(pay)return "支払い";
+        if(has(BANK,s))return "要確認"; // receipt != confirmed bank movement
+        return null;
+    }
     static ReceiptCandidate parse(String from,String subject,String snippet){
         if(from==null||subject==null||from.length()>500||subject.length()>500||snippet==null||snippet.length()>4000)return null;
         Matcher m=ADDRESS.matcher(from.trim());if(!m.matches())return null;
-        String address=m.group(1).toLowerCase(Locale.ROOT);
-        if(!address.endsWith("@amazon.co.jp")&&!address.endsWith(".amazon.co.jp"))return null;
-        if(!SUBJECT.matcher(subject).find()||REJECT.matcher(subject).find()||REJECT.matcher(snippet).find())return null;
-        ReceiptCandidate c=ReceiptCandidate.fromNotification("com.google.android.gm","Amazon "+subject,snippet);
-        if(c==null||!"Amazon".equals(c.service)||c.transactionHash!=null||!java.util.Arrays.asList("注文","支払い","返金").contains(c.event))return null;
-        return c;
+        String address=m.group(2).toLowerCase(Locale.ROOT);
+        String title=Normalizer.normalize(subject,Normalizer.Form.NFKC),preview=Normalizer.normalize(snippet,Normalizer.Form.NFKC);
+        if(has(SECURITY,title)||has(SECURITY,preview)||has(REJECT,title)||has(FAILED,preview))return null;
+        String type=event(title);
+        if(type==null)return null;
+        String service=service(address,title,preview);
+        if(service==null){
+            // Do not promote spoofed/ambiguous known brands or general mail.
+            if(has(KNOWN_BRAND,from+" "+title)||!has(OTHER_AMOUNT,preview))return null;
+            service="その他";
+        }
+        ReceiptCandidate candidate=ReceiptCandidate.fromGmailReference(service,type,title,preview);
+        if(candidate==null||candidate.transactionHash!=null)return null;
+        // A generic candidate must have an unambiguous amount, except bank-like notices
+        // which are explicitly held as unknown. Never infer from arbitrary mail.
+        if(service.equals("その他")&&candidate.amount==null&&!type.equals("要確認"))return null;
+        return candidate;
     }
 }

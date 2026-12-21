@@ -23,9 +23,9 @@ final class ReceiptCandidate {
         }
     }
     static final Map<String,Source> SOURCES;
-    static final String[] SERVICES={"PayPay","Amazon","Paidy","Uber Eats","メルペイ","楽天ペイ","d払い","Google Play","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","ICOCA","PASMO","WAON","nanaco","FamiPay","楽天Edy","QUICPay","iD","その他"};
-    private static final Set<String> PURCHASE_SERVICES=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工")));
-    private static final Set<String> EXPANDED_SERVICES=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","ICOCA","PASMO","WAON","nanaco","FamiPay","楽天Edy","QUICPay","iD")));
+    static final String[] SERVICES={"PayPay","Amazon","Paidy","Uber Eats","メルペイ","楽天ペイ","d払い","Google Play","楽天市場","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","ICOCA","PASMO","WAON","nanaco","FamiPay","楽天Edy","QUICPay","iD","その他"};
+    private static final Set<String> PURCHASE_SERVICES=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("楽天市場","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工")));
+    private static final Set<String> EXPANDED_SERVICES=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("楽天市場","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","ICOCA","PASMO","WAON","nanaco","FamiPay","楽天Edy","QUICPay","iD")));
     static {
         Map<String,Source> m=new LinkedHashMap<>();
         add(m,"jp.ne.paypay.android.app","PayPay","PayPay",false);
@@ -177,6 +177,25 @@ final class ReceiptCandidate {
         String id=hash((service.equals("PayPay")?"paypay:":"wallet:"+service+":")+number);
         if(service.equals("PayPay"))candidate.referenceHash=id;
         return candidate.withProof(id,date,time,shop.trim().replaceAll("\\s+"," "),method);
+    }
+    /** Gmail API receipts are reference-only even when a payment identifier is present. */
+    static ReceiptCandidate fromGmailReference(String service,String event,String subject,String preview){
+        if(!validService(service))return null;
+        String text=normalized(subject)+"\n"+normalized(preview);
+        Long value="要確認".equals(event)?null:referenceAmount(event,text);
+        ReceiptCandidate r=new ReceiptCandidate(service,event,"Gmail API（取引メール）",value,hash(text));
+        details(r,text);
+        if("Amazon".equals(service)&&"注文".equals(event))
+            r.orderId=field(text,"注文番号|注文ID","[0-9]{3}-[0-9]{7}-[0-9]{7}");
+        if(PURCHASE_SERVICES.contains(service)&&"注文".equals(event)){
+            String order=field(text,"注文番号|注文ID|購入ID|注文識別番号","[A-Za-z0-9][A-Za-z0-9._-]{5,127}");
+            if(order!=null)r.purchaseHash=hash("purchase:"+service+":"+order);
+        }
+        if("PayPay".equals(service)&&"支払い".equals(event)){
+            String id=field(text,"取引番号","[A-Za-z0-9-]{8,128}");
+            if(id!=null)r.referenceHash=hash("paypay:"+id);
+        }
+        return r;
     }
     private static Long explicitNonnegative(String raw){
         if(raw==null)return null;

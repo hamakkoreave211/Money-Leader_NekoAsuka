@@ -1,4 +1,4 @@
-name: Build Ver.1.0.77 Gmail connection diagnostics APK
+name: Build Ver.1.0.78 Gmail connection diagnostics APK
 on:
   workflow_dispatch:
   push:
@@ -34,7 +34,7 @@ jobs:
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.77-kato-preview
+          name: ledger-v1.0.78-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
       - name: Test receipt metadata (Java)
@@ -52,13 +52,13 @@ jobs:
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.77-gmail-unsigned
+          name: ledger-v1.0.78-gmail-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.77-offline-apksigner
+          name: ledger-v1.0.78-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
       - name: Compile native PDF smoke test
