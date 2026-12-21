@@ -104,10 +104,12 @@ final class GmailConnector {
         try{receive(a.getApplicationContext(),g,Identity.getAuthorizationClient(a).getAuthorizationResultFromIntent(data),true,null);}
         catch(ApiException|RuntimeException e){authFailed(a,g,e,null);}
     }
-    static synchronized void disconnect(Context c){
+    static synchronized boolean disconnect(Context c){
         generation++;running=false;awaitingConsent=false;jobGeneration=-1;Runnable done=completion;completion=null;if(done!=null)done.run();
         // Retain the account pin and staged records so a different account cannot mix transactions.
-        prefs(c).edit().putBoolean("enabled",false).putString("status","off").remove("diagnostic").commit();schedule(c);
+        // Do not report a durable stop if persistence failed.
+        boolean saved=prefs(c).edit().putBoolean("enabled",false).putString("status","off").remove("diagnostic").commit();
+        schedule(c);return saved;
     }
     static void stopJob(Context c){synchronized(GmailConnector.class){if(running&&jobGeneration==generation){generation++;running=false;jobGeneration=-1;completion=null;prefs(c).edit().putString("status","retry").putString("diagnostic",GmailDiagnostics.failure("schedule","job")).apply();}}}
     static boolean silent(Context context,boolean force,Runnable done){
@@ -125,11 +127,16 @@ final class GmailConnector {
         }catch(RuntimeException e){authFailed(c,g,e,done);}
         return true;
     }
-    // Continue bounded pages only while the visible app is polling; no consent prompts.
+    // Continue bounded pages and recover after the ledger drains a full inbox.
+    // No consent prompt or repeated fetch while the pending queue remains full.
     static void continueIfMore(Context c){
-        SharedPreferences p=prefs(c);
-        if("more".equals(p.getString("status",""))&&System.currentTimeMillis()-p.getLong("lastAttempt",0)>=3000L)
-            silent(c,true,null);
+        SharedPreferences p=prefs(c);String status=p.getString("status","");
+        if(!p.getBoolean("enabled",false)||AutoSyncCoordinator.minutes(c)==0||System.currentTimeMillis()-p.getLong("lastAttempt",0)<3000L)return;
+        if("more".equals(status)){silent(c,true,null);return;}
+        if("full".equals(status)){
+            try{if(ReceiptInbox.gmailList(c).length()<ReceiptInbox.LIMIT)silent(c,true,null);}
+            catch(JSONException ignored){/* Retain the queue; snapshot reports the storage error. */}
+        }
     }
     private static void receive(Context c,long g,AuthorizationResult result,boolean interactive,Runnable done){
         String token=result.getAccessToken();
@@ -193,9 +200,19 @@ final class GmailConnector {
         JSONObject list;progress(c,g,"list");
         // The list response contains only IDs; avoid optional partial-response field masks.
         try{list=get("messages?maxResults=25&includeSpamTrash=false&q="+enc(query)+(page.isEmpty()?"":"&pageToken="+enc(page)),token);}
-        catch(HttpFailure e){if(e.code==400&&!page.isEmpty()){synchronized(GmailConnector.class){if(current(g))p.edit().putString("page","").commit();}return "cursor_retry";}throw e;}
-        JSONArray rows=list.optJSONArray("messages");if(rows==null)rows=new JSONArray();
-        if(rows.length()>25)return "retry";
+        catch(HttpFailure e){if(e.code==400&&!page.isEmpty()){synchronized(GmailConnector.class){if(!current(g))return "off";if(!p.edit().putString("page","").commit())return "storage_error";}return "cursor_retry";}throw e;}
+        JSONArray rows=list.optJSONArray("messages");
+        // No messages field is a valid empty search. A present but non-array
+        // value or malformed page cursor must not silently advance the window.
+        if(rows==null){if(list.has("messages"))throw new JSONException("messages");rows=new JSONArray();}
+        if(rows.length()>25)throw new JSONException("messages");
+        Object nextValue=list.opt("nextPageToken");
+        if(list.has("nextPageToken")&&(!(nextValue instanceof String)||((String)nextValue).length()>4096))throw new JSONException("cursor");
+        String next=nextValue instanceof String?(String)nextValue:"";
+        if(!page.isEmpty()&&page.equals(next)){
+            synchronized(GmailConnector.class){if(!current(g))return "off";if(!p.edit().putString("page","").commit())return "storage_error";}
+            return "cursor_retry";
+        }
         int matched=0,savedCount=0,bodyCount=0;
         Set<String> known=ReceiptInbox.knownGmail(c);
         for(int i=0;i<rows.length();i++){
@@ -206,13 +223,13 @@ final class GmailConnector {
             // First classify using only metadata. The second read is strictly candidate-gated.
             try{msg=get("messages/"+id+"?format=metadata&metadataHeaders=From&metadataHeaders=Subject",token);}
             catch(HttpFailure e){if(e.code==404)continue;throw e;}
-            JSONObject payload=msg.optJSONObject("payload");if(payload==null)continue;
-            JSONArray headers=payload.optJSONArray("headers");if(headers==null)continue;
+            JSONObject payload=msg.optJSONObject("payload");if(payload==null)throw new JSONException("metadata payload");
+            JSONArray headers=payload.optJSONArray("headers");if(headers==null)throw new JSONException("metadata headers");
             String from="",subject="";
             for(int j=0;j<headers.length();j++){JSONObject h=headers.getJSONObject(j);String n=h.optString("name");if("From".equalsIgnoreCase(n))from=h.optString("value");if("Subject".equalsIgnoreCase(n))subject=h.optString("value");}
             ReceiptCandidate r=GmailReceipt.parse(from,subject,msg.optString("snippet",""));
             if(r==null)continue;
-            long time=msg.optLong("internalDate",0);if(time<=0||time>System.currentTimeMillis()+DAY)continue;
+            long time=msg.optLong("internalDate",0);if(time<=0||time>System.currentTimeMillis()+DAY)throw new JSONException("internal date");
             if(GmailReceipt.needsBody(r)&&current(g)){
                 progress(c,g,"body");
                 try{
@@ -235,13 +252,11 @@ final class GmailConnector {
                 if(saved!=ReceiptInbox.Result.SAVED&&saved!=ReceiptInbox.Result.DUPLICATE){progress(c,g,"save");return "storage_error";}
             }
         }
-        String next=list.optString("nextPageToken","");
         synchronized(GmailConnector.class){
             if(!current(g))return "off";
             SharedPreferences.Editor edit=p.edit().putLong("scanAnchor",next.isEmpty()?0:anchor).putString("page",next).putLong("lastSuccess",System.currentTimeMillis())
                 .putInt("scanCount",p.getInt("scanCount",0)+rows.length()).putInt("matchCount",p.getInt("matchCount",0)+matched).putInt("saveCount",p.getInt("saveCount",0)+savedCount).putInt("bodyCount",p.getInt("bodyCount",0)+bodyCount);
             if(next.isEmpty())edit.putLong("completedAnchor",anchor).remove("scanStart");
-            if(next.length()>4096)return "retry";
             if(!edit.commit()){progress(c,g,"save");return "storage_error";}
         }
         return next.isEmpty()?"ready":"more";
