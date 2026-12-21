@@ -2,7 +2,7 @@ name: Build Ver.1.0.84 cross-channel receipt reconciliation APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-migration-v2, ledger-v84-reconciliation-hardening]
+    branches: [ledger-migration-v2, ledger-v84-reconciliation-hardening, ledger-v84-native-cpp-candidate]
 permissions:
   contents: read
 jobs:
@@ -19,7 +19,7 @@ jobs:
           gradle-version: '8.9'
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.22.1'
           log-accepted-android-sdk-licenses: 'false'
       - name: Prepare bundled Japanese handwriting font
         run: |
@@ -37,14 +37,23 @@ jobs:
           name: ledger-v1.0.84-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
+      - name: Test native C++ amount parser and JNI
+        run: |
+          mkdir -p "$RUNNER_TEMP/ledger-native-test"
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/native_amount_test.cpp -o "$RUNNER_TEMP/ledger-native-test/amount-test"
+          "$RUNNER_TEMP/ledger-native-test/amount-test"
+          g++ -std=c++17 -O2 -shared -fPIC -Wall -Wextra -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" app/src/main/cpp/ledger_native.cpp -o "$RUNNER_TEMP/ledger-native-test/libledger_native.so"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/ledger-native-test" app/src/main/java/jp/neko/moneyocr/LedgerNative.java tests/LedgerNativeTest.java
+          java -cp "$RUNNER_TEMP/ledger-native-test" jp.neko.moneyocr.LedgerNativeTest
+          java -Djava.library.path="$RUNNER_TEMP/ledger-native-test" -cp "$RUNNER_TEMP/ledger-native-test" jp.neko.moneyocr.LedgerNativeTest --native
       - name: Test receipt metadata (Java)
         run: |
           mkdir -p "$RUNNER_TEMP/receipt-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/receipt-tests" app/src/main/java/jp/neko/moneyocr/ReceiptCandidate.java app/src/main/java/jp/neko/moneyocr/GmailReceipt.java app/src/main/java/jp/neko/moneyocr/GmailDetails.java app/src/main/java/jp/neko/moneyocr/GmailBodyText.java app/src/main/java/jp/neko/moneyocr/DeliveryMail.java tests/GmailDetailsTest.java tests/ReceiptCandidateTest.java tests/GmailReceiptTest.java app/src/main/java/jp/neko/moneyocr/GmailDiagnostics.java tests/GmailDiagnosticsTest.java
-          java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.ReceiptCandidateTest
-          java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.GmailReceiptTest
-          java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.GmailDetailsTest
-          java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.GmailDiagnosticsTest
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/receipt-tests" app/src/main/java/jp/neko/moneyocr/LedgerNative.java app/src/main/java/jp/neko/moneyocr/ReceiptCandidate.java app/src/main/java/jp/neko/moneyocr/GmailReceipt.java app/src/main/java/jp/neko/moneyocr/GmailDetails.java app/src/main/java/jp/neko/moneyocr/GmailBodyText.java app/src/main/java/jp/neko/moneyocr/DeliveryMail.java tests/GmailDetailsTest.java tests/ReceiptCandidateTest.java tests/GmailReceiptTest.java app/src/main/java/jp/neko/moneyocr/GmailDiagnostics.java tests/GmailDiagnosticsTest.java
+          java -Djava.library.path="$RUNNER_TEMP/ledger-native-test" -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.ReceiptCandidateTest
+          java -Djava.library.path="$RUNNER_TEMP/ledger-native-test" -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.GmailReceiptTest
+          java -Djava.library.path="$RUNNER_TEMP/ledger-native-test" -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.GmailDetailsTest
+          java -Djava.library.path="$RUNNER_TEMP/ledger-native-test" -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.GmailDiagnosticsTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/receipt-tests" app/src/main/java/jp/neko/moneyocr/OfficialConnections.java app/src/main/java/jp/neko/moneyocr/AutoSyncPolicy.java tests/OfficialConnectionsTest.java
           java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.OfficialConnectionsTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/receipt-tests" app/src/main/java/jp/neko/moneyocr/BackupIntegrity.java tests/BackupIntegrityTest.java
