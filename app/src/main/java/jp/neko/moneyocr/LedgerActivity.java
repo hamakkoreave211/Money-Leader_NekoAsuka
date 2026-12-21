@@ -34,7 +34,7 @@ import java.util.LinkedHashSet;
 public final class LedgerActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String PAGE = ORIGIN + "/assets/index.html";
-    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206, OPEN_SAVED_PDF = 207, CHAT_SYNC_DOCUMENT = 209, AUTO_DELTA_DOCUMENT = 210;
+    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206, OPEN_SAVED_PDF = 207, CHAT_SYNC_DOCUMENT = 209, AUTO_DELTA_DOCUMENT = 210, AUTO_BACKUP_DOCUMENT = 211;
     private static final int MAX_BACKUP = BackupIntegrity.MAX_BYTES;
     private static final int MAX_IMPORT = 5 * 1024 * 1024;
     private WebView web;
@@ -51,6 +51,8 @@ public final class LedgerActivity extends Activity {
     private JavaScriptReplyProxy chatLinkReply;
     private String autoDeltaId;
     private JavaScriptReplyProxy autoDeltaReply;
+    private String autoBackupId, autoBackupJson;
+    private JavaScriptReplyProxy autoBackupReply;
     private String pdfId;
     private ReportPdf pdfReport;
     private JavaScriptReplyProxy pdfReply;
@@ -136,7 +138,7 @@ public final class LedgerActivity extends Activity {
             send(reply,new JSONObject().put("id",id).put("opened",true).put("mode","browser").toString());
         }catch(JSONException|RuntimeException e){error(reply,id,"公式サイト・アプリを開けませんでした。");}
     }
-    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||openPdfId!=null||logoId!=null||statementId!=null||chatLinkId!=null||autoDeltaId!=null||writing; }
+    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||openPdfId!=null||logoId!=null||statementId!=null||chatLinkId!=null||autoDeltaId!=null||autoBackupId!=null||writing; }
     private void handle(String raw, JavaScriptReplyProxy reply) {
         String id = null;
         try {
@@ -158,6 +160,19 @@ public final class LedgerActivity extends Activity {
                         send(reply,new JSONObject().put("id",id).put("verified",true).put("checks",checks).toString());
                     }catch(RuntimeException|LinkageError e){error(reply,id,"Rust照合エンジンの確認に失敗しました。");}
                     break;
+                case "autoBackupConnect":
+                    if(busy()||!(msg.opt("data") instanceof String)||msg.optString("data").isEmpty()||msg.optString("data").getBytes(StandardCharsets.UTF_8).length>MAX_BACKUP){error(reply,id,"バックアップの許可または容量を確認してください。");break;}
+                    autoBackupId=id;autoBackupReply=reply;autoBackupJson=msg.optString("data");
+                    Intent autoBackupPick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"})
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                    try{startActivityForResult(autoBackupPick,AUTO_BACKUP_DOCUMENT);}
+                    catch(RuntimeException e){autoBackupId=null;autoBackupReply=null;autoBackupJson=null;error(reply,id,"自動バックアップ先を選択できませんでした。");}
+                    break;
+                case "autoBackupStatus": case "autoBackupDisconnect": case "autoBackupSync":
+                    if(busy()){error(reply,id,"別の処理が実行中です。");break;}
+                    if("autoBackupSync".equals(type)&&(!(msg.opt("data") instanceof String)||msg.optString("data").isEmpty()||msg.optString("data").getBytes(StandardCharsets.UTF_8).length>MAX_BACKUP)){error(reply,id,"バックアップ形式・容量が不正です。");break;}
+                    runAutoBackup(id,reply,type,null,msg.optString("data"));break;
                 case "autoDeltaConnect":
                     if(busy()||!Boolean.TRUE.equals(msg.opt("data"))){error(reply,id,"自動反映の許可または他の処理をご確認ください。");break;}
                     autoDeltaId=id;autoDeltaReply=reply;
@@ -465,8 +480,36 @@ public final class LedgerActivity extends Activity {
             },"ledger-auto-delta-read").start();
         }catch(RuntimeException e){writing=false;error(reply,id,"自動反映の確認を開始できませんでした。");}
     }
+    private void runAutoBackup(String id,JavaScriptReplyProxy reply,String type,Uri uri,String json){
+        writing=true;
+        try{
+            new Thread(()->{
+                try{
+                    JSONObject v;
+                    switch(type){
+                        case "autoBackupConnect": v=AutoBackupLink.connect(this,uri,json);break;
+                        case "autoBackupSync": v=AutoBackupLink.sync(this,json);break;
+                        case "autoBackupDisconnect": v=AutoBackupLink.disconnect(this);break;
+                        default:v=AutoBackupLink.status(this);break;
+                    }
+                    String output=v.put("id",id).toString();
+                    runOnUiThread(()->{writing=false;send(reply,output);});
+                }catch(Exception e){
+                    runOnUiThread(()->{writing=false;error(reply,id,"自動バックアップを確認できません。現在の台帳と同じ正式JSON・書込許可をご確認ください。");});
+                }
+            },"ledger-auto-backup").start();
+        }catch(RuntimeException e){writing=false;error(reply,id,"自動バックアップを開始できませんでした。");}
+    }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==AUTO_BACKUP_DOCUMENT){
+            String id=autoBackupId,json=autoBackupJson;JavaScriptReplyProxy reply=autoBackupReply;autoBackupId=null;autoBackupReply=null;autoBackupJson=null;
+            if(id==null||json==null)return;
+            if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"自動バックアップ先の選択を中止しました。");return;}
+            int grants=data.getFlags();
+            if((grants&Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==0||(grants&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0){error(reply,id,"選択した保存先は読み書きできません。");return;}
+            runAutoBackup(id,reply,"autoBackupConnect",data.getData(),json);return;
+        }
         if(request==AUTO_DELTA_DOCUMENT){
             String id=autoDeltaId;JavaScriptReplyProxy reply=autoDeltaReply;autoDeltaId=null;autoDeltaReply=null;
             if(id==null)return;
