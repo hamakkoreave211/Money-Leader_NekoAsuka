@@ -349,9 +349,25 @@ function reconcile(s){
  for(const r of rs)if(!matched.has(r.id)&&!duplicates.has(r.id)&&!ambiguous.has(r.id))pending.add(r.id);
  return {matched,duplicates,ambiguous,pending};
 }
-function visibleRecords(s,period,service,includeShipping=false){
- const result=reconcile(s);
- return (s.notificationRecords||[]).filter(r=>displayDate(r).startsWith(period)&&(!service||r.service===service)&&(!result.matched.has(r.id)||includeShipping&&hasShipping(r))&&!result.duplicates.has(r.id)).map(r=>({...r,reconcileStatus:result.ambiguous.has(r.id)?'重複・相違の可能性／計上外':'通知参考／計上外'}));
+// Reclassify only an independently recorded official payment/refund with an
+// explicit, identical transaction ID. Never infer identity from amount/day.
+function paypayReviews(s){
+ const result=reconcile(s),official=new Set((s.paypayTransactions||[]).filter(r=>['支払い','返金'].includes(r.type)).map(r=>r.id)),reviews=new Map();
+ for(const r of s.notificationRecords||[]){
+  if(!result.ambiguous.has(r.id))continue;
+  const key=identity(r);if(!key.startsWith('paypay:'))continue;
+  const id=key.slice(7);if(!official.has(id))continue;
+  if(!reviews.has(id))reviews.set(id,[]);reviews.get(id).push(r.id);
+ }
+ for(const ids of reviews.values())ids.sort();
+ return reviews;
 }
-return {isPurchaseService:s=>purchaseServices.has(s),validRecords,plan,planInbox,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,hasShipping,shippingLabel,shippingEvidence,inferCategory,reconcile,walletPostings,paypayBalance};
+function visibleRecords(s,period,service,includeShipping=false){
+ const result=reconcile(s),official=new Map((s.paypayTransactions||[]).map(r=>['paypay:'+r.id,r]));
+ return (s.notificationRecords||[]).filter(r=>displayDate(r).startsWith(period)&&(!service||r.service===service)&&(!result.matched.has(r.id)||includeShipping&&hasShipping(r))&&!result.duplicates.has(r.id)).map(r=>{
+  const key=identity(r),p=official.get(key),conflict=result.ambiguous.has(r.id),linked=conflict&&p&&['支払い','返金'].includes(p.type);
+  return {...r,...(linked?{reviewRef:key}:{}),reconcileStatus:conflict?'重複・相違の可能性／計上外':'通知参考／計上外'};
+ });
+}
+return {isPurchaseService:s=>purchaseServices.has(s),validRecords,plan,planInbox,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,hasShipping,shippingLabel,shippingEvidence,inferCategory,reconcile,paypayReviews,walletPostings,paypayBalance};
 });
