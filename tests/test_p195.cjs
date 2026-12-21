@@ -924,6 +924,27 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('ledgerDetailLayout("送料【ヤマト運輸】（未確認）")'),'送料【ヤマト運輸】（未確認）');
  assert.equal(run('shippingMemo("送料無料")'),'送料無料');
  assert.equal(run('ledgerItemGroups({category:"趣味",amount:1500,items:[{name:"模型",amount:1000},{name:"送料",amount:500}]}).flatMap(g=>g.items).reduce((n,x)=>n+x.amount,0)'),1500);
+ // Regression: cross-channel conflicts surface in purchase/payment books and
+ // the report projection without any alteration of authoritative accounting.
+ const v85Hash=hash('paypay:synthetic-projection-conflict');
+ const v85Base={version:1,opening:2000,entries:[],bankAccounts:[],bankEntries:[],dataRevision:201,paypayTransactions:[{...ppRow,id:v85Hash}]};
+ const v85Mail={id:hash('projection-mail-85'),service:'PayPay',origin:'Gmail API（取引メール）',event:'支払い',amount:800,receivedAt:Date.parse('2026-12-04T10:18:00+09:00'),details:{paypayHash:v85Hash}};
+ const v85Device={...v85Mail,id:hash('projection-device-85'),origin:'PayPay',amount:900,details:{paypayHash:v85Hash,sourcePackage:'jp.ne.paypay.android.app'}};
+ c.v85Base=v85Base;c.v85Refs=[v85Mail,v85Device];
+ run('state=v85Base; commit(LedgerNotifications.plan(state,v85Refs).next,false,false)');
+ assert.equal(run('valid(JSON.parse(JSON.stringify(state)))'),true);
+ assert.equal(run('dataP(state)'),'P201');
+ for(const period of ['2026-12','2026']){
+  c.v85Period=period;
+  assert.equal(run('JSON.stringify(accounting(v85Base,v85Period).rows)'),run('JSON.stringify(accounting(state,v85Period).rows)'));
+ }
+ assert.equal(run('cashBalance(state)'),run('cashBalance(v85Base)'));
+ assert.equal(run('electronicRows(state,"2026-12","PayPay").payments'),800);
+ assert.equal(run('electronicRows(state,"2026-12","PayPay").rows.filter(r=>r.notificationReference&&r.status.includes("相違")).length'),2);
+ assert.equal(run('purchaseHistoryBook(state,"2026-12").rows.filter(r=>r.values[2].includes("相違・重複候補")).length'),2);
+ assert.equal(run('statementData(state,"2026-12").expense'),run('statementData(v85Base,"2026-12").expense'));
+ assert.equal(run('statementData(state,"2026-12").books.find(b=>b.title==="購入履歴（参考）").rows.filter(r=>r.values[2].includes("相違・重複候補")).length'),2);
+ console.log('PASS: explicit cross-channel conflict in payment/purchase/PDF projection, unchanged cash, monthly and yearly ledger, expense, saved P and valid backup');
  console.log('PASS: stage 7 idle cache, no ack when consent revoked, backup/restore exclusion, recovery');
  console.log('PASS: stage 6-D au PAY totals and wallet, order-only KATO purchase logo row, duplicate notice, backup and P');
  console.log('PASS: stage 5 Home/assets, service ledger, category, general ledger, purchase, PDF, backup and P consistency; cash untouched');
