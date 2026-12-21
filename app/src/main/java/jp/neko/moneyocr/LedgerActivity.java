@@ -34,7 +34,7 @@ import java.util.LinkedHashSet;
 public final class LedgerActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String PAGE = ORIGIN + "/assets/index.html";
-    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206, OPEN_SAVED_PDF = 207, CHAT_SYNC_DOCUMENT = 208;
+    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206, OPEN_SAVED_PDF = 207, CHAT_SYNC_DOCUMENT = 209;
     private static final int MAX_BACKUP = BackupIntegrity.MAX_BYTES;
     private static final int MAX_IMPORT = 5 * 1024 * 1024;
     private WebView web;
@@ -112,6 +112,7 @@ public final class LedgerActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         AutoSyncCoordinator.ensureScheduled(this);
+        ChatSyncScheduler.ensure(this);
         AutoSyncCoordinator.checkNotification(this,false);
         GmailConnector.schedule(this);GmailConnector.silent(this,false,null);
     }
@@ -150,6 +151,20 @@ public final class LedgerActivity extends Activity {
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                     try{startActivityForResult(chatPick,CHAT_SYNC_DOCUMENT);}
                     catch(RuntimeException e){chatLinkId=null;chatLinkReply=null;error(reply,id,"連携ファイルを選択できませんでした。");}
+                    break;
+                case "chatSyncStatus":
+                    try{send(reply,ChatSyncLink.snapshot(this).put("id",id).toString());}
+                    catch(Exception e){error(reply,id,"定期連携状態を確認できませんでした。");}
+                    break;
+                case "chatSyncConfigure":
+                    if(!(msg.opt("data") instanceof Boolean)){error(reply,id,"設定値が不正です。");break;}
+                    try{send(reply,ChatSyncLink.configure(this,(Boolean)msg.opt("data")).put("id",id).toString());}
+                    catch(Exception e){error(reply,id,"定期連携を設定できませんでした。");}
+                    break;
+                case "chatSyncTest":
+                    if(!ChatSyncScheduler.test(this)){error(reply,id,"バックグラウンド確認を予約できませんでした。");break;}
+                    try{send(reply,ChatSyncLink.snapshot(this).put("id",id).toString());}
+                    catch(Exception e){error(reply,id,"定期連携状態を確認できませんでした。");}
                     break;
                 case "chatSyncCheck": case "chatSyncDisconnect":
                     if(busy()){error(reply,id,"別の処理が実行中です。");break;}

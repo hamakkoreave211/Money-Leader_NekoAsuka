@@ -1,8 +1,8 @@
-name: Build Ver.1.0.86 cross-channel receipt reconciliation APK
+name: Build Ver.1.0.87 cross-channel receipt reconciliation APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-v86-chat-sync-candidate]
+    branches: [ledger-v87-periodic-chat-sync-candidate]
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.86-kato-preview
+          name: ledger-v1.0.87-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
       - name: Install pinned Rust compiler
@@ -63,17 +63,19 @@ jobs:
           java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.OfficialConnectionsTest
           javac -encoding UTF-8 -d "$RUNNER_TEMP/receipt-tests" app/src/main/java/jp/neko/moneyocr/BackupIntegrity.java tests/BackupIntegrityTest.java
           java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.BackupIntegrityTest
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/receipt-tests" app/src/main/java/jp/neko/moneyocr/ChatSyncPolicy.java tests/ChatSyncPolicyTest.java
+          java -cp "$RUNNER_TEMP/receipt-tests" jp.neko.moneyocr.ChatSyncPolicyTest
       - name: Assemble unsigned APK
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.86-gmail-unsigned
+          name: ledger-v1.0.87-gmail-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.86-offline-apksigner
+          name: ledger-v1.0.87-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
       - name: Compile native PDF smoke test

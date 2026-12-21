@@ -28,6 +28,8 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/pdf_preview_paths"/>
         </provider>
+        <service android:name=".ChatSyncJobService" android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service android:name=".LedgerSyncJobService" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service android:name=".GmailSyncJobService" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>

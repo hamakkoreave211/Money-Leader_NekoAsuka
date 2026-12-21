@@ -2,28 +2,40 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 const code=fs.readFileSync('app/src/main/assets/ledger-files.js','utf8');
-let outgoing;
+let outgoing,serial=0;
 const native={postMessage:s=>outgoing=JSON.parse(s)};
 const w={NekoLedgerFiles:native};
-vm.runInNewContext(code,{window:w,crypto:{randomUUID:()=> 'probe'},setTimeout,clearTimeout,Error});
+vm.runInNewContext(code,{window:w,crypto:{randomUUID:()=> 'probe-'+(++serial)},setTimeout,clearTimeout,Error});
+const state={linked:true,enabled:true,scheduled:true,queued:false,revision:3,challenge:'a'.repeat(32),lastAttempt:100,lastSuccess:100,result:'updated',source:'manual',backgroundAttempt:0,backgroundSuccess:0,backgroundRevision:0,backgroundChallenge:'',backgroundResult:'not_checked',backgroundSource:'daily'};
+const reply=(id,overrides={})=>native.onmessage({data:JSON.stringify({id,...state,...overrides})});
 (async()=>{
- const p=w.ledgerFiles.chatSyncConnect();
+ const p=w.ledgerFiles.chatSyncConnect(),id=outgoing.id;
  assert.equal(outgoing.type,'chatSyncConnect');
- native.onmessage({data:JSON.stringify({id:outgoing.id,linked:true,revision:1,challenge:'a'.repeat(32)})});
- assert.equal((await p).revision,1);
- for(const bad of [{linked:true,revision:0,challenge:'a'.repeat(32)},{linked:true,revision:1,challenge:'x'},{linked:'true'}]){
-  const p=w.ledgerFiles.chatSyncCheck();
-  native.onmessage({data:JSON.stringify({id:outgoing.id,...bad})});
-  await assert.rejects(p);
+ // Independent status request must not block the selected document operation.
+ const q=w.ledgerFiles.chatSyncStatus(),qid=outgoing.id;
+ reply(qid);reply(id);
+ assert.equal((await q).revision,3);assert.equal((await p).revision,3);
+ for(const bad of [{revision:0,challenge:'a'.repeat(32)},{revision:1,challenge:'x'},{linked:'true'},{result:'unknown'},{scheduled:'yes'},{backgroundRevision:1,backgroundChallenge:''}]){
+  const p=w.ledgerFiles.chatSyncCheck();reply(outgoing.id,bad);await assert.rejects(p);
  }
- const d=w.ledgerFiles.chatSyncDisconnect();
- native.onmessage({data:JSON.stringify({id:outgoing.id,linked:false})});
- assert.equal((await d).linked,false);
+ const test=w.ledgerFiles.chatSyncTest();reply(outgoing.id,{queued:true});assert.equal((await test).queued,true);
+ const c=w.ledgerFiles.chatSyncConfigure(false);assert.equal(outgoing.data,false);reply(outgoing.id,{enabled:false,scheduled:false});assert.equal((await c).enabled,false);
+ const d=w.ledgerFiles.chatSyncDisconnect();reply(outgoing.id,{linked:false,enabled:false,scheduled:false,revision:0,challenge:'',result:'not_checked',lastAttempt:0,lastSuccess:0});assert.equal((await d).linked,false);
  const java=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/ChatSyncLink.java','utf8');
  assert.match(java,/takePersistableUriPermission\(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION\)/);
  assert.match(java,/optJSONArray\("rows"\).length\(\)!=0/);
+ assert.match(java,/token!=generation/);
+ assert.match(java,/active.getAsBoolean\(\)/);
  assert.doesNotMatch(java,/openOutputStream|FLAG_GRANT_WRITE_URI_PERMISSION/);
  const html=fs.readFileSync('app/src/main/assets/index.html','utf8');
- assert.match(html,/id="chatSyncConnect"/);
- console.log('PASS: read-only probe bridge responses and invalid responses, empty probe only, no ledger writes');
+ for(const id of ['chatSyncConnect','chatSyncDaily','chatSyncBackground','chatSyncTest'])assert.match(html,new RegExp('id="'+id+'"'));
+ const jobs=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/ChatSyncScheduler.java','utf8');
+ assert.match(jobs,/setPeriodic\(ChatSyncPolicy.DAY_MILLIS\).setPersisted\(true\)/);
+ assert.match(jobs,/setRequiredNetworkType\(JobInfo.NETWORK_TYPE_ANY\)/);
+ const manifest=fs.readFileSync('app/src/main/AndroidManifest.xml','utf8');
+ assert.match(manifest,/name="\.ChatSyncJobService" android:exported="true"\s+android:permission="android.permission.BIND_JOB_SERVICE"/);
+ const activity=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/LedgerActivity.java','utf8');
+ const gmail=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/GmailConnector.java','utf8');
+ assert.notEqual(activity.match(/CHAT_SYNC_DOCUMENT = (\d+)/)[1],gmail.match(/REQUEST=(\d+)/)[1]);
+ console.log('PASS: read-only probe, independent status bridge, daily scheduling, cancellation guard, no financial writes, Gmail picker request separation');
 })().catch(e=>{console.error(e);process.exit(1)});
