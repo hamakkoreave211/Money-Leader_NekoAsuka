@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 final class AutoDeltaLink {
     static final int MAX_BYTES=512*1024;
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("ledger_auto_delta_v1",Context.MODE_PRIVATE);}
-    private static Uri selected(Context c){String u=prefs(c).getString("uri","");return u.isEmpty()?null:Uri.parse(u);}
+    static Uri selected(Context c){String u=prefs(c).getString("uri","");return u.isEmpty()?null:Uri.parse(u);}
     private static String binding(Context c){return prefs(c).getString("streamId","");}
     private static boolean validStream(String s){return s!=null&&s.matches("[a-f0-9]{32}")&&!s.matches("0{32}");}
     private static final class Document {
