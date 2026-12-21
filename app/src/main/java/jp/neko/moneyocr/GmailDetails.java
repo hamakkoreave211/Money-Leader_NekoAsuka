@@ -51,8 +51,7 @@ final class GmailDetails {
     private static Long yen(String v){
         if(v==null)return null;
         String n=v.replace("¥","").replace("￥","").replace("円","").replaceAll("(?i)JPY","").trim();
-        if(!n.matches("(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)"))return null;
-        try{long a=Long.parseLong(n.replace(",",""));return a>0&&a<=999999999L?a:null;}catch(NumberFormatException e){return null;}
+        long a=LedgerNative.parseAmount(n);return a>0?a:null;
     }
     private static String date(String text){
         if(text==null)return null;
