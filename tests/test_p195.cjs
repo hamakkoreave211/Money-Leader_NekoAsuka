@@ -1069,6 +1069,64 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('valid(JSON.parse(JSON.stringify(state)))'),true);
  assert.equal(run('state.paypayTransactions[0].out'),800);
  console.log('PASS: exact-ID nonconflicting product/category supplement in all projections, no-ID refusal, manual authority, stale editor protection and new conflict review');
+ // Independent Gmail API and Yahoo notification confirmation, using synthetic rows.
+ run('commit(cleanPayBase,true,false);switchTab("data")');
+ c.gmailQueue=[productRef];c.gmailAcked=[];c.yahooQueue=[];c.yahooAcked=[];
+ const gmailSnapshot=()=>({enabled:true,linked:true,scheduled:true,status:'ready',lastSuccess:productRef.receivedAt,lastAttempt:productRef.receivedAt,diagnostic:'検索完了',scanned:1,matched:1,saved:1,bodyRead:1,rows:c.gmailQueue.slice()});
+ const saveAck=(queue,ack,ids)=>{const persisted=JSON.parse(store.get('neko_money_master_v1'));for(const id of ids)assert(persisted.notificationRecords.some(r=>r.id===id));ack.push(...ids);return queue.filter(r=>!ids.includes(r.id))};
+ c.window.ledgerFiles={available:()=>true,gmailStatus:async()=>gmailSnapshot(),
+   gmailAck:async ids=>{c.gmailQueue=saveAck(c.gmailQueue,c.gmailAcked,ids)},
+   receiptPoll:async()=>({allowed:false,connected:false,rows:c.yahooQueue.slice(),full:false}),
+   receiptAck:async ids=>{c.yahooQueue=saveAck(c.yahooQueue,c.yahooAcked,ids)}};
+ await run('syncReceipts()');
+ assert.deepEqual(c.gmailAcked,[productRef.id]);assert.equal(c.gmailQueue.length,0);
+ assert.equal(run('state.notificationRecords.length'),1);
+ assert.equal(run('accounting(state,"2026-12").totals.expense.get("食料品")'),800);
+ assert.equal(run('statementData(state,"2026-12").expense'),800);
+ assert.equal(run('cashBalance()'),2000);assert.equal(run('dataP(state)'),'P201');
+ assert.match(nodes.get('gmailConnectionStatus').textContent,/定期取得 予約済み/);
+ assert.match(nodes.get('gmailDiagnostic').textContent,/台帳保存済み 1件.*受信キュー 0件/);
+ assert.match(nodes.get('yahooMailStatus').textContent,/未許可/);
+ // The ledger must save before acknowledgement, even during a storage failure.
+ const second={...productRef,id:hash('gmail-save-retry')};c.gmailQueue=[second];
+ const priorSaved=store.get('neko_money_master_v1'),write=c.localStorage.setItem;
+ c.localStorage.setItem=()=>{throw Error('synthetic storage error')};
+ await run('syncReceipts()');assert.equal(store.get('neko_money_master_v1'),priorSaved);
+ assert.equal(c.gmailAcked.length,1);assert.equal(c.gmailQueue.length,1);
+ assert.match(nodes.get('gmailDiagnostic').textContent,/保存に失敗/);
+ c.localStorage.setItem=write;
+ // An acknowledgement error after a successful save must not duplicate a receipt.
+ const ackGmail=c.window.ledgerFiles.gmailAck;
+ c.window.ledgerFiles.gmailAck=async()=>{throw Error('synthetic ack failure')};
+ await run('syncReceipts()');assert.equal(run('state.notificationRecords.length'),2);
+ assert.equal(c.gmailQueue.length,1);assert.match(nodes.get('gmailDiagnostic').textContent,/再試行/);
+ c.window.ledgerFiles.gmailAck=ackGmail;
+ await run('syncReceipts()');assert.equal(run('state.notificationRecords.length'),2);
+ assert.equal(c.gmailQueue.length,0);assert.equal(c.gmailAcked.length,2);
+ // A status response delivered after explicit stop/re-auth is discarded.
+ const stale={...productRef,id:hash('gmail-stale')};c.gmailQueue=[stale];
+ let finishStatus;c.window.ledgerFiles.gmailStatus=()=>new Promise(resolve=>finishStatus=resolve);
+ const staleSync=run('syncGmail()');run('gmailControlEpoch++');finishStatus(gmailSnapshot());await staleSync;
+ assert.equal(run('state.notificationRecords.length'),2);assert.equal(c.gmailAcked.length,2);
+ c.window.ledgerFiles.gmailStatus=async()=>({...gmailSnapshot(),enabled:false,status:'off',scheduled:false});
+ await run('syncReceipts()');assert.equal(c.gmailQueue.length,1);assert.equal(c.gmailAcked.length,2);
+ // Disallow a misrouted native queue row and its shared ID without blocking valid mail.
+ const validThird={...productRef,id:hash('gmail-valid-third')};
+ const yahoo={...productRef,id:stale.id,origin:'Yahoo!メール（領収・注文通知のみ）',details:{...productRef.details,sourcePackage:'jp.co.yahoo.android.ymail'}};
+ c.gmailQueue=[stale,yahoo,validThird];c.window.ledgerFiles.gmailStatus=async()=>gmailSnapshot();
+ await run('syncReceipts()');assert.equal(run('state.notificationRecords.length'),3);
+ assert.deepEqual(c.gmailAcked,[productRef.id,second.id,validThird.id]);assert.equal(c.gmailQueue.length,2);
+ assert.match(nodes.get('gmailDiagnostic').textContent,/異なる取得元/);
+ // Yahoo notices continue independently when Gmail is disconnected or unavailable.
+ c.yahooQueue=[{...yahoo,id:hash('yahoo-notice')}];c.window.ledgerFiles.gmailStatus=async()=>{throw Error('synthetic API unavailable')};
+ c.window.ledgerFiles.receiptPoll=async()=>({allowed:true,connected:true,rows:c.yahooQueue.slice(),full:false});
+ await run('syncReceipts()');assert.equal(run('state.notificationRecords.length'),4);
+ assert.equal(run('mailReceiptCounts(state).gmail'),3);assert.equal(run('mailReceiptCounts(state).yahoo'),1);
+ assert.match(nodes.get('yahooMailStatus').textContent,/許可済み・接続中.*台帳保存済み 1件.*未反映 0件/);
+ assert.equal(c.yahooAcked.length,1);assert.equal(c.yahooQueue.length,0);
+ assert.equal(run('statementData(state,"2026-12").expense'),800);
+ assert.equal(run('cashBalance()'),2000);assert.equal(run('dataP(state)'),'P201');
+ console.log('PASS: Gmail and Yahoo independent queues, before-ack persistence, failure/replay, stop epoch, malformed origin isolation, no duplicate financial posting');
  console.log('PASS: stage 7 idle cache, no ack when consent revoked, backup/restore exclusion, recovery');
  console.log('PASS: stage 6-D au PAY totals and wallet, order-only KATO purchase logo row, duplicate notice, backup and P');
  console.log('PASS: stage 5 Home/assets, service ledger, category, general ledger, purchase, PDF, backup and P consistency; cash untouched');
