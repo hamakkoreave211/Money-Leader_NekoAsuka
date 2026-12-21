@@ -122,7 +122,7 @@ final class GmailDetails {
         if(!df.invalid&&dates.size()==1)r.date=dates.iterator().next();
         if(google&&"支払い".equals(event)&&r.date==null&&!df.present){
             // Google Play explicitly dates the order; do not call it a bank payment date.
-            Field order=field(text,"注文日(?:時)?",DATE+"(?:[ \\t]+JST)?");
+            Field order=field(text,"注文日(?:時)?","(?:"+DATE+")(?:[ \\t]+JST)?");
             Matcher flat=Pattern.compile("(?:^|[ \\t])注文日[ \\t]*[:：][ \\t]*("+DATE+")[ \\t]+JST(?=\\s|$)").matcher(text);
             while(flat.find())order.values.add(flat.group(1));
             Set<String> od=new LinkedHashSet<>();for(String v:order.values){String x=date(v);if(x==null)order.invalid=true;else od.add(x);}
