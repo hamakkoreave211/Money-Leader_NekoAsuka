@@ -54,7 +54,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check($('statementPreview').textContent.includes('取引後残高の連続性：一致'),'Resona balance check');
    check($('statementPreview').querySelectorAll('select').length===1,'only registration account select');
    check(JSON.stringify(state)===before,'Resona preview mutated state');
-   check(![...select.options].some(o=>o.value==='paypay'),'PayPay direct source retired');
+   check([...select.options].some(o=>o.value==='paypay'),'PayPay direct CSV source restored');
    check(JSON.stringify(state)===before,'source migration did not alter historical data');
    select.value='yucho';select.onchange();window.ledgerFiles.statement=async()=>[{kind:'csv',data:${JSON.stringify(yucho)}},{kind:'csv',data:${JSON.stringify(yucho)}}];
    await chooseStatement('csv');
@@ -122,6 +122,22 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(bankBalances(state,'2026-12-31').get('r')===10500,'Resona balance reflected');
    check(bankBalances(state,'2026-12-31').get('y')===11000,'Yucho balance preserved');
    check(dataRevision(state)===oldRevision+3,'one P for Resona');
+   select.value='paypay';select.onchange();
+   const ppBefore=JSON.stringify(state),ppRevision=dataRevision(state);
+   check([...$('statementHost').querySelectorAll('button')].find(b=>b.textContent.includes('PDF明細')).hidden,'PayPay PDF picker hidden');
+   check([...$('statementHost').querySelectorAll('button')].find(b=>b.textContent.includes('公式取得手順')).hidden,'no PayPay external access');
+   window.ledgerFiles.statement=async kind=>{check(kind==='csv','PayPay route');return [{kind:'csv',data:${JSON.stringify(Buffer.from(pp).toString('base64'))}},{kind:'csv',data:${JSON.stringify(Buffer.from(pp).toString('base64'))}}]};
+   await chooseStatement('csv');
+   check($('statementPreview').textContent.includes('取引番号照合後 1件'),'PayPay overlapping CSVs');
+   check(JSON.stringify(state)===ppBefore,'PayPay preview not committed');
+   let apply=[...$('deltaPreview').querySelectorAll('button')].find(x=>x.textContent==='確認した明細を登録');
+   check(!!apply,'PayPay registration available');apply.click();
+   check(dataRevision(state)===ppRevision+1&&state.paypayTransactions.length===1,'PayPay batch once');
+   check(state.paypayTransactions[0].id===${JSON.stringify(packet.rows[0].id)},'same hash as offline tool');
+   check(electronicRows(state,'2026-12','PayPay').payments===500,'PayPay ledger reflected');
+   await chooseStatement('csv');
+   check(![...$('deltaPreview').querySelectorAll('button')].some(x=>x.textContent==='確認した明細を登録'),'replay cannot commit');
+   check(dataRevision(state)===ppRevision+1,'PayPay repeat does not increment P');
    switchTab('home');check(!$('statementPreview').children.length&&!$('deltaPreview').children.length,'preview not cleared');
    result.textContent='PASS';
   }catch(e){result.textContent='ERROR:'+e.message}
