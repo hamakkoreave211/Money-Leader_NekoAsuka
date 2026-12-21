@@ -1783,7 +1783,7 @@ function initOfficialConnectionPanel(){
   const disconnect=button('Gmail自動取得を停止',()=>changeGmail('gmailDisconnect'));
   gmailPanel.append(mail,detail,connect,disconnect,el('p','注文・領収・定期購入・決済・返金・チャージ・請求等の取引メールを読み取り専用で検索します。メルカリ・メルペイもメールから取得します（取引メールが届く場合）。PayPayなど取引メールが届かない場合は通知・公式明細等のメール以外の経路で照合します。代引きはヤマト運輸・佐川急便・日本郵便の配送通知を検索し、同じ配送識別情報が確認できれば配送通知を優先します。配送情報がない場合は取得済みの購入サイト明細・注文メールを参照します。購入サイトへの直接自動アクセスは未接続です。送料・配送業者は不明なら未確認とし、代引き代金を送料と見なしません。差出人・件名とプレビューで判定した既知サービスの取引候補のみ、必要に応じて本文を端末上で解析し、日付・金額・商品名等の明細を補完します。添付ファイルは解析せず、本文・認証情報は保存しません。初回・解析更新時は過去30日間が対象です。登録済みの明細を上書きせず、残高・収支に直接加算しません。Google側の許可はGoogleアカウントの接続管理から解除できます。','muted'));
   const yahooStatus=el('p','Yahoo!メール通知アクセス：確認中','muted');yahooStatus.id='yahooMailStatus';yahooStatus.setAttribute('role','status');
-  yahooPanel.append(yahooStatus,button('Yahoo!メールを開く',async()=>{try{await window.ledgerFiles.officialSite('yahoomail')}catch(e){status(String(e.message||e))}}),el('p','Yahoo!メールアプリに届いた取引通知を、通知アクセス許可後に自動照合します。Yahoo!側で通知を有効にしてください。アカウントの安全を優先し、パスワード認証によるIMAP・全メールの自動転送は使用しません。過去メール・通知に含まれない本文は取得できません。パスワード不要の正式連携を確認できるまで直接APIは未接続です。','muted'));
+  yahooPanel.append(yahooStatus,button('Yahoo!メール公式ログイン／開く',async()=>{try{await window.ledgerFiles.officialSite('yahoomail')}catch(e){status(String(e.message||e))}}),el('p','Yahoo!メール公式アプリまたは公式ブラウザ画面で本人がログインしてください。帳簿アプリはログイン情報・セッションにアクセスしません。Yahoo!メールアプリに届いた取引通知を、通知アクセス許可後に自動照合します。Yahoo!側で通知を有効にしてください。アカウントの安全を優先し、パスワード認証によるIMAP・全メールの自動転送は使用しません。過去メール・通知に含まれない本文は取得できません。パスワード不要の正式連携を確認できるまで直接APIは未接続です。','muted'));
   const showMail=()=>{gmailPanel.hidden=mailSource.value!=='gmail';yahooPanel.hidden=mailSource.value!=='yahoomail'};
   mailSource.onchange=showMail;showMail();
   root.append(el('h3','メール認識'),mailSource,gmailPanel,yahooPanel);
