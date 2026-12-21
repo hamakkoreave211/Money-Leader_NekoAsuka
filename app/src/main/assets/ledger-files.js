@@ -16,6 +16,7 @@ function request(type,data){
 }
 function validStatement(v){
  return !!v&&(['csv','json'].includes(v.kind)&&typeof v.data==='string'&&v.data.length<=Math.ceil(5*1024*1024/3)*4
+ ||v.kind==='googlezip'&&Array.isArray(v.jsons)&&v.jsons.length>0&&v.jsons.length<=2&&v.jsons.every(x=>typeof x==='string'&&x.length<=Math.ceil(5*1024*1024/3)*4)
  ||v.kind==='uberzip'&&Array.isArray(v.csvs)&&v.csvs.length>0&&v.csvs.length<=10&&v.csvs.every(x=>typeof x==='string'&&x.length<=Math.ceil(5*1024*1024/3)*4)
  ||v.kind==='bankpdf'&&Array.isArray(v.pages)&&v.pages.length>0&&v.pages.length<=60&&v.pages.every(x=>Array.isArray(x)&&x.length<=18000)
  ||v.kind==='pdf'&&Number.isInteger(v.pages)&&v.pages>0&&v.pages<=2000&&typeof v.data==='string'&&v.data.length<=1400000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v.data));

@@ -441,12 +441,12 @@ public final class LedgerActivity extends Activity {
         }
     }
     private void startStatement(String id,String type,JavaScriptReplyProxy reply){
-        if(busy()||!("csv".equals(type)||"pdf".equals(type)||"bankpdf".equals(type)||"json".equals(type)||"uberzip".equals(type))){error(reply,id,"明細の種類が不正か、別の処理中です。");return;}
+        if(busy()||!("csv".equals(type)||"pdf".equals(type)||"bankpdf".equals(type)||"json".equals(type)||"uberzip".equals(type)||"googlezip".equals(type))){error(reply,id,"明細の種類が不正か、別の処理中です。");return;}
         statementId=id;statementType=type;statementReply=reply;
         Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         if("csv".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/csv","text/comma-separated-values","text/plain","application/vnd.ms-excel","application/octet-stream"});
         else if("json".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"});
-        else if("uberzip".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});
+        else if("uberzip".equals(type)||"googlezip".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});
         else pick.setType("application/pdf");
         try{startActivityForResult(pick,LOAD_STATEMENT);}
         catch(RuntimeException e){clearStatement();error(reply,id,"明細ファイルを選択できませんでした。");}
@@ -462,12 +462,14 @@ public final class LedgerActivity extends Activity {
                 return new JSONObject().put("kind",type).put("data",android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));
             }
         }
-        if("uberzip".equals(type)){
+        if("uberzip".equals(type)||"googlezip".equals(type)){
             try(InputStream in=getContentResolver().openInputStream(source)){
                 if(in==null)throw new java.io.IOException("file");
-                JSONArray csvs=new JSONArray();
-                for(byte[] csv:OfficialExportZip.uber(in).values())csvs.put(android.util.Base64.encodeToString(csv,android.util.Base64.NO_WRAP));
-                return new JSONObject().put("kind","uberzip").put("csvs",csvs);
+                boolean google="googlezip".equals(type);
+                JSONArray contents=new JSONArray();
+                for(byte[] member:(google?OfficialExportZip.google(in):OfficialExportZip.uber(in)).values())
+                    contents.put(android.util.Base64.encodeToString(member,android.util.Base64.NO_WRAP));
+                return new JSONObject().put("kind",type).put(google?"jsons":"csvs",contents);
             }
         }
         if("bankpdf".equals(type)){
@@ -616,7 +618,7 @@ public final class LedgerActivity extends Activity {
                 final JSONObject output=value;final int failedIndex=failed;
                 runOnUiThread(()->{
                     writing=false;
-                    if(output==null){error(reply,id,failedIndex+"番目の明細を読み込めませんでした。一括取込は中止しました。ファイル形式・容量（CSV・JSON各5MB、PDF20MB、ZIP展開20MB、一括解析結果12MBまで）を確認してください。");return;}
+                    if(output==null){error(reply,id,failedIndex+"番目の明細を読み込めませんでした。一括取込は中止しました。ファイル形式・容量（CSV・JSON各5MB、PDF20MB、ZIP展開Uber Eats 20MB・Google Play 64MB、一括解析結果12MBまで）を確認してください。");return;}
                     send(reply,output.toString());
                 });
             },"ledger-statement").start();

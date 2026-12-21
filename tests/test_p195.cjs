@@ -1198,7 +1198,11 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  c.referenceResult=await c.LedgerExportImport.google([JSON.stringify([{orderHistory:{orderId:'GPA.1111-2222-3333-44444',creationTime:'2026-12-20T01:00:00Z',lineItem:[{doc:{title:'テスト注文'},quantity:'1'}],totalPrice:'¥777',refundAmount:'¥0'}}])],require('node:crypto').webcrypto);
  run("switchTab('data');clearStatementPreview();clearDeltaPreview();");
  const originalEntries=run('JSON.stringify(state.entries)'),originalCash=run('cashBalance()'),originalP=run('dataRevision(state)');
- run("previewExportStatement(referenceResult,$('statementPreview'),statementToken)");
+ c.atob=atob;c.TextDecoder=TextDecoder;
+ const zipJson=Buffer.from(JSON.stringify([{orderHistory:{orderId:'GPA.1111-2222-3333-44444',creationTime:'2026-12-20T01:00:00Z',lineItem:[{doc:{title:'テスト注文'},quantity:'1'}],totalPrice:'¥777',refundAmount:'¥0'}}])).toString('base64');
+ c.window.ledgerFiles.statement=async kind=>{assert.equal(kind,'googlezip');return [{kind:'googlezip',jsons:[zipJson]}]};
+ run("$('statementSource').value='googleplay'");
+ await run("chooseStatement('googlezip')");
  const refButton=nodes.get('statementPreview').children.find(x=>x.tagName==='BUTTON'&&x.textContent==='照合用明細を保存');assert(refButton);
  refButton.onclick();
  assert.equal(run('state.officialExportReferences.length'),1);
@@ -1212,6 +1216,11 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.match(nodes.get('statementPreview').textContent,/重複追加なし/);
  run("clearStatementPreview();");
  assert.equal(run('state.officialExportReferences.length'),1);
+ const purchaseVisible=run('purchaseHistoryBook(state,"2026-12")');
+ assert(purchaseVisible.rows.some(r=>r.values[2].includes('公式明細参考・集計外')&&r.values.slice(3).every(v=>v==='')));
+ const withoutRefs=run('purchaseHistoryBook({...state,officialExportReferences:[]},"2026-12")');
+ assert.equal(JSON.stringify(purchaseVisible.rows.at(-1)),JSON.stringify(withoutRefs.rows.at(-1)));
+ assert.equal(run('cashBalance()'),originalCash);assert.equal(run('JSON.stringify(state.entries)'),originalEntries);
  console.log('PASS: persisted official export reference UI, duplicate prevention, old data and balance preserved');
  console.log('PASS: automatic delta actual atomic commit, cash/accounting/report projection, review memo, durable checkpoint and replay');
  console.log('PASS: Gmail and Yahoo independent queues, before-ack persistence, failure/replay, stop epoch, malformed origin isolation, no duplicate financial posting');

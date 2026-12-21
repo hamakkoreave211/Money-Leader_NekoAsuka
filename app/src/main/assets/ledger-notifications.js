@@ -137,22 +137,28 @@ function bankReview(s){
   const service=accounts.get(e.accountId);
   if(!service||!validDate(e.date)||!['income','expense'].includes(e.kind)||!money(e.amount)||!e.amount)continue;
   const key=JSON.stringify([service,e.date,e.kind,e.amount]);
-  index.set(key,(index.get(key)||0)+1);
+  const v=index.get(key)||{count:0,sourceCount:0};v.count++;
+  // Distinguish an existing bank/passbook image or official import evidence
+  // attached to the SAME ledger row. This doesn't prove the alert identity.
+  if((e.documentEvidence||[]).some(x=>['passbook','bankApp'].includes(x.source)&&x.date===e.date&&x.kind===e.kind&&x.amount===e.amount&&
+   (x.balance===undefined||e.passbookBalance===undefined||x.balance===e.passbookBalance)))v.sourceCount++;
+  index.set(key,v);
  }
  for(const r of s.notificationRecords||[]){
   if(!bankReference(r)||!validBankReference(r)||!validBase(r))continue;
-  let count=0,message;
+  let count=0,sourceCount=0,message;
   if(!r.amount||!['入金','出金'].includes(r.event))message='入出金・金額要確認';
   else if(!counts.has(r.service))message='対象口座未設定';
   else{
    const day=Date.parse(displayDate(r)),kind=r.event==='入金'?'income':'expense';
    for(const offset of r.details.date?[0]:[-86400000,0,86400000]){
     const date=new Date(day+offset).toISOString().slice(0,10);
-    count+=index.get(JSON.stringify([r.service,date,kind,r.amount]))||0;
+    const v=index.get(JSON.stringify([r.service,date,kind,r.amount]));if(v){count+=v.count;sourceCount+=v.sourceCount}
    }
    message=count===0?'銀行明細に候補なし':count===1?'照合候補1件（要確認）':'照合候補'+count+'件（要確認）';
   }
-  result.set(r.id,{count,message});
+  if(sourceCount)message+=' ／ 原本資料付候補'+sourceCount+'件';
+  result.set(r.id,{count,sourceCount,message});
  }
  return result;
 }

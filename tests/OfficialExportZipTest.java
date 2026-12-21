@@ -17,6 +17,10 @@ public final class OfficialExportZipTest {
         try{OfficialExportZip.uber(new ByteArrayInputStream(zip(entries)));throw new AssertionError("expected rejection");}
         catch(IOException expected){}
     }
+    static void rejectGoogle(Map<String,byte[]> entries)throws IOException{
+        try{OfficialExportZip.google(new ByteArrayInputStream(zip(entries)));throw new AssertionError("expected Google rejection");}
+        catch(IOException expected){}
+    }
     public static void main(String[] args)throws IOException{
         String key="Uber Data/Eats/eats_order_details-0.csv";
         byte[] csv="synthetic,only".getBytes(StandardCharsets.UTF_8);
@@ -27,6 +31,16 @@ public final class OfficialExportZipTest {
         reject(Map.of(key,new byte[0]));
         reject(Map.of(key,new byte[5*1024*1024+1]));
         reject(Map.of(key,csv,"other.dat",new byte[20*1024*1024]));
+        String order="Takeout/Google Play Store/Order History.json",purchase="Takeout/Google Play Store/Purchase History.json";
+        Map<String,byte[]> google=OfficialExportZip.google(new ByteArrayInputStream(zip(Map.of(order,csv,purchase,csv,"Takeout/Google Play Store/Devices.json",new byte[]{7},"somewhere/Order History.json",new byte[]{8}))));
+        if(!google.keySet().equals(Set.of("Order History.json","Purchase History.json"))||!Arrays.equals(google.get("Order History.json"),csv))throw new AssertionError("Google allowlist");
+        if(!OfficialExportZip.google(new ByteArrayInputStream(zip(Map.of("Takeout/Google Play ストア/Purchase History.json",csv)))).containsKey("Purchase History.json"))throw new AssertionError("localized split archive");
+        rejectGoogle(Map.of("unrelated/Order History.json",csv,"../Order History.json",csv));
+        rejectGoogle(Map.of(order,csv,"Order History.json",csv));
+        rejectGoogle(Map.of(order,new byte[0]));
+        rejectGoogle(Map.of(order,new byte[5*1024*1024+1]));
+        rejectGoogle(Map.of(order,csv,"unrelated.dat",new byte[64*1024*1024]));
+        System.out.println("PASS: Google ZIP member allowlist, localized folder, duplicate, invalid path, empty and expansion limits");
         System.out.println("PASS: Uber ZIP selection, ignored personal and traversal paths, empty and oversized member rejection");
     }
 }

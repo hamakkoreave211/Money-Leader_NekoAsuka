@@ -54,5 +54,28 @@ const line=(date,item,id=uuid,price=1000)=>['試験店舗',date,'completed',item
  assert(!I.validReferences([{...g.rows[0],receiptHashes:{'注文':'a'.repeat(64),'支払い':'b'.repeat(64),secret:'unsafe'}}]));
  assert.throws(()=>I.mergeReferences(a.rows,{...g,rows:[{...g.rows[0],id:'unsafe'}]}));
  assert.equal(JSON.stringify(state),frozen);
+ // Only an independent, already projected direct Google Play wallet
+ // transaction with the same explicit ID, amount, date and method qualifies.
+ const direct={id:'e'.repeat(64),service:'Google Play',origin:'Google Play',event:'支払い',amount:1000,receivedAt:Date.parse('2026-10-01T00:00:15+09:00'),disposition:'wallet',details:{sourcePackage:'com.android.vending',date:'2026-10-01',dateBasis:'取引日',time:'00:00:00',merchant:'Google Play',method:'Google Play残高',walletHash:g.rows[0].walletIdCandidate}};
+ const withDirect={notificationRecords:[direct],entries:[],bankEntries:[]};
+ const N=require('../app/src/main/assets/ledger-notifications.js');
+ assert(N.validRecords([direct]));assert.equal(N.walletPostings(withDirect).rows.length,1);
+ const matched=I.compare(g,withDirect)[0];assert.equal(matched.walletMatched,true);assert.match(matched.review,/計上済み・追加なし/);
+ assert.equal(I.reviewReferences(g.rows,withDirect).walletMatched,1);
+ assert.equal(I.compare(g,{...withDirect,notificationRecords:[{...direct,details:{...direct.details,walletHash:'f'.repeat(64)}}]})[0].walletMatched,false);
+ assert.equal(I.compare(g,{...withDirect,notificationRecords:[{...direct,amount:1500}]})[0].walletMatched,false);
+ const held=I.compare(g,{...withDirect,entries:[{kind:'expense',date:'2026-10-01',amount:1000}]})[0];assert.equal(held.walletMatched,false);assert.match(held.review,/保留/);
+ assert.equal(I.compare({...g,rows:[{...g.rows[0],sourceConflict:true}]},withDirect)[0].walletMatched,false);
+ const prior=g.rows.map(({walletIdCandidate,...r})=>r);
+ assert(I.validReferences(prior));
+ const upgraded=I.mergeReferences(prior,g);assert.equal(upgraded.updated,2);assert.equal(upgraded.added,0);
+ assert.equal(I.mergeReferences(upgraded.rows,g).changed,false);
+ const uberPay={...uberOrder,event:'支払い',details:{...uberOrder.details,gmailReceiptHash:u.rows[0].paymentIdCandidate,dateBasis:'取引日'}};
+ assert.equal(I.compare(u,{notificationRecords:[uberPay]})[0].confirmedReceipts,1);
+ assert.equal(I.compare(u,{notificationRecords:[uberPay]})[0].walletMatched,false);
+ assert(!Object.hasOwn(I.referenceRows(a.rows,{},'2026-10')[0],'walletIdCandidate'));
+ assert.equal(I.referenceRows(a.rows,{},'2026-09').length,0);
+ assert(!I.validReferences([{...g.rows[0],walletIdCandidate:'raw id'}]));
+ assert(!I.validReferences([{...u.rows[0],walletIdCandidate:'f'.repeat(64)}]));
  console.log('PASS: official export cutoff JST, grouping, refunds, purchase cross-check, privacy, rejection and read-only preview');
 })().catch(e=>{console.error(e);process.exitCode=1});

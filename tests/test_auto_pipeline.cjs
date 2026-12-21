@@ -40,6 +40,9 @@ function run(base,cur,cand,out,...csv){
  return JSON.parse(r.stdout);
 }
 (async()=>{
+ const I=require('../app/src/main/assets/ledger-export-import.js');
+ const g=await I.google([JSON.stringify([{orderHistory:{orderId:'GPA.1111-2222-3333-44444',creationTime:'2026-12-01T01:00:00Z',lineItem:[{doc:{title:'合成注文'},quantity:'1'}],totalPrice:'¥333',refundAmount:'¥0'}}])],webcrypto);
+ backup.officialExportReferences=I.mergeReferences(undefined,g).rows;
  write('backup.json',backup);write('current.json',seed);write('candidates.json',{rows,evidence});write('empty.json',{rows:[],evidence:[]});
  fs.writeFileSync(path.join(root,'paypay.csv'),
   '取引日,出金金額（円）,入金金額（円）,取引内容,取引先,取引方法,取引番号\n2026/12/05 12:01:01,888,,支払い,仮店舗,PayPay残高,synthetic-pipeline-1\n',
@@ -58,6 +61,7 @@ function run(base,cur,cand,out,...csv){
  const plan=await A.prepare(backup,p,seed.streamId,webcrypto);
  assert.equal(plan.status,'ready');assert.equal(plan.changes,10);
  const saved={...plan.next,dataRevision:backup.dataRevision+1};
+ assert.deepEqual(saved.officialExportReferences,backup.officialExportReferences);
  assert.equal(saved.entries.length,1);assert.equal(saved.entries[0].amount,555);
  assert.equal(saved.entries[0].category,'その他');assert.equal(saved.entries[0].cashSettlement,true);
  assert.equal(saved.bankEntries.length,2);assert.equal(saved.bankEntries.reduce((n,x)=>n+x.amount,0),1443);

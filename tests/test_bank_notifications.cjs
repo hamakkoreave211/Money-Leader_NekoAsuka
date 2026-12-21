@@ -25,4 +25,11 @@ assert(!N.validRecords([{...a.next.notificationRecords[0],disposition:'posted'}]
 assert(!N.validRecords([{...a.next.notificationRecords[0],details:{...r.details,date:'2026-12-21'}}]));
 assert.match(N.displayMemo(a.next.notificationRecords[0],String),/計上外/);
 assert.equal(N.bankReview({...a.next,bankAccounts:[]}).get(r.id).message,'対象口座未設定');
+const evidence={...a.next,bankEntries:a.next.bankEntries.map(e=>e.id==='1'?{...e,documentEvidence:[{source:'bankApp',date:e.date,kind:e.kind,amount:e.amount,memo:'試験'}]}:e)};
+assert.equal(N.bankReview(evidence).get(r.id).sourceCount,1);
+assert.match(N.bankReview(evidence).get(r.id).message,/原本資料付候補1件/);
+assert.match(N.bankReview(evidence).get(r.id).message,/要確認/);
+const wrong={...evidence,bankEntries:evidence.bankEntries.map(e=>e.id==='1'?{...e,documentEvidence:[{source:'bankApp',date:e.date,kind:e.kind,amount:e.amount+1,memo:'相違'}]}:e)};
+assert.equal(N.bankReview(wrong).get(r.id).sourceCount,0);
+assert.equal(N.plan(evidence,[r]).posted,0);
 console.log('Bank notice references, matching and write isolation passed');

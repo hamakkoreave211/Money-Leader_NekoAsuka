@@ -11,6 +11,8 @@ const reply=v=>native.onmessage({data:JSON.stringify({id:outgoing.id,...v})});
  for(const bad of [{mode:'success'},{completed:true},{mode:'browser'},{opened:true}]){
   const p=w.ledgerFiles.chatHandoff();reply(bad);await assert.rejects(p);
  }
+ const archive=w.ledgerFiles.statement('googlezip');assert.equal(outgoing.type,'statement');assert.equal(outgoing.data,'googlezip');reply({kind:'batch',files:[{kind:'googlezip',jsons:['e30=']}]});assert.equal((await archive)[0].kind,'googlezip');
+ const malformed=w.ledgerFiles.statement('googlezip');reply({kind:'batch',files:[{kind:'googlezip',jsons:['a','b','c']}]});await assert.rejects(malformed);
  const html=fs.readFileSync(root+'assets/index.html','utf8'),java=fs.readFileSync(root+'java/jp/neko/moneyocr/LedgerActivity.java','utf8'),brief=fs.readFileSync(root+'java/jp/neko/moneyocr/ChatHandoff.java','utf8');
  assert.match(html,/id="chatHandoff"[^>]*>チャッピーくん連携/);
  assert.match(html,/入力欄を確認し、空の場合だけ貼り付けて送信してください/);
