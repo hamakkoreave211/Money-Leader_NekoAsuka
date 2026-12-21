@@ -20,9 +20,10 @@ function merge(prev,row){
  return !prev.productName&&row.productName?{...prev,productName:row.productName}:prev;
 }
 const reviewExcluded=new Set(['現金振替','口座間振替','ポイント還元','残高還元','還元（内訳未確認）','還元（内訳要確認）','ポイント・残高獲得','その他（未確認）','その他（要確認）','未分類（要確認）']);
-function validReview(v){return v===undefined||!!v&&typeof v==='object'&&Object.keys(v).every(k=>['category','evidence'].includes(k))&&typeof v.category==='string'&&v.category.trim()===v.category&&v.category.length>0&&v.category.length<=60&&!reviewExcluded.has(v.category)&&Array.isArray(v.evidence)&&v.evidence.length>0&&v.evidence.length<=MAX_ROWS&&v.evidence.every(id=>idPattern.test(id))&&new Set(v.evidence).size===v.evidence.length}
+function validReview(v){return v===undefined||!!v&&typeof v==='object'&&Object.keys(v).every(k=>['category','evidence'].includes(k))&&typeof v.category==='string'&&v.category.trim()===v.category&&v.category.length>0&&v.category.length<=60&&!reviewExcluded.has(v.category)&&Array.isArray(v.evidence)&&v.evidence.length<=MAX_ROWS&&v.evidence.every(id=>idPattern.test(id))&&new Set(v.evidence).size===v.evidence.length}
 function reviewState(r,reviews){
- const evidence=reviews?.get(r.id)||[],actual=['支払い','返金'].includes(r.type),approved=actual&&r.review&&validReview(r.review)&&evidence.every(id=>r.review.evidence.includes(id));
+ const evidence=reviews?.get(r.id)||[],actual=['支払い','返金'].includes(r.type);
+ const reviewed=actual&&r.review&&validReview(r.review)?new Set(r.review.evidence):null,approved=!!reviewed&&evidence.every(id=>reviewed.has(id));
  return {pending:actual&&evidence.length>0&&!approved,category:approved?r.review.category:null,evidence};
 }
 function validRow(v){
@@ -63,7 +64,8 @@ function totals(rows){
  },{payments:0,charges:0,rewards:0,refunds:0,balanceChange:0,pointsChange:0,unallocated:0});
 }
 // Project saved official transactions into accounting without saving duplicate rows.
-function postings(state,period,reviews){
+function withSupplement(row,supplements){const productName=supplements?.get(row.id)?.productName;return row.type==="支払い"&&!row.productName&&productName?{...row,productName}:row}
+function postings(state,period,reviews,supplements){
  const records=(state.paypayTransactions||[]).filter(r=>r.date.startsWith(period+'-'));
  const matches=records.map(r=>({r,c:candidates(state,r)})),uses=new Map();
  for(const {r,c} of matches)if(r.type==='チャージ')for(const e of c)uses.set(e.id,(uses.get(e.id)||0)+1);
@@ -77,10 +79,10 @@ function postings(state,period,reviews){
    continue;
   }
   const inferred=r.type==='支払い'?(state.notificationRecords||[]).find(n=>n.transactionHash===r.id&&n.disposition==='posted'&&n.details?.productName===r.productName)?.details?.category:null;
-  const review=reviewState(r,reviews),category=review.pending?'その他':review.category||inferred|| (r.type==='チャージ'?'口座間振替':r.type==='返金'?'PayPay返金':'PayPay（生計費）');
-  rows.push({id:'paypay:'+r.id,date:r.date,time:r.time,kind:r.out?'expense':'income',amount:r.out||r.inc,account:'PayPay（生計費）',category,memo:memo(r),reviewPending:review.pending,flowExcluded:r.type==='チャージ'});
+  const review=reviewState(r,reviews),suggested=supplements?.get(r.id)?.category||inferred,category=review.pending?'その他':review.category||(!reviewExcluded.has(suggested)?suggested:null)|| (r.type==='チャージ'?'口座間振替':r.type==='返金'?'PayPay返金':'PayPay（生計費）');
+  rows.push({id:'paypay:'+r.id,date:r.date,time:r.time,kind:r.out?'expense':'income',amount:r.out||r.inc,account:'PayPay（生計費）',category,memo:memo(withSupplement(r,supplements)),reviewPending:review.pending,flowExcluded:r.type==='チャージ'});
  }
- return {rows,held,matchedBank,totals:totals(records)};
+ return {rows,held,matchedBank,totals:totals(records),supplements};
 }
-return {valid,plan,candidates,totals,same,merge,postings,reviewState,productLabel,storeName,displayStoreSuffix,chargeLabel,memo};
+return {valid,plan,candidates,totals,same,merge,postings,reviewState,withSupplement,productLabel,storeName,displayStoreSuffix,chargeLabel,memo};
 });
