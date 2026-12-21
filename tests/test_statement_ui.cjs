@@ -146,6 +146,25 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    await chooseStatement('csv');
    check($('statementPreview').textContent.includes('取引番号照合後 1件'),'PayPay overlapping CSVs');
    check(JSON.stringify(state)===ppBefore,'PayPay preview not committed');
+   const rustButton=()=>[...$('statementPreview').querySelectorAll('button')].find(x=>x.textContent==='Rustで登録済み明細と照合');
+   let rustCalls=0;
+   window.ledgerFiles.paypayRustPreview=async data=>{
+    rustCalls++;check(data.confirmed===true,'explicit account confirmation');
+    check(data.incoming.length===1&&data.incoming[0].length===5&&data.incoming[0][3]===500,'minimized real-shape wire');
+    check(!JSON.stringify(data).includes('仮店舗'),'no merchant in bridge');
+    return [[4,-1]];
+   };
+   window.confirm=()=>false;await rustButton().onclick();check(rustCalls===0,'declined scope does not invoke native');
+   window.confirm=()=>true;await rustButton().onclick();check(rustCalls===1&&$('statementPreview').textContent.includes('新規明細候補 1件'),'PayPay read-only Rust result');
+   check(JSON.stringify(state)===ppBefore&&dataRevision(state)===ppRevision,'Rust preview no writes');
+   window.ledgerFiles.paypayRustPreview=async()=>[[5,3]];await rustButton().onclick();
+   check($('statementPreview').textContent.includes('要確認 1件')&&$('statementPreview').textContent.includes('決済内訳不足'),'review detail shown');
+   check(JSON.stringify(state)===ppBefore,'Rust review did not write');
+   let resolveRust;window.ledgerFiles.paypayRustPreview=()=>new Promise(r=>resolveRust=r);
+   const waiting=rustButton().onclick(),oldState=state;state={...state,opening:state.opening+1};
+   resolveRust([[4,-1]]);await waiting;check($('statementPreview').textContent.includes('帳簿が変更されました'),'stale native result discarded');
+   state=oldState;
+
    let apply=[...$('deltaPreview').querySelectorAll('button')].find(x=>x.textContent==='確認した明細を登録');
    check(!!apply,'PayPay registration available');apply.click();
    check(dataRevision(state)===ppRevision+1&&state.paypayTransactions.length===1,'PayPay batch once');
@@ -154,6 +173,11 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    await chooseStatement('csv');
    check(![...$('deltaPreview').querySelectorAll('button')].some(x=>x.textContent==='確認した明細を登録'),'replay cannot commit');
    check(dataRevision(state)===ppRevision+1,'PayPay repeat does not increment P');
+   const ppAfter=JSON.stringify(state);
+   window.ledgerFiles.paypayRustPreview=async data=>{check(data.known.length===1,'stored PayPay evidence');return [[2,-1]]};
+   await rustButton().onclick();
+   check($('statementPreview').textContent.includes('既存一致 1件')&&JSON.stringify(state)===ppAfter,'replay real-shape read-only result');
+
    switchTab('home');check(!$('statementPreview').children.length&&!$('deltaPreview').children.length,'preview not cleared');
    result.textContent='PASS';
   }catch(e){result.textContent='ERROR:'+e.message}
