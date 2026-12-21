@@ -94,7 +94,7 @@ async function prepare(state,p,binding,crypto=globalThis.crypto){
   if(settledTypes.has(r.type)){
    if(r.type!=='paypay'){
     if(transfer(r)||r.walletMode)return held(state,'振替・チャージ元の確定処理は個別確認が必要です。',[r.id]);
-    if(e.category==='review')v={...r,category:'その他',memo:'その他（要確認）\n'+String(r.memo||''),...(r.items?{items:r.items.map(x=>({...x,category:'その他'}))}:{})};
+    if(e.category==='review')v={...r,category:'その他',memo:(r.type==='bank'?'':'その他（要確認）\n')+String(r.memo||''),...(r.items?{items:r.items.map(x=>({...x,category:'その他'}))}:{})};
     else if(r.category==='その他')return held(state,'科目の要確認指定が不足しています。',[r.id]);
    }
    const m=movement(v);
@@ -119,7 +119,13 @@ async function prepare(state,p,binding,crypto=globalThis.crypto){
    if(!table||!(plan.next[table]||[]).some(x=>x.id===ref.slice(pos+1)))return held(state,'購入履歴の照合先が見つかりません。',[r.id]);
   }
  }catch(e){return held(state,'既存明細との相違または帳簿登録条件の不一致があります。');}
- const next={...plan.next,autoDeltaHistory:{streamId:binding,revision:p.revision,packetHash:ph,receipts}};
+ // Apply review markers only to newly inserted records, never overwrite a user's classification.
+ const bankReview=new Set(accepted.filter(x=>x.row.type==='bank'&&x.evidence.category==='review').map(x=>'delta:'+p.packet.batchId+':'+x.row.id));
+ const ppReview=new Set(accepted.filter(x=>x.row.type==='paypay'&&x.evidence.category==='review'&&['支払い','返金'].includes(x.row.record.type)&&!(state.paypayTransactions||[]).some(y=>y.id===x.row.record.id)).map(x=>x.row.record.id));
+ const marked={...plan.next};
+ if(bankReview.size)marked.bankEntries=marked.bankEntries.map(x=>bankReview.has(x.id)?{...x,bankImportUnclassified:true}:x);
+ if(ppReview.size)marked.paypayTransactions=marked.paypayTransactions.map(x=>ppReview.has(x.id)?{...x,autoNeedsReview:true}:x);
+ const next={...marked,autoDeltaHistory:{streamId:binding,revision:p.revision,packetHash:ph,receipts}};
  if(!validHistory(next.autoDeltaHistory))return held(state,'反映履歴の形式が不正です。');
  return {status:'ready',reason:'照合済み差分の一括保存が可能',next,changes:plan.changes,rows:accepted,paypay:accepted.filter(x=>x.row.type==='paypay').map(x=>x.row.record)};
 }
