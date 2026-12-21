@@ -31,6 +31,7 @@ function validChatStatus(v){
 }
 if(available())native.onmessage=e=>{
  let v;try{v=JSON.parse(e.data)}catch{return}
+ if(!v||typeof v.id!=='string'||!v.id)return;
  const channel=Object.keys(slots).find(k=>slots[k]?.id===v.id);
  if(!channel)return;
  const p=slots[channel];slots[channel]=null;clearTimeout(p.timer);

@@ -34,3 +34,20 @@ assert(html.includes("window.ledgerReceiptSignal=()=>syncReceipts()")&&html.incl
 assert(html.includes("await Promise.all([syncNotificationInbox(),syncGmail().catch"));
 assert(files.includes("slots={main:null,notification:null,gmail:null,chatStatus:null}"));
 assert(!/turn-next|turn-prev|rotateY\(/.test(html));
+
+// Exercise the real bridge with overlapping channels, out-of-order delivery and invalid messages.
+(async()=>{
+ const vm=require('node:vm'),posted=[],native={postMessage:raw=>posted.push(JSON.parse(raw))};
+ const window={NekoLedgerFiles:native};
+ vm.runInNewContext(files,{window,crypto:require('node:crypto').webcrypto,setTimeout,clearTimeout});
+ const g=window.ledgerFiles.gmailStatus(),n=window.ledgerFiles.receiptPoll();
+ await assert.rejects(window.ledgerFiles.gmailStatus(),/別の処理/);
+ native.onmessage({data:'null'});native.onmessage({data:'{}'});
+ const gmail=posted.find(x=>x.type==='gmailStatus'),notice=posted.find(x=>x.type==='receiptPoll');
+ assert(gmail&&notice&&gmail.id!==notice.id);
+ native.onmessage({data:JSON.stringify({id:notice.id,allowed:true,connected:true,full:false,allApps:false,rows:[]})});
+ assert.equal((await n).allowed,true);
+ native.onmessage({data:JSON.stringify({id:gmail.id,enabled:true,linked:true,scheduled:true,status:'ready',lastSuccess:0,diagnostic:'',lastAttempt:0,rows:[]})});
+ assert.equal((await g).status,'ready');
+ console.log('PASS: distinct native receipt channels, out-of-order response, malformed-response guard and same-channel lock');
+})().catch(e=>{console.error(e);process.exitCode=1});
