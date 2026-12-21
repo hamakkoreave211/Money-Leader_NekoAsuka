@@ -24,11 +24,11 @@ function validReview(v){return v===undefined||!!v&&typeof v==='object'&&Object.k
 function reviewState(r,reviews){
  const evidence=reviews?.get(r.id)||[],actual=['支払い','返金'].includes(r.type);
  const reviewed=actual&&r.review&&validReview(r.review)?new Set(r.review.evidence):null,approved=!!reviewed&&evidence.every(id=>reviewed.has(id));
- return {pending:actual&&evidence.length>0&&!approved,category:approved?r.review.category:null,evidence};
+ return {pending:actual&&(evidence.length>0||r.autoNeedsReview===true)&&!approved,category:approved?r.review.category:null,evidence};
 }
 function validRow(v){
  return !!v&&typeof v.id==='string'&&idPattern.test(v.id)&&date(v.date)&&time(v.time)&&types.has(v.type)&&[v.out,v.inc,v.balanceIn,v.pointsIn,v.balanceOut,v.pointsOut].every(money)&&
- (v.type==='支払い'?v.out>0&&v.inc===0:v.inc>0&&v.out===0)&&v.balanceIn+v.pointsIn<=v.inc&&v.balanceOut+v.pointsOut<=v.out&&str(v.merchant,160)&&str(v.method,100)&&validReview(v.review)&&(v.review===undefined||['支払い','返金'].includes(v.type))&&(v.productName===undefined||v.type==='支払い'&&str(v.productName,160)&&!!v.productName.trim()&&v.productName===v.productName.trim()&&!/[\r\n]/.test(v.productName));
+ (v.type==='支払い'?v.out>0&&v.inc===0:v.inc>0&&v.out===0)&&v.balanceIn+v.pointsIn<=v.inc&&v.balanceOut+v.pointsOut<=v.out&&str(v.merchant,160)&&str(v.method,100)&&(v.autoNeedsReview===undefined||v.autoNeedsReview===true&&['支払い','返金'].includes(v.type))&&validReview(v.review)&&(v.review===undefined||['支払い','返金'].includes(v.type))&&(v.productName===undefined||v.type==='支払い'&&str(v.productName,160)&&!!v.productName.trim()&&v.productName===v.productName.trim()&&!/[\r\n]/.test(v.productName));
 }
 function valid(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=MAX_ROWS&&rows.every(validRow)&&new Set(rows.map(r=>r.id)).size===rows.length}
 function candidates(state,row){
