@@ -143,6 +143,13 @@ public final class LedgerActivity extends Activity {
             if (!id.matches("[A-Za-z0-9_-]{1,80}")) throw new IllegalArgumentException("id");
             String type = msg.optString("type");
             switch (type) {
+                case "reconcileSelfTest":
+                    if(msg.has("data")||busy()){error(reply,id,"照合確認を実行できません。");break;}
+                    try {
+                        int checks=ReconciliationEvidence.selfTest();
+                        send(reply,new JSONObject().put("id",id).put("verified",true).put("checks",checks).toString());
+                    }catch(RuntimeException|LinkageError e){error(reply,id,"Rust照合エンジンの確認に失敗しました。");}
+                    break;
                 case "chatSyncConnect":
                     if(busy()){error(reply,id,"別の処理が実行中です。");break;}
                     chatLinkId=id;chatLinkReply=reply;
