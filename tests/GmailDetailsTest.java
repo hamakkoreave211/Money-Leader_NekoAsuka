@@ -32,7 +32,7 @@ public final class GmailDetailsTest {
         ReceiptCandidate b=GmailReceipt.withBody(bill,"ご請求額：3,900円\n請求日：2026/12/17\n支払期限：2026/12/31");
         require(b.amount==3900L&&"請求日".equals(b.dateBasis)&&"2026-12-17".equals(b.detailDate),"bill date not deadline");
         ReceiptCandidate generic=GmailReceipt.parse("store@shop.example","注文確認","注文合計：2,000円");
-        require(generic!=null&&!GmailReceipt.needsBody(generic),"unknown sender no body");
+        require(generic==null&&!GmailReceipt.needsBody(generic),"unknown sender no body");
         require(GmailReceipt.parse("store@shop.example","支払い完了","支払い金額：2,000円")==null,"unregistered payment service not added");
         require(ReceiptCandidate.activeSource("jp.co.westjr.android.icocaapp")&&ReceiptCandidate.activeSource("jp.co.yahoo.android.yshopping")&&ReceiptCandidate.activeSource("jp.co.yahoo.android.ymail")&&ReceiptCandidate.activeSource("jp.ne.paypay.android.app")&&!ReceiptCandidate.activeMailService("ICOCA"),"separate notification and Gmail source guards");
         ReceiptCandidate renew=GmailReceipt.parse("Google Play googleplay-noreply@google.com","「架空教材社」の定期購入を更新しました","定期購入を管理");

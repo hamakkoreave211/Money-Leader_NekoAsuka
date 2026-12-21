@@ -7,8 +7,11 @@ import java.util.regex.Pattern;
 
 /** Header/preview transaction classifier. Mail is never payment proof, even from a recognized sender. */
 final class GmailReceipt {
-    static final int QUERY_VERSION=7;
-    static final String QUERY="{subject:注文 subject:購入 subject:定期購入 subject:取引明細 subject:領収 subject:領収書 subject:支払い subject:支払 subject:決済 subject:請求 subject:返金 subject:払い戻し subject:チャージ subject:ポイント付与 subject:ご利用 subject:利用明細 subject:入金 subject:振込 subject:引落 subject:receipt subject:invoice subject:refund subject:purchase subject:\"order confirmation\" subject:\"payment confirmation\" subject:\"payment received\" subject:\"top up\" "+DeliveryMail.QUERY+"} -in:spam -in:trash -in:sent -in:drafts";
+    static final int QUERY_VERSION=8;
+    // Search only established transaction sources before requesting message metadata. PayPay uses notifications/CSV.
+    static final String TRANSACTION_SENDERS="{from:amazon.co.jp from:paidy.com from:googleplay-noreply@google.com from:uber.com from:mercari.jp from:merpay.com from:rakuten.co.jp from:yahoo.co.jp from:monotaro.com from:suruga-ya.jp from:joshin.co.jp from:abc-mart.co.jp from:bookoff.co.jp from:bookoffonline.co.jp from:bookoffonline.jp from:mcdonalds.co.jp from:sej.co.jp from:kfc.co.jp from:evastore.jp from:hobbycenter@kato-train.co.jp}";
+    static final String TRANSACTION_SUBJECTS="{subject:注文 subject:購入 subject:定期購入 subject:取引明細 subject:領収 subject:領収書 subject:支払い subject:支払 subject:決済 subject:請求 subject:返金 subject:払い戻し subject:チャージ subject:ポイント付与 subject:ご利用 subject:利用明細 subject:入金 subject:振込 subject:引落 subject:receipt subject:invoice subject:refund subject:purchase subject:\"order confirmation\" subject:\"payment confirmation\" subject:\"payment received\" subject:\"top up\"}";
+    static final String QUERY="{("+TRANSACTION_SENDERS+" "+TRANSACTION_SUBJECTS+") "+DeliveryMail.QUERY+"} -in:spam -in:trash -in:sent -in:drafts -from:marketplace-messages@amazon.co.jp -from:support@paidy.com -subject:認証コード -subject:ログイン通知 -subject:キャンペーン -subject:アンケート";
     // Gmail headers may use a bracketed mailbox, a bare mailbox, or a
     // display name followed by a bare mailbox. Reject multiple mailboxes.
     private static final String MAILBOX="[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z0-9-]+";
@@ -28,13 +31,13 @@ final class GmailReceipt {
     private static final Pattern NON_TRANSACTION=p("保留中|未払い|支払(?:い)?の作成|支払い方法の変更|購入の確認に関する|定期購入.{0,60}(?:解約|キャンセル|終了|停止)|購入をどうぞ|ご注文をどうぞ|payment pending|pending payment|subscription.{0,60}(?:cancel|expired)|payment method change");
     private static final Pattern GOOGLE_PLAY_RECEIPT=p("^Google Play\\s*(?:の)?\\s*ご?注文明細(?:\\s*\\(.*\\))?$|^「[^」]{1,160}」の定期購入を更新しました[。.]?$|^Google Play\\s*(?:の)?\\s*定期購入(?:の更新|を更新しました)$");
     private static final Pattern UBER_EATS_RECEIPT=p("^(?:[月火水木金土日]曜日\\s+(?:午前|午後|昼間|夜間|早朝|深夜)\\s*の\\s+)?Uber Eats\\s*の\\s*ご注文[。.]?$");
-    private static final Pattern OTHER_AMOUNT=p("(?:注文合計|注文金額|合計金額|支払い金額|お支払い金額|決済金額|支払金額|ご利用金額|利用金額|返金金額|返金額|請求金額|請求額|チャージ金額|入金額|振込金額|引落金額|total|amount paid|refund amount)\\s*[:：]\\s*(?:[¥￥]\\s*[0-9][0-9,]*|[0-9][0-9,]*\\s*円)");
     // Domains identify the provider, not the authenticity of an individual message.
     private static boolean domain(String a,String d){return a.equals(d)||a.endsWith("."+d);}
     private static boolean any(String a,String... ds){for(String d:ds)if(domain(a,d))return true;return false;}
     private static boolean brand(String t,String re){return has(p(re),t);}
     private static String service(String address,String title,String preview){
         String d=address.substring(address.lastIndexOf('@')+1), t=title+" "+preview;
+        if(address.equals("marketplace-messages@amazon.co.jp")||address.equals("support@paidy.com"))return null;
         if(domain(d,"amazon.co.jp"))return "Amazon";
         if(domain(d,"paidy.com"))return "Paidy";
         if(address.equals("googleplay-noreply@google.com"))return "Google Play";
@@ -75,7 +78,6 @@ final class GmailReceipt {
         if(address.equals("hobbycenter@kato-train.co.jp"))return "ホビーセンターカトー（オンライン）";
         return null;
     }
-    private static final Pattern KNOWN_BRAND=p("amazon|アマゾン|paidy|ペイディ|paypay|ペイペイ|uber|ウーバー|メルカリ|mercari|メルペイ|merpay|楽天|rakuten|yahoo|google play|グーグルプレイ|d払い|au pay|suica|icoca|pasmo|waon|nanaco|famipay|ファミペイ|quicpay|monotaro|モノタロウ|駿河屋|suruga|joshin|abc-mart|bookoff|ブックオフ|mcdonald|マクドナルド|セブンイレブン|セブン-イレブン|kfc|ケンタッキー|ホビーセンターカトー|kato-online|evangelion|evastore|タグアーツ");
     private static String event(String s){
         if(has(REFUND,s))return "返金";
         if(has(CHARGE,s))return "チャージ";
@@ -117,18 +119,9 @@ final class GmailReceipt {
         // Domain alone is insufficient: require the known exact sender and title.
         if("Google Play".equals(service)&&has(GOOGLE_PLAY_RECEIPT,title))type="支払い";
         if("Uber Eats".equals(service)&&address.equals("noreply@uber.com")&&has(UBER_EATS_RECEIPT,title))type="支払い";
-        if(type==null)return null;
-        if(service==null){
-            // Do not promote spoofed/ambiguous known brands or general mail.
-            if(has(KNOWN_BRAND,from+" "+title)||!has(OTHER_AMOUNT,preview)||!"注文".equals(type))return null;
-            service="その他";
-        }
-        if(!"その他".equals(service)&&!ReceiptCandidate.activeMailService(service))return null;
+        if(type==null||service==null||!ReceiptCandidate.activeMailService(service))return null;
         ReceiptCandidate candidate=ReceiptCandidate.fromGmailReference(service,type,title,preview);
         if(candidate==null||candidate.transactionHash!=null)return null;
-        // A generic candidate must have an unambiguous amount, except bank-like notices
-        // which are explicitly held as unknown. Never infer from arbitrary mail.
-        if(service.equals("その他")&&candidate.amount==null&&!type.equals("要確認"))return null;
         return candidate;
     }
 }

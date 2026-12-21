@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -38,7 +40,16 @@ public final class LedgerActivity extends Activity {
     private static final int MAX_BACKUP = BackupIntegrity.MAX_BYTES;
     private static final int MAX_IMPORT = 5 * 1024 * 1024;
     private WebView web;
-    private boolean closed;
+    private boolean closed, receiptForeground;
+    private final Handler receiptHandler=new Handler(Looper.getMainLooper());
+    private final Runnable receiptWake=()->{
+        if(receiptForeground&&!closed&&web!=null&&PAGE.equals(web.getUrl()))
+            web.evaluateJavascript("if(typeof window.ledgerReceiptSignal==='function')window.ledgerReceiptSignal()",null);
+    };
+    private final Runnable receiptListener=()->{
+        receiptHandler.removeCallbacks(receiptWake);
+        receiptHandler.postDelayed(receiptWake,100);
+    };
     private JavaScriptReplyProxy backupReply;
     private String backupId, backupJson;
     private JavaScriptReplyProxy restoreReply;
@@ -115,10 +126,17 @@ public final class LedgerActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
+        receiptForeground=true;ReceiptInbox.setWakeup(receiptListener);
+        receiptListener.run();
         AutoSyncCoordinator.ensureScheduled(this);
         ChatSyncScheduler.ensure(this);
         AutoSyncCoordinator.checkNotification(this,false);
         GmailConnector.schedule(this);GmailConnector.silent(this,false,null);
+    }
+    @Override protected void onPause(){
+        receiptForeground=false;ReceiptInbox.clearWakeup(receiptListener);
+        receiptHandler.removeCallbacks(receiptWake);
+        super.onPause();
     }
     private void openOfficialSite(String id,String service,JavaScriptReplyProxy reply){
         if(busy()){error(reply,id,"別の処理が実行中です。");return;}
@@ -707,7 +725,8 @@ public final class LedgerActivity extends Activity {
         super.onBackPressed();
     }
     @Override protected void onDestroy() {
-        closed=true;
+        closed=true;receiptForeground=false;ReceiptInbox.clearWakeup(receiptListener);
+        receiptHandler.removeCallbacks(receiptWake);
         restoreId=null;restoreReply=null;
         clearBackup();clearPdf();clearOpenPdf();clearStatement();
         if (web!=null) {

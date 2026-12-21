@@ -19,7 +19,8 @@ public final class GmailReceiptTest {
         check("shopping-order-master@mail.yahoo.co.jp","ご注文の確認","注文合計：910円","Yahoo!ショッピング","注文",910L);
         check("notice@mail.yahoo.co.jp","Yahoo!フリマ 購入完了","注文合計：910円","Yahoo!フリマ","注文",910L);
         check("notice@abc-mart.co.jp","ご注文ありがとうございます","注文合計：3,400円","ABC-MART","注文",3400L);
-        check("store@shop.example","注文確認","注文合計：2,000円","その他","注文",2000L);
+        if(GmailReceipt.parse("store@shop.example","注文確認","注文合計：2,000円")!=null)throw new AssertionError("unknown sender");
+        if(!GmailReceipt.QUERY.contains("from:googleplay-noreply@google.com")||!GmailReceipt.QUERY.contains("from:mercari.jp")||GmailReceipt.TRANSACTION_SENDERS.contains("paypay.ne.jp")||!GmailReceipt.QUERY.contains(DeliveryMail.QUERY))throw new AssertionError("scoped query");
         check("service@paypay.ne.jp","チャージ完了","チャージ金額：1,000円","PayPay","チャージ",1000L);
         check("service@paypay.ne.jp","返金完了","返金金額：1,000円","PayPay","返金",1000L);
         check("service@paypay.ne.jp","支払い完了","支払い金額：1,000円\n支払い金額：2,000円","PayPay","支払い",null);
@@ -27,6 +28,8 @@ public final class GmailReceiptTest {
             {"uber@uber.com","Uber ご利用のお知らせ","利用金額：1,200円"},
             {"evil@unknown.example","Google Play のご注文の領収書","支払い金額：9,999円"},
             {"store@shop.example","注文確認","会員番号12345"},
+            {"marketplace-messages@amazon.co.jp","注文確認","注文合計：1,234円"},
+            {"support@paidy.com","支払い完了","支払い金額：1,234円"},
             {"notice@mercari.jp","商品が売れました・注文確認","注文合計：550円"},
             {"notice@paidy.com","支払い予定のキャンペーン","請求額：550円"},
             {"store@shop.example","ご注文のキャンセル","注文合計：550円"},

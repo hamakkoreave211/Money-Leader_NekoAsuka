@@ -11,6 +11,14 @@ import java.util.Set;
 /** Device-local durable handoff. Dequeue only after the ledger's own save succeeds. */
 final class ReceiptInbox {
     static final int LIMIT=500;
+    // A wake-up carries no receipt contents; persistence remains the sole source of truth.
+    private static volatile Runnable wakeup;
+    static synchronized void setWakeup(Runnable listener){wakeup=listener;}
+    static synchronized void clearWakeup(Runnable listener){if(wakeup==listener)wakeup=null;}
+    private static void notifySaved(){
+        Runnable listener=wakeup;
+        if(listener!=null)try{listener.run();}catch(RuntimeException ignored){/* polling fallback */}
+    }
     private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen", GMAIL_SEEN="gmail_seen_v7";
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
     static synchronized long activate(Context c){
@@ -88,7 +96,9 @@ final class ReceiptInbox {
             if(candidate.codOrder)details.put("codOrder",true);
             if(details.length()>0)row.put("details",details);
             items.put(row);
-            return p.edit().putString(ITEMS,items.toString()).commit()?Result.SAVED:Result.ERROR;
+            if(!p.edit().putString(ITEMS,items.toString()).commit())return Result.ERROR;
+            notifySaved();
+            return Result.SAVED;
         }catch(JSONException|RuntimeException e){return Result.ERROR;}
     }
     static synchronized boolean acknowledge(Context c,JSONArray ids){
