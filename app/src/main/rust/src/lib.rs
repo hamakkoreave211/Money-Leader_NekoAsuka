@@ -1,6 +1,7 @@
 //! Allocation-free UTF-16 yen parser. JNI owns the input buffer.
 #![cfg_attr(not(test), no_std)]
 pub mod reconcile;
+mod reconcile_wire;
 
 const MAX: i64 = 999_999_999;
 const INVALID: i64 = -1;
