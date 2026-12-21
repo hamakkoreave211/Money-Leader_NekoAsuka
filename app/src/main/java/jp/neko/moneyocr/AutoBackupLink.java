@@ -16,6 +16,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
 import java.util.Iterator;
+import java.util.Arrays;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.json.JSONTokener;
@@ -48,7 +49,7 @@ final class AutoBackupLink {
     private static byte[] read(Context c,Uri uri)throws Exception{
         try(InputStream in=c.getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){
             if(in==null)throw new IllegalArgumentException("missing");
-            byte[] b=new byte[8192];int n;
+            byte[] b=new byte[65536];int n;
             while((n=in.read(b))!=-1){
                 if(n<=0||n>BackupIntegrity.MAX_BYTES-out.size())throw new IllegalArgumentException("size");
                 out.write(b,0,n);
@@ -126,6 +127,23 @@ final class AutoBackupLink {
     }
     private static boolean MessageDigestEqual(byte[] a,byte[] b)throws Exception{
         return AutoBackupPolicy.digest(a).equals(AutoBackupPolicy.digest(b));
+    }
+    /** Restore recovery: only the previously consented document, read-only.
+     * Exact equality (including all ledger fields) is mandatory. The next write
+     * still independently checks the newly recorded digest against provider bytes. */
+    static synchronized JSONObject revalidate(Context c,String local)throws Exception{
+        Uri uri=selected(c);if(!status(c).getBoolean("linked"))return status(c);
+        try{
+            byte[] next=local.getBytes(StandardCharsets.UTF_8);JSONObject incoming=json(next);
+            checkDocument(c,uri);
+            byte[] remote=read(c,uri);
+            if(!Arrays.equals(next,remote)&&!same(incoming,json(remote),0)){
+                mark(c,"conflict");return status(c);
+            }
+            if(!hasRW(c,uri))return status(c);
+            verified(c,AutoBackupPolicy.digest(remote));
+        }catch(Exception e){mark(c,"error");}
+        return status(c);
     }
     static synchronized JSONObject sync(Context c,String local)throws Exception{
         Uri uri=selected(c);if(!status(c).getBoolean("linked"))return status(c);

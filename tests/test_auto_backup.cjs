@@ -12,15 +12,22 @@ assert.match(link,/!same\(json\(bytes\),json\(remote\),0\)/);
 assert.match(link,/if\(!AutoBackupPolicy.digest\(read\(c,uri\)\).equals\(remoteHash\)\)/);
 assert.match(link,/putString\("pending",nextHash\)[\s\S]*?openOutputStream\(uri,"rwt"\)[\s\S]*?AutoBackupPolicy.digest\(read\(c,uri\)\).equals\(nextHash\)/);
 assert(!link.includes('ACTION_CREATE_DOCUMENT'));
+const revalidation=link.slice(link.indexOf('static synchronized JSONObject revalidate('),link.indexOf('static synchronized JSONObject sync('));
+assert.match(revalidation,/status\(c\).getBoolean\("linked"\)/);
+assert.match(revalidation,/Arrays.equals\(next,remote\).*same\(incoming,json\(remote\),0\)/s);
+assert.match(revalidation,/mark\(c,"conflict"\);return status\(c\)/);
+assert(!revalidation.includes('openOutputStream'),'revalidation must be read-only');
+assert.match(activity,/case "autoBackupRevalidate": v=AutoBackupLink.revalidate\(this,json\)/);
 assert.match(files,/autoBackupSync:data=>request\("autoBackupSync",data\)/);
 const start=page.indexOf('var autoBackupReady=false'),end=page.indexOf('let scopeChanging=false',start);
 assert(start>=0&&end>start);
 const source=page.slice(start,end);
-const storage=new Map(),elements=new Map(),calls=[];
+const storage=new Map(),elements=new Map(),calls=[],checks=[];
+let revalidateResult="conflict";
 const el=id=>{if(!elements.has(id))elements.set(id,{disabled:false,textContent:''});return elements.get(id)};
 const state={version:1,opening:0,entries:[],dataRevision:201};
 const api={available:()=>true,autoBackupStatus:async()=>({linked:true,result:'verified',lastVerified:1}),autoBackupSync:async s=>{calls.push(s);return {linked:true,result:'verified',lastVerified:2}},
- autoBackupConnect:async()=>({linked:true,result:'verified',lastVerified:2}),autoBackupDisconnect:async()=>({linked:false,result:'unlinked',lastVerified:0})};
+ autoBackupRevalidate:async s=>{checks.push(s);return {linked:true,result:revalidateResult,lastVerified:3}},autoBackupConnect:async()=>({linked:true,result:'verified',lastVerified:2}),autoBackupDisconnect:async()=>({linked:false,result:'unlinked',lastVerified:0})};
 const ctx=vm.createContext({state,KEY:'state',valid:()=>true,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
  window:{ledgerFiles:api,addEventListener(){}},document:{hidden:false,querySelector:()=>null,addEventListener(){}},$:el,confirm:()=>true,
  nativeBackupBusy:false,autoDeltaBusy:false,receiptSyncRunning:false,recoveryRequired:false,statementBusy:false,statementReviewPending:false,deltaReviewPending:false,
@@ -36,7 +43,15 @@ const ctx=vm.createContext({state,KEY:'state',valid:()=>true,localStorage:{getIt
  storage.set('state',JSON.stringify(state));
  await vm.runInContext('autoBackupTick()',ctx);assert.equal(calls.length,2);
  storage.set('ledger_auto_backup_restore_hold','1');state.dataRevision--;storage.set('state',JSON.stringify(state));
- await vm.runInContext('autoBackupTick(true)',ctx);assert.equal(calls.length,2,'restore hold');
+ await vm.runInContext('autoBackupTick(true)',ctx);assert.equal(calls.length,2,'restore hold cannot write');
+ assert.equal(checks.length,1);assert(storage.has('ledger_auto_backup_restore_hold'));assert.match(el('autoBackupStatus').textContent,/不一致/);
+ await vm.runInContext('autoBackupTick()',ctx);assert.equal(checks.length,1,'conflict does not retry endlessly');
+ revalidateResult='verified';
+ await el('autoBackupSync').onclick();assert.equal(storage.has('ledger_auto_backup_restore_hold'),false);assert.equal(calls.length,2,'read-only revalidation');
+ await vm.runInContext('autoBackupTick()',ctx);assert.equal(calls.length,2,'matched snapshot should not be written');
+ storage.set('ledger_auto_backup_restore_hold','1');state.dataRevision++;storage.set('state',JSON.stringify(state));
+ api.autoBackupRevalidate=async()=>{state.dataRevision++;storage.set('state',JSON.stringify(state));return {linked:true,result:'verified',lastVerified:4}};
+ await vm.runInContext('autoBackupTick(true)',ctx);assert(storage.has('ledger_auto_backup_restore_hold'),'changed during verification cannot clear hold');
  await el('autoBackupConnect').onclick();assert.equal(storage.has('ledger_auto_backup_restore_hold'),false);
  api.autoBackupSync=async()=>({linked:true,result:'conflict',lastVerified:2});
  await vm.runInContext('autoBackupTick(true)',ctx);assert.equal(el('autoBackupSync').disabled,true);

@@ -169,9 +169,9 @@ public final class LedgerActivity extends Activity {
                     try{startActivityForResult(autoBackupPick,AUTO_BACKUP_DOCUMENT);}
                     catch(RuntimeException e){autoBackupId=null;autoBackupReply=null;autoBackupJson=null;error(reply,id,"自動バックアップ先を選択できませんでした。");}
                     break;
-                case "autoBackupStatus": case "autoBackupDisconnect": case "autoBackupSync":
+                case "autoBackupStatus": case "autoBackupDisconnect": case "autoBackupSync": case "autoBackupRevalidate":
                     if(busy()){error(reply,id,"別の処理が実行中です。");break;}
-                    if("autoBackupSync".equals(type)&&(!(msg.opt("data") instanceof String)||msg.optString("data").isEmpty()||msg.optString("data").getBytes(StandardCharsets.UTF_8).length>MAX_BACKUP)){error(reply,id,"バックアップ形式・容量が不正です。");break;}
+                    if(("autoBackupSync".equals(type)||"autoBackupRevalidate".equals(type))&&(!(msg.opt("data") instanceof String)||msg.optString("data").isEmpty()||msg.optString("data").getBytes(StandardCharsets.UTF_8).length>MAX_BACKUP)){error(reply,id,"バックアップ形式・容量が不正です。");break;}
                     runAutoBackup(id,reply,type,null,msg.optString("data"));break;
                 case "autoDeltaConnect":
                     if(busy()||!Boolean.TRUE.equals(msg.opt("data"))){error(reply,id,"自動反映の許可または他の処理をご確認ください。");break;}
@@ -489,6 +489,7 @@ public final class LedgerActivity extends Activity {
                     switch(type){
                         case "autoBackupConnect": v=AutoBackupLink.connect(this,uri,json);break;
                         case "autoBackupSync": v=AutoBackupLink.sync(this,json);break;
+                        case "autoBackupRevalidate": v=AutoBackupLink.revalidate(this,json);break;
                         case "autoBackupDisconnect": v=AutoBackupLink.disconnect(this);break;
                         default:v=AutoBackupLink.status(this);break;
                     }
