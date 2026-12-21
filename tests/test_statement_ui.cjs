@@ -178,6 +178,21 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    await rustButton().onclick();
    check($('statementPreview').textContent.includes('既存一致 1件')&&JSON.stringify(state)===ppAfter,'replay real-shape read-only result');
 
+   // Real stored mail/notification preview, not a generated self test.
+   const saveServiceState=state;
+   const serviceNotice={id:'e'.repeat(64),service:'Amazon',origin:'Gmail API（取引メール）',event:'注文',amount:500,receivedAt:Date.parse('2026-12-20T10:00:00+09:00'),disposition:'reference',details:{date:'2026-12-20',dateBasis:'注文日',amazonOrderId:'123-1234567-1234567'}};
+   state={...state,notificationRecords:[serviceNotice],orders:[{id:'123-1234567-1234567',date:'2026-12-20',amount:500,sources:['amazon']}]};
+   $('serviceRustMonth').value='2026-12';$('serviceRustSource').value='Amazon';
+   check([...$('serviceRustSource').options].map(x=>x.value).join('|')==='Amazon|Paidy|Uber Eats|メルペイ|Google Play','five real-source service selections');
+   const srBefore=JSON.stringify(state),srVersion=dataRevision(state);let srCalls=0;
+   window.ledgerFiles.serviceRustPreview=async data=>{srCalls++;check(data.service==='Amazon'&&data.confirmed&&data.incoming.length===1&&data.known.length>=1,'real evidence parameter');check(data.incoming[0][1]===data.known.find(x=>x[3]===1)[1]&&!JSON.stringify(data).includes('123-1234567-1234567'),'canonical order hash; original ID excluded');return [[2,-1]]};
+   window.confirm=()=>false;await $('serviceRustRun').onclick();check(srCalls===0,'decline no bridge');
+   window.confirm=()=>true;await $('serviceRustRun').onclick();check(srCalls===1&&$('serviceRustResult').textContent.includes('既存一致（参考含む） 1件'),'service real preview match');
+   check(JSON.stringify(state)===srBefore&&dataRevision(state)===srVersion,'service preview no writes');
+   window.ledgerFiles.serviceRustPreview=async()=>[[5,3]];await $('serviceRustRun').onclick();check($('serviceRustResult').textContent.includes('要確認の内訳（1件）'),'service review detail');
+   window.ledgerFiles.serviceRustPreview=async()=>[[4,-1]];await $('serviceRustRun').onclick();check($('serviceRustResult').textContent.includes('照合結果が不正'),'no financial candidate via reference bridge');
+   $('serviceRustSource').value='Paidy';$('serviceRustSource').onchange();await $('serviceRustRun').onclick();check($('serviceRustResult').textContent.includes('照合可能なメール・通知がありません'),'no data honest status');
+   state=saveServiceState;
    switchTab('home');check(!$('statementPreview').children.length&&!$('deltaPreview').children.length,'preview not cleared');
    result.textContent='PASS';
   }catch(e){result.textContent='ERROR:'+e.message}
