@@ -30,6 +30,13 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(serviceMenu.value==='PayPay'&&JSON.stringify(state)===statusBefore,'inactive option cannot change selection or data');
    switchTab('data');state={...state,bankAccounts:[{id:'y',name:'ゆうちょ銀行',opening:0,manager:'自己管理'},{id:'r',name:'りそな銀行',opening:0,manager:'自己管理'}],bankEntries:[]};const before=JSON.stringify(state);
    await Promise.resolve();await Promise.resolve();
+   window.ledgerFiles.reconciliationSelfTest=async()=>({verified:true,checks:30});
+   await reconcileCoreTest();
+   check($('reconcileCoreStatus').textContent.includes('6サービス・30項目合格'),'Rust self-test diagnostic');
+   check(JSON.stringify(state)===before,'Rust self-test does not change ledger');
+   window.ledgerFiles.reconciliationSelfTest=async()=>{throw Error('test failure')};
+   await reconcileCoreTest();check($('reconcileCoreStatus').textContent.includes('動作確認失敗'),'Rust failed result visible');
+   check(JSON.stringify(state)===before,'Rust failure does not change ledger');
    const bankSource=$('bankConnectionSource'),mailSource=$('mailRecognitionSource');
    check([...bankSource.options].map(x=>x.value).join(',')==='resona,yucho','bank menu contains only two banks');
    check([...mailSource.options].map(x=>x.value).join(',')==='gmail,yahoomail','mail recognition has two services');
