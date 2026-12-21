@@ -35,6 +35,13 @@ const reply=(id,overrides={})=>native.onmessage({data:JSON.stringify({id,...stat
  const svc=w.ledgerFiles.serviceRustPreview({service:'Amazon',confirmed:true,incoming:[['a'.repeat(64),null,20261220,1,500,4,9,4]],known:[]});
  assert.equal(outgoing.type,'serviceRustPreview');native.onmessage({data:JSON.stringify({id:outgoing.id,decisions:[[3,-1]]})});assert.equal((await svc)[0][0],3);
  const svcBad=w.ledgerFiles.serviceRustPreview({service:'Amazon',confirmed:true,incoming:[[]],known:[]});native.onmessage({data:JSON.stringify({id:outgoing.id,decisions:[[4,-1]]})});await assert.rejects(svcBad);
+ const autoLink={linked:true,streamId:'b'.repeat(32)};
+ const ac=w.ledgerFiles.autoDeltaConnect();assert.equal(outgoing.type,'autoDeltaConnect');assert.equal(outgoing.data,true);
+ native.onmessage({data:JSON.stringify({id:outgoing.id,...autoLink})});assert.equal((await ac).streamId,autoLink.streamId);
+ const ar=w.ledgerFiles.autoDeltaRead();assert.equal(outgoing.type,'autoDeltaRead');native.onmessage({data:JSON.stringify({id:outgoing.id,...autoLink,raw:'{}'})});assert.equal((await ar).raw,'{}');
+ const ae=w.ledgerFiles.autoDeltaRead();native.onmessage({data:JSON.stringify({id:outgoing.id,...autoLink,streamId:'bad',raw:'{}'})});await assert.rejects(ae);
+ const ad=w.ledgerFiles.autoDeltaDisconnect();native.onmessage({data:JSON.stringify({id:outgoing.id,linked:false,streamId:''})});assert.equal((await ad).linked,false);
+ const autoJava=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/AutoDeltaLink.java','utf8');assert.match(autoJava,/takePersistableUriPermission/);assert.doesNotMatch(autoJava,/openOutputStream|FLAG_GRANT_WRITE_URI_PERMISSION/);
  const java=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/ChatSyncLink.java','utf8');
  assert.match(java,/takePersistableUriPermission\(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION\)/);
  assert.match(java,/optJSONArray\("rows"\).length\(\)!=0/);
