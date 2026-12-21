@@ -11,7 +11,10 @@ assert(!fs.existsSync(path.join(main,java+'ReceiptInboxActivity.java')));
 assert(html.includes('id="autoReceiptStatus"')&&!html.includes('id="receiptInboxButton"'));
 assert(files.includes("receiptPoll:()=>request('receiptPoll')")&&files.includes("receiptAck:ids=>request('receiptAck',ids)"));
 assert(host.includes('case "receiptPoll":')&&host.includes('case "receiptAck":'));
-assert(service.indexOf('!ReceiptCandidate.SOURCES.containsKey(pkg)||time<since')<service.indexOf('n.extras'));
+assert(service.indexOf('!ReceiptCandidate.eligibleSource(pkg,allApps)')<service.indexOf('n.extras'));
+assert(service.includes('ReceiptCandidate.unknownTitle')&&service.indexOf('ReceiptCandidate.unknownTitle')<service.indexOf('Notification.EXTRA_BIG_TEXT'));
+assert(service.includes('Notification.CATEGORY_MESSAGE')&&service.includes('Notification.EXTRA_MESSAGES')&&service.includes('Notification.VISIBILITY_SECRET'));
+assert(host.includes('case "receiptScope":')&&files.includes("receiptScope:enabled=>request('receiptScope',enabled)")&&html.includes('id="allAppNotifications"')&&store.includes('getBoolean("allAppTransactionNotifications",false)'));
 assert(service.includes('FLAG_GROUP_SUMMARY')&&service.includes('FLAG_ONGOING_EVENT'));
 assert(service.includes('getActiveNotifications()')&&service.includes('ReceiptInbox.activate(this)'));
 assert(!service.includes('Log.')&&!store.includes('Log.'));
@@ -22,4 +25,4 @@ assert(candidate.includes('BLOCK')&&candidate.includes('matches(BLOCK,text)')&&!
 assert(![host,service,store,candidate].some(x=>x.includes('ACTION_NOTIFICATION_LISTENER_SETTINGS')||x.includes('HttpURLConnection')));
 assert(html.indexOf('!commit(plan.next,false,false)')<html.indexOf('await window.ledgerFiles.receiptAck(plan.ids)'));
 assert(html.includes('setInterval(syncReceipts,3000)')&&html.includes("document.addEventListener('visibilitychange'"));
-console.log('PASS: consent status, no settings/manual/review screen, fixed allowlist, durable handoff, save before acknowledge, retry and no network');
+console.log('PASS: consent status, no settings/manual/review screen, opt-in all-app recognition, durable handoff, save before acknowledge, retry and no network');

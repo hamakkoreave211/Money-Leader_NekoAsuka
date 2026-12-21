@@ -49,15 +49,24 @@ public final class ReceiptNotificationService extends NotificationListenerServic
         if(sbn==null||!connected||!allowed(this))return;
         try{
             String pkg=sbn.getPackageName();long time=sbn.getPostTime();
-            // Filter the fixed allowlist before accessing any message content.
-            if(!ReceiptCandidate.SOURCES.containsKey(pkg)||time<since||!ReceiptCandidate.activeSource(pkg))return;
+            // System-provided package, not a name claimed in the notification.
+            // Broader scanning requires the explicit in-app scope setting.
+            boolean allApps=ReceiptInbox.allApps(this);
+            if(time<since||getPackageName().equals(pkg)||!ReceiptCandidate.eligibleSource(pkg,allApps))return;
             Notification n=sbn.getNotification();
             if(n==null||(n.flags&(Notification.FLAG_GROUP_SUMMARY|Notification.FLAG_ONGOING_EVENT))!=0||n.extras==null)return;
+            // Authentication, messaging and other private categories are never processed.
+            // Known mail clients use their pre-existing receipt filter.
+            if(Notification.CATEGORY_MESSAGE.equals(n.category)||Notification.CATEGORY_CALL.equals(n.category)
+                ||Notification.CATEGORY_SYSTEM.equals(n.category)||Notification.CATEGORY_ERROR.equals(n.category)
+                ||Notification.VISIBILITY_SECRET==n.visibility)return;
             Bundle extra=n.extras;
-            CharSequence title=extra.getCharSequence(Notification.EXTRA_TITLE),body=extra.getCharSequence(Notification.EXTRA_BIG_TEXT);
+            if(extra.containsKey(Notification.EXTRA_MESSAGES))return;
+            CharSequence title=extra.getCharSequence(Notification.EXTRA_TITLE);
+            if(!ReceiptCandidate.activeSource(pkg)&&!ReceiptCandidate.unknownTitle(title==null?null:title.toString()))return;
+            CharSequence body=extra.getCharSequence(Notification.EXTRA_BIG_TEXT);
             if(body==null)body=extra.getCharSequence(Notification.EXTRA_TEXT);
-            ReceiptCandidate candidate=ReceiptCandidate.fromNotification(pkg,title==null?"":title.toString(),body==null?"":body.toString());
-            if(candidate!=null&&!ReceiptCandidate.activeMailService(candidate.service))return;
+            ReceiptCandidate candidate=ReceiptCandidate.fromDeviceNotification(pkg,title==null?"":title.toString(),body==null?"":body.toString(),allApps);
             if(candidate!=null)ReceiptInbox.add(this,candidate,pkg+"\n"+sbn.getKey()+"\n"+time,time,pkg);
         }catch(RuntimeException ignored){/* no raw notification logging */}
     }

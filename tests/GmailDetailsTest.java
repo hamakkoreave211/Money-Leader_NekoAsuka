@@ -34,7 +34,7 @@ public final class GmailDetailsTest {
         ReceiptCandidate generic=GmailReceipt.parse("store@shop.example","注文確認","注文合計：2,000円");
         require(generic!=null&&!GmailReceipt.needsBody(generic),"unknown sender no body");
         require(GmailReceipt.parse("store@shop.example","支払い完了","支払い金額：2,000円")==null,"unregistered payment service not added");
-        require(!ReceiptCandidate.activeSource("jp.co.westjr.android.icocaapp")&&!ReceiptCandidate.activeSource("jp.co.yahoo.android.yshopping")&&ReceiptCandidate.activeSource("jp.co.yahoo.android.ymail")&&!ReceiptCandidate.activeSource("jp.ne.paypay.android.app"),"active source guard");
+        require(ReceiptCandidate.activeSource("jp.co.westjr.android.icocaapp")&&ReceiptCandidate.activeSource("jp.co.yahoo.android.yshopping")&&ReceiptCandidate.activeSource("jp.co.yahoo.android.ymail")&&ReceiptCandidate.activeSource("jp.ne.paypay.android.app")&&!ReceiptCandidate.activeMailService("ICOCA"),"separate notification and Gmail source guards");
         ReceiptCandidate renew=GmailReceipt.parse("Google Play googleplay-noreply@google.com","「架空教材社」の定期購入を更新しました","定期購入を管理");
         ReceiptCandidate full=GmailReceipt.withBody(renew,"注文番号: GPA.1111-2222-3333-44444\n注文日: 2026/01/08 09:10:00 JST\n商品名: 架空教材\n合計: ￥800 (消費税 ￥72 込み)");
         require(full.amount==800L&&"2026-01-08".equals(full.detailDate)&&"注文日".equals(full.dateBasis)&&full.gmailReceiptHash!=null&&full.transactionHash==null,"provider total/tax and order date");

@@ -161,9 +161,16 @@ public final class LedgerActivity extends Activity {
                     boolean allowed=ReceiptNotificationService.allowed(this);
                     if(!allowed)ReceiptInbox.deactivate(this);
                     send(reply,new JSONObject().put("id",id).put("allowed",allowed)
-                        .put("connected",ReceiptNotificationService.connected).put("rows",ReceiptInbox.list(this))
+                        .put("connected",ReceiptNotificationService.connected).put("allApps",ReceiptInbox.allApps(this)).put("rows",ReceiptInbox.list(this))
                         .put("full",ReceiptInbox.missedBecauseFull(this)).toString());
                     break;
+                case "receiptScope":
+                    Object scope=msg.opt("data");
+                    if(!(scope instanceof Boolean)||!ReceiptInbox.configureAllApps(this,(Boolean)scope)){
+                        error(reply,id,"通知の対象設定を保存できませんでした。");break;
+                    }
+                    if((Boolean)scope)ReceiptNotificationService.rescanActive(this);
+                    send(reply,new JSONObject().put("id",id).put("allApps",ReceiptInbox.allApps(this)).toString());break;
                 case "receiptAck":
                     if(!ReceiptInbox.acknowledge(this,msg.optJSONArray("data"))){error(reply,id,"通知の保存確認に失敗しました。");break;}
                     send(reply,new JSONObject().put("id",id).put("saved",true).toString());

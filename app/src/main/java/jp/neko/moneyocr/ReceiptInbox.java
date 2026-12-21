@@ -20,6 +20,10 @@ final class ReceiptInbox {
         long now=System.currentTimeMillis();
         return p.edit().putLong("automaticSince",now).commit()?now:Long.MAX_VALUE;
     }
+    static boolean allApps(Context c){return prefs(c).getBoolean("allAppTransactionNotifications",false);}
+    static synchronized boolean configureAllApps(Context c,boolean enabled){
+        return prefs(c).edit().putBoolean("allAppTransactionNotifications",enabled).commit();
+    }
     static synchronized void deactivate(Context c){prefs(c).edit().remove("automaticSince").commit();}
     private static JSONArray array(SharedPreferences p,String name)throws JSONException{return new JSONArray(p.getString(name,"[]"));}
     static synchronized JSONArray list(Context c)throws JSONException{return array(prefs(c),ITEMS);}
@@ -41,16 +45,16 @@ final class ReceiptInbox {
     }
     static synchronized Result addGmail(Context c,ReceiptCandidate candidate,String identity,long time){
         if(candidate==null||candidate.transactionHash!=null)return Result.ERROR;
-        return store(gmailPrefs(c),candidate,identity,time,true);
+        return store(gmailPrefs(c),candidate,identity,time,true,null);
     }
     enum Result{SAVED,DUPLICATE,FULL,ERROR,DISABLED}
     static synchronized Result add(Context c,ReceiptCandidate candidate,String identity,long time,String pkg){
         if(candidate==null)return Result.ERROR;
         long since=prefs(c).getLong("automaticSince",0);
-        if(!ReceiptCandidate.activeSource(pkg)||!ReceiptCandidate.activeMailService(candidate.service)||since<=0||time<since)return Result.DISABLED;
-        return store(prefs(c),candidate,identity,time,false);
+        if(!ReceiptCandidate.eligibleSource(pkg,allApps(c))||since<=0||time<since)return Result.DISABLED;
+        return store(prefs(c),candidate,identity,time,false,pkg);
     }
-    private static Result store(SharedPreferences p,ReceiptCandidate candidate,String identity,long time,boolean stable){
+    private static Result store(SharedPreferences p,ReceiptCandidate candidate,String identity,long time,boolean stable,String pkg){
         try{
             JSONArray items=array(p,ITEMS),seen=array(p,stable?GMAIL_SEEN:SEEN);
             String id=ReceiptCandidate.hash(stable?identity:identity+"\n"+candidate.fingerprint);
@@ -66,6 +70,7 @@ final class ReceiptInbox {
                 .put("time",candidate.transactionTime).put("merchant",candidate.merchant).put("method",candidate.method));
             if(candidate.transactionHash!=null&&candidate.afterBalance!=null)row.getJSONObject("proof").put("afterBalance",candidate.afterBalance);
             JSONObject details=new JSONObject();
+            if(!stable&&ReceiptCandidate.validPackage(pkg))details.put("sourcePackage",pkg);
             if(candidate.detailDate!=null)details.put("date",candidate.detailDate).put("dateBasis",candidate.dateBasis);
             if(candidate.productName!=null)details.put("productName",candidate.productName);
             if(candidate.detailMerchant!=null)details.put("merchant",candidate.detailMerchant);

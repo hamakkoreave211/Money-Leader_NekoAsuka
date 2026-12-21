@@ -49,11 +49,11 @@ public final class GmailReceiptTest {
             {"Google Play googleplay-noreply@google.com.evil.example","Google Play のご注文明細（ご注文: 2026/01/08）"},
             {"fake@example.com googleplay-noreply@google.com","Google Play のご注文明細（ご注文: 2026/01/08）"}})
             if(GmailReceipt.parse(bad[0],bad[1],"合計: ￥800")!=null)throw new AssertionError("false receipt "+bad[1]);
-        if(ReceiptCandidate.activeSource("com.kouzoh.mercari")||!ReceiptCandidate.activeMailService("メルペイ")||!ReceiptCandidate.activeMailService("メルカリ")||!ReceiptCandidate.activeSource("jp.co.yahoo.android.ymail"))
-            throw new AssertionError("Mercari mail-only routing");
+        if(!ReceiptCandidate.activeSource("com.kouzoh.mercari")||!ReceiptCandidate.activeMailService("メルペイ")||!ReceiptCandidate.activeMailService("メルカリ")||!ReceiptCandidate.activeSource("jp.co.yahoo.android.ymail"))
+            throw new AssertionError("Mercari mail and Android notifications stay separate");
         ReceiptCandidate yahoo=ReceiptCandidate.fromNotification("jp.co.yahoo.android.ymail","メルペイ","お支払い完了\n支払い金額：800円");
         if(yahoo==null||!"メルペイ".equals(yahoo.service)||yahoo.transactionHash!=null)throw new AssertionError("Yahoo mail Merpay reference");
-        if(ReceiptCandidate.activeSource("jp.ne.paypay.android.app"))throw new AssertionError("PayPay direct app disabled");
+        if(!ReceiptCandidate.activeSource("jp.ne.paypay.android.app"))throw new AssertionError("PayPay notification restored");
         ReceiptCandidate delivery=GmailReceipt.parse("佐川急便 <info@ds.sagawa-exp.co.jp>","お荷物のお届け予定","配送のお知らせ");
         if(delivery==null||GmailReceipt.accepted(delivery)||!GmailReceipt.needsBody(delivery))throw new AssertionError("delivery preview only");
         delivery=GmailReceipt.withBody(delivery,"代金引換\n代引き金額：5,100円\n送料：500円\n代引き手数料：330円\n送り状番号：1234-5678-9012");

@@ -79,6 +79,26 @@ public final class ReceiptCandidateTest {
         check(ReceiptCandidate.fromNotification(gmail,"au PAY 支払い完了",au).transactionHash==null,"au email reference only");
         check(ReceiptCandidate.fromNotification(gmail,"au PAY ご利用内容のお知らせ","ご利用金額：500円").amount==500L,"au usage mail reference");
         check(ReceiptCandidate.fromNotification(gmail,"au PAY ご利用内容のお知らせ","残高：500円")==null,"balance is not payment");
+        check(ReceiptCandidate.activeSource(paypay)&&ReceiptCandidate.activeSource("com.kouzoh.mercari"),"direct notifications restored");
+        x=ReceiptCandidate.fromDeviceNotification(paypay,"PayPay利用速報","利用金額：500円",false);
+        check(x!=null&&x.amount==500L&&x.transactionHash==null,"PayPay usage notice, reference only");
+        x=ReceiptCandidate.fromDeviceNotification(paypay,"お支払い完了",proof,false);
+        check(x!=null&&x.transactionHash==null&&x.referenceHash.equals(ReceiptCandidate.hash("paypay:SYNTHETIC12345")),"exact PayPay reference, not posting");
+        x=ReceiptCandidate.fromDeviceNotification("jp.auone.wallet","支払い完了",au,false);
+        check(x!=null&&x.transactionHash==null,"re-enabled legacy wallet is reference only");
+        check(ReceiptCandidate.fromDeviceNotification("test.unknown.app","お支払い完了","支払い金額：500円",false)==null,"unknown apps not enabled by default");
+        x=ReceiptCandidate.fromDeviceNotification("test.unknown.app","お支払い完了","支払い金額：500円",true);
+        check(x!=null&&x.service.equals("その他")&&x.origin.equals("その他のアプリ通知")&&x.amount==500L&&x.transactionHash==null&&x.productName==null&&x.detailMerchant==null,"opt-in reference unknown app");
+        x=ReceiptCandidate.fromDeviceNotification("test.bank.app","入金のお知らせ","入金額：1,000円",true);
+        check(x!=null&&x.event.equals("入金")&&x.amount==1000L,"bank notification reference");
+        for(String[] bad:new String[][]{
+            {"友人からメッセージ","支払い金額：500円"},
+            {"お支払い完了","認証コード 4321 支払い金額：500円"},
+            {"お支払い完了","入金額：500円"},
+            {"お支払い完了","残高：500円"},
+            {"お支払い完了","支払い金額：500円\n支払い金額：600円"},
+            {"お支払い完了","支払い金額：500円\nキャンペーン"}
+        })check(ReceiptCandidate.fromDeviceNotification("test.unknown.app",bad[0],bad[1],true)==null,"unknown privacy / conflicting amount");
         System.out.println("PASS: "+count+" receipt metadata and privacy cases");
     }
 }

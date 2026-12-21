@@ -7,6 +7,20 @@ const r={id:hash('notification1'),service:'PayPay',origin:'PayPay',event:'支払
 const reference={id:hash('notification2'),service:'Amazon',origin:'Gmail（領収・注文通知のみ）',event:'注文',amount:2000,receivedAt};
 (async()=>{
 const a=N.plan(state,[r,reference]);
+const unknown={id:hash('unknown-source'),service:'その他',origin:'その他のアプリ通知',event:'支払い',amount:500,receivedAt,details:{sourcePackage:'test.unknown.app',productName:'private test',merchant:'test',date:'2026-12-20',dateBasis:'取引日'},proof:r.proof};
+const checked=N.plan(state,[unknown]);
+assert.equal(checked.posted,0);assert.equal(checked.next.notificationRecords[0].disposition,'reference');
+assert.deepEqual(checked.next.notificationRecords[0].details,{sourcePackage:'test.unknown.app'});
+assert(N.validRecords(checked.next.notificationRecords));assert.equal(N.reconcile(checked.next).pending.size,1);
+assert(!N.validRecords([{...checked.next.notificationRecords[0],disposition:'posted'}]));
+assert(!N.validRecords([{...checked.next.notificationRecords[0],details:{sourcePackage:'test.unknown.app',productName:'raw'}}]));
+assert.equal(N.planInbox(state,[{...unknown,details:{sourcePackage:'https://example.com'}}]).invalid,1);
+const bankNotice={...unknown,id:hash('bank-notice'),event:'入金',details:{sourcePackage:'test.bank.app'},proof:undefined};
+assert(N.validRecords(N.plan(state,[bankNotice]).next.notificationRecords));
+assert.equal(N.reconcile(N.plan(state,[bankNotice]).next).pending.size,1);
+const payReference={...r,id:hash('direct-PayPay-ref'),proof:undefined,details:{paypayHash:r.proof.id,sourcePackage:'jp.ne.paypay.android.app'}};
+assert.equal(N.plan(state,[payReference]).posted,0);
+assert.equal(N.reconcile(N.plan(a.next,[payReference]).next).matched.size,2);
 const detail=N.plan(state,[{...reference,details:{date:'2026-11-30',dateBasis:'注文日',productName:'鉄道模型 Nゲージ',merchant:'テスト店'}}]);
 assert.equal(detail.next.notificationRecords[0].details.category,'趣味');
 assert.equal(N.visibleRecords(detail.next,'2026-11').length,1);

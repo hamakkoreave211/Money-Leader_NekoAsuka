@@ -59,10 +59,56 @@ final class ReceiptCandidate {
         SOURCES=Collections.unmodifiableMap(m);
     }
     private static final Set<String> ACTIVE_PAYMENTS=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("PayPay","Amazon","Paidy","Uber Eats","メルペイ","Google Play")));
-    // Retain historical decoders and labels for existing backups, but prevent
-    // inactive wallets and direct shop app notifications from new collection.
-    static boolean activeSource(String pkg){
-        Source s=SOURCES.get(pkg);return s!=null&&(s.mail||(!"メルペイ".equals(s.service)&&!"PayPay".equals(s.service)&&ACTIVE_PAYMENTS.contains(s.service)));
+    // The API-mail allowlist stays independent of Android notification recognition.
+    static boolean activeSource(String pkg){return SOURCES.containsKey(pkg);}
+    static boolean validPackage(String pkg){return pkg!=null&&pkg.length()<=200&&pkg.matches("[A-Za-z][A-Za-z0-9_]*(?:[.][A-Za-z][A-Za-z0-9_]*)+");}
+    static boolean eligibleSource(String pkg,boolean allApps){
+        return validPackage(pkg)&&(activeSource(pkg)||allApps);
+    }
+    // Unknown applications: exact transaction-like TITLE plus labelled amount.
+    // Never interpret arbitrary conversation content, links or authentication codes.
+    private static final Pattern UNKNOWN_TITLE=Pattern.compile("(?i)^(?:お?支払(?:い)?(?:が)?(?:完了|しました)|決済(?:が)?(?:完了|しました)|ご利用速報|利用速報|注文(?:確認|完了|確定)|ご注文の確認|購入完了|返金(?:が)?完了|チャージ完了|請求(?:額確定|のお知らせ)|入金(?:が)?完了|入金のお知らせ|出金(?:が)?完了|出金のお知らせ|payment complete|order confirmed|refund complete)[。！! ]*$");
+    static boolean unknownTitle(String title){return title!=null&&title.length()<=12000&&UNKNOWN_TITLE.matcher(normalized(title).trim()).matches();}
+    /** Device ingress. New sources are references only; never infer official identity from text. */
+    static ReceiptCandidate fromDeviceNotification(String pkg,String title,String body,boolean allApps){
+        if(!eligibleSource(pkg,allApps)||title==null||body==null||title.length()>12000||body.length()>12000)return null;
+        Source source=SOURCES.get(pkg);
+        if(source==null){
+            String t=normalized(title).trim(),text=t+"\n"+normalized(body);
+            if(!unknownTitle(t)||matches(BLOCK,text)||matches(CANCEL,text)||matches(NON_PURCHASE,text))return null;
+            ReceiptCandidate c=parse("その他","その他のアプリ通知",t);
+            String event=t.startsWith("入金")?"入金":t.startsWith("出金")?"出金":c==null?null:c.event;
+            String label;
+            if(event==null)return null;
+            switch(event){
+                case "支払い":label="お?支払(?:い)?金額|決済金額|ご?利用金額";break;
+                case "注文":label="注文合計|注文金額";break;
+                case "返金":label="返金額|返金金額";break;
+                case "チャージ":label="チャージ金額";break;
+                case "請求・支払予定":label="請求額|請求金額";break;
+                case "入金":label="入金額|入金金額";break;
+                case "出金":label="出金額|出金金額";break;
+                default:return null;
+            }
+            String raw=field(text,label,"(?:[¥￥] ?[0-9,]+|[0-9,]+ ?円)");
+            Long value=amount(text);
+            if(raw==null||value==null||!value.equals(amount(raw)))return null;
+            // No raw text, merchant, product, or identifier taken from an unknown application.
+            return new ReceiptCandidate("その他",event,"その他のアプリ通知",value,hash(text));
+        }
+        ReceiptCandidate c=fromNotification(pkg,title,body);
+        if(c==null)return null;
+        if(source.mail&&!activeMailService(c.service))return null;
+        // Keep the pre-existing, strict direct Google Play wallet proof path.
+        // All newly enabled app origins (including PayPay / Mercari) are receipt references.
+        if(c.transactionHash!=null&&!"Google Play".equals(c.service)){
+            ReceiptCandidate ref=new ReceiptCandidate(c.service,c.event,c.origin,c.amount,c.fingerprint);
+            ref.detailDate=c.detailDate;ref.dateBasis=c.dateBasis;ref.detailMerchant=c.detailMerchant;
+            ref.productName=c.productName;ref.referenceHash=c.referenceHash;
+            ref.purchaseHash=c.purchaseHash;ref.orderId=c.orderId;
+            return ref;
+        }
+        return c;
     }
     static boolean activeMailService(String service){return ACTIVE_PAYMENTS.contains(service)||PURCHASE_SERVICES.contains(service)||DeliveryMail.isCarrier(service);}
     static boolean shippingSite(String service){return "Amazon".equals(service)||PURCHASE_SERVICES.contains(service);}
@@ -70,8 +116,8 @@ final class ReceiptCandidate {
         m.put(pkg,new Source(pkg,label,service,mail));
     }
     // Reject auth, security and sales/marketing messages even if they contain amounts.
-    private static final Pattern BLOCK=Pattern.compile("認証|確認コード|承認コード|ワンタイム|ログイン|パスワード|セキュリティ|不正利用|本人確認|暗証|クーポン|キャンペーン|広告|ポイント最大|お得情報|verification|passcode|password|one.time|sign.in|security|otp|coupon|campaign",Pattern.CASE_INSENSITIVE);
-    private static final Pattern COMPLETED_PAYMENT=Pattern.compile("支払(?:い)?(?:が)?(?:完了|しました|されました|を完了)|決済(?:が)?(?:完了|しました|されました)|お支払い(?:完了|のお知らせ)|ご利用(?:内容)?(?:のお知らせ|がありました|通知)|領収書|receipt|payment (?:complete|successful|received)|paid successfully",Pattern.CASE_INSENSITIVE);
+    private static final Pattern BLOCK=Pattern.compile("認証|確認コード|承認コード|確認番号|認証番号|セキュリティコード|ワンタイム|ログイン|パスワード|セキュリティ|不正利用|本人確認|暗証|クーポン|キャンペーン|広告|ポイント最大|お得情報|verification|passcode|password|one.time|sign.in|security|otp|coupon|campaign",Pattern.CASE_INSENSITIVE);
+    private static final Pattern COMPLETED_PAYMENT=Pattern.compile("支払(?:い)?(?:が)?(?:完了|しました|されました|を完了)|決済(?:が)?(?:完了|しました|されました)|お支払い(?:完了|のお知らせ)|(?:ご)?利用速報|ご利用(?:内容)?(?:のお知らせ|がありました|通知)|領収書|receipt|payment (?:complete|successful|received)|paid successfully",Pattern.CASE_INSENSITIVE);
     private static final Pattern ORDER=Pattern.compile("注文(?:の確認|確認|完了|確定|受付|を受け付け|を承り|しました)|ご注文(?:ありがとう|を確認|の確認|内容)|購入(?:完了|しました)|ご購入(?:ありがとう|の確認)|purchase (?:complete|confirmation)|order (?:confirmed|confirmation|received|placed)|thank you for your order",Pattern.CASE_INSENSITIVE);
     private static final Pattern REFUND=Pattern.compile("返金(?:が)?(?:完了|されました|しました)|払い戻し(?:が)?(?:完了|されました)|refund(?:ed| complete| processed)",Pattern.CASE_INSENSITIVE);
     private static final Pattern CHARGE=Pattern.compile("チャージ(?:が)?(?:完了|しました|されました)|top.?up (?:complete|successful)|charged successfully",Pattern.CASE_INSENSITIVE);
