@@ -34,7 +34,7 @@ import java.util.LinkedHashSet;
 public final class LedgerActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String PAGE = ORIGIN + "/assets/index.html";
-    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206, OPEN_SAVED_PDF = 207;
+    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206, OPEN_SAVED_PDF = 207, CHAT_SYNC_DOCUMENT = 208;
     private static final int MAX_BACKUP = BackupIntegrity.MAX_BYTES;
     private static final int MAX_IMPORT = 5 * 1024 * 1024;
     private WebView web;
@@ -47,6 +47,8 @@ public final class LedgerActivity extends Activity {
     private String statementId, statementType;
     private JavaScriptReplyProxy statementReply;
     private boolean writing;
+    private String chatLinkId;
+    private JavaScriptReplyProxy chatLinkReply;
     private String pdfId;
     private ReportPdf pdfReport;
     private JavaScriptReplyProxy pdfReply;
@@ -131,7 +133,7 @@ public final class LedgerActivity extends Activity {
             send(reply,new JSONObject().put("id",id).put("opened",true).put("mode","browser").toString());
         }catch(JSONException|RuntimeException e){error(reply,id,"公式サイト・アプリを開けませんでした。");}
     }
-    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||openPdfId!=null||logoId!=null||statementId!=null||writing; }
+    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||openPdfId!=null||logoId!=null||statementId!=null||chatLinkId!=null||writing; }
     private void handle(String raw, JavaScriptReplyProxy reply) {
         String id = null;
         try {
@@ -140,6 +142,18 @@ public final class LedgerActivity extends Activity {
             if (!id.matches("[A-Za-z0-9_-]{1,80}")) throw new IllegalArgumentException("id");
             String type = msg.optString("type");
             switch (type) {
+                case "chatSyncConnect":
+                    if(busy()){error(reply,id,"別の処理が実行中です。");break;}
+                    chatLinkId=id;chatLinkReply=reply;
+                    Intent chatPick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"})
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                    try{startActivityForResult(chatPick,CHAT_SYNC_DOCUMENT);}
+                    catch(RuntimeException e){chatLinkId=null;chatLinkReply=null;error(reply,id,"連携ファイルを選択できませんでした。");}
+                    break;
+                case "chatSyncCheck": case "chatSyncDisconnect":
+                    if(busy()){error(reply,id,"別の処理が実行中です。");break;}
+                    runChatLink(id,reply,null,"chatSyncDisconnect".equals(type));break;
                 case "restore": startRestore(id,reply);break;
                 case "backup": startBackup(id, msg.optString("data"), reply); break;
                 case "pdf": startPdf(id,msg.optString("data"),reply);break;
@@ -314,8 +328,26 @@ public final class LedgerActivity extends Activity {
         try { send(reply,new JSONObject().put("id",id).put("error",message).toString()); }
         catch (JSONException ignored) {}
     }
+    private void runChatLink(String id,JavaScriptReplyProxy reply,Uri connect,boolean disconnect){
+        writing=true;
+        new Thread(()->{
+            try{
+                JSONObject value=disconnect?ChatSyncLink.disconnect(this):connect!=null?ChatSyncLink.connect(this,connect):ChatSyncLink.check(this);
+                String result=value.put("id",id).toString();
+                runOnUiThread(()->{writing=false;send(reply,result);});
+            }catch(Exception e){
+                runOnUiThread(()->{writing=false;error(reply,id,"連携ファイルを確認できませんでした。Driveの接続とファイル選択をご確認ください。");});
+            }
+        },"chat-sync-link").start();
+    }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==CHAT_SYNC_DOCUMENT){
+            String id=chatLinkId;JavaScriptReplyProxy reply=chatLinkReply;chatLinkId=null;chatLinkReply=null;
+            if(id==null)return;
+            if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"連携ファイルの選択を中止しました。");return;}
+            runChatLink(id,reply,data.getData(),false);return;
+        }
         if(request==GmailConnector.REQUEST){GmailConnector.activityResult(this,result,data);return;}
         if(request==LOAD_STATEMENT){
             String id=statementId,type=statementType;JavaScriptReplyProxy reply=statementReply;clearStatement();

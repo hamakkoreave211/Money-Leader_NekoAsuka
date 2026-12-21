@@ -1,8 +1,8 @@
-name: Build Ver.1.0.85 cross-channel receipt reconciliation APK
+name: Build Ver.1.0.86 cross-channel receipt reconciliation APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-v85-rust-candidate]
+    branches: [ledger-v86-chat-sync-candidate]
 permissions:
   contents: read
 jobs:
@@ -29,12 +29,12 @@ jobs:
             python3 tools/prepare_handwriting.py "$RUNNER_TEMP/KleeOne-SemiBold.ttf" app/src/main/assets/ledger-pen-ja.ttf
           fi
       - name: JS regression
-        run: node tests/test_p195.cjs && node tests/test_paypay.cjs && node tests/test_statement_import.cjs && node tests/test_bank_import.cjs && node tests/test_native_assets.cjs && node tests/test_receipt_wiring.cjs && node tests/test_auto_notifications.cjs && node tests/test_pdf_export.cjs && node tests/test_official_connections.cjs && node tests/test_official_sync.cjs && node tests/test_official_transaction.cjs && node tests/test_expanded_notifications.cjs && node tests/test_stage7_reliability.cjs && node tests/test_gmail_diagnostics.cjs && node tests/test_yahoo_screen_reference.cjs
+        run: node tests/test_p195.cjs && node tests/test_paypay.cjs && node tests/test_statement_import.cjs && node tests/test_bank_import.cjs && node tests/test_native_assets.cjs && node tests/test_receipt_wiring.cjs && node tests/test_auto_notifications.cjs && node tests/test_pdf_export.cjs && node tests/test_official_connections.cjs && node tests/test_official_sync.cjs && node tests/test_official_transaction.cjs && node tests/test_expanded_notifications.cjs && node tests/test_stage7_reliability.cjs && node tests/test_gmail_diagnostics.cjs && node tests/test_yahoo_screen_reference.cjs && node tests/test_chat_sync.cjs
       - name: Verify logo geometry in headless Chrome (when available)
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.85-kato-preview
+          name: ledger-v1.0.86-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
       - name: Install pinned Rust compiler
@@ -67,13 +67,13 @@ jobs:
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.85-gmail-unsigned
+          name: ledger-v1.0.86-gmail-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.85-offline-apksigner
+          name: ledger-v1.0.86-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
       - name: Compile native PDF smoke test
