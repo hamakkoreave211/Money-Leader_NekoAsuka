@@ -84,5 +84,20 @@ function postings(state,period,reviews,supplements){
  }
  return {rows,held,matchedBank,totals:totals(records),supplements};
 }
-return {valid,plan,candidates,totals,same,merge,postings,reviewState,withSupplement,productLabel,storeName,displayStoreSuffix,chargeLabel,memo};
+// Minimal numeric wire for the one-time read-only native preview. No raw
+// transaction number, merchant, memo, email, credentials or provider account ID.
+function rustPreviewRows(rows){
+ if(!valid(rows))fail('PayPayの明細形式が不正です。');
+ return (rows||[]).map(r=>{
+  const amount=r.out||r.inc,event={'支払い':2,'返金':3,'チャージ':4,'ポイント、残高の獲得':8}[r.type];
+  const balance=r.out?r.balanceOut:r.balanceIn,points=r.out?r.pointsOut:r.pointsIn;
+  let funding=9;
+  if(event===4)funding=r.method==='りそな銀行'?4:r.method==='セブン銀行ATM'?1:9;
+  else if(balance===amount&&points===0)funding=2;
+  else if(points===amount&&balance===0)funding=3;
+  else if(balance>0&&points>0&&balance+points===amount)funding=8;
+  return [r.id,Number(r.date.replaceAll('-','')),event,amount,funding];
+ });
+}
+return {valid,plan,candidates,totals,same,merge,postings,reviewState,withSupplement,productLabel,storeName,displayStoreSuffix,chargeLabel,memo,rustPreviewRows};
 });
