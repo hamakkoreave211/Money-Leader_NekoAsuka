@@ -6,6 +6,10 @@ const sample=[header,row('09:00:00','-','1,000','チャージ','テスト銀行'
 const encode=rows=>'\uFEFF'+rows.map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n';
 (async()=>{
  const records=await csv.parse(encode(sample),webcrypto);assert.equal(records.length,3);assert(pay.valid(records));assert.equal(records[0].method,'りそな銀行');assert.equal(records[1].merchant,'仮店舗, 売場');assert(!JSON.stringify(records).includes('*****00'));assert(!JSON.stringify(records).includes('テスト利用者'));assert(!JSON.stringify(records).includes('test-A'));
+ const wire=pay.rustPreviewRows(records);
+ assert.deepEqual(wire.map(r=>r.slice(1)),[[20261201,4,1000,4],[20261201,2,700,8],[20261201,8,50,3]]);
+ assert(wire.every(r=>r.length===5&&/^[a-f0-9]{64}$/.test(r[0])));
+ assert(!JSON.stringify(wire).includes('仮店舗'));
  assert.deepEqual(pay.totals(records),{payments:700,charges:1000,rewards:50,refunds:0,balanceChange:500,pointsChange:-150,unallocated:0});
  const state={version:1,opening:500,entries:[{id:'existing',date:'2026-12-01',kind:'expense',amount:700,payment:'PayPay',memo:'テスト',category:'その他'}],bankEntries:[],orders:[]};
  const packet={schema:api.schema,batchId:'pp-test',rows:records.map(r=>({id:r.id,type:'paypay',record:r}))};
