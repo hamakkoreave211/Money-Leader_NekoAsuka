@@ -53,6 +53,19 @@ public final class GmailReceiptTest {
             throw new AssertionError("Mercari mail-only routing");
         ReceiptCandidate yahoo=ReceiptCandidate.fromNotification("jp.co.yahoo.android.ymail","メルペイ","お支払い完了\n支払い金額：800円");
         if(yahoo==null||!"メルペイ".equals(yahoo.service)||yahoo.transactionHash!=null)throw new AssertionError("Yahoo mail Merpay reference");
+        if(ReceiptCandidate.activeSource("jp.ne.paypay.android.app"))throw new AssertionError("PayPay direct app disabled");
+        ReceiptCandidate delivery=GmailReceipt.parse("佐川急便 <info@ds.sagawa-exp.co.jp>","お荷物のお届け予定","配送のお知らせ");
+        if(delivery==null||GmailReceipt.accepted(delivery)||!GmailReceipt.needsBody(delivery))throw new AssertionError("delivery preview only");
+        delivery=GmailReceipt.withBody(delivery,"代金引換\n代引き金額：5,100円\n送料：500円\n送り状番号：1234-5678-9012");
+        if(!GmailReceipt.accepted(delivery)||delivery.amount!=5100L||delivery.shippingFee!=500L||delivery.transactionHash!=null||delivery.trackingHash==null)throw new AssertionError("separate COD / shipping");
+        ReceiptCandidate merchant=GmailReceipt.parse("orders@monotaro.com","注文確認","注文合計：5100円\nお支払い方法：代金引換\n配送業者：佐川急便\n送料：600円\n送り状番号：1234-5678-9012");
+        if(merchant==null||!merchant.codOrder||merchant.shippingFee!=600L||!delivery.trackingHash.equals(merchant.trackingHash))throw new AssertionError("purchase evidence exact tracking");
+        if(GmailReceipt.accepted(GmailReceipt.withBody(GmailReceipt.parse("mail@kuronekoyamato.co.jp","お届け予定","お荷物のお知らせ"),"代金引換ではありません")))throw new AssertionError("ordinary delivery ignored");
+        if(GmailReceipt.parse("mail@kuronekoyamato.co.jp.evil.invalid","お荷物のお届け予定","代引き金額：3000円")!=null)throw new AssertionError("spoof rejected");
+        ReceiptCandidate unknown=GmailReceipt.parse("info@delivery.post.japanpost.jp","ゆうパックお届け予定","代金引換\n代金引換額：3000円");
+        if(!GmailReceipt.accepted(unknown)||unknown.shippingFee!=null)throw new AssertionError("COD is not fee");
+        ReceiptCandidate yahooDelivery=ReceiptCandidate.fromNotification("jp.co.yahoo.android.ymail","日本郵便","ゆうパック\n代金引換\n送料：0円");
+        if(yahooDelivery==null||yahooDelivery.shippingFee!=0L||yahooDelivery.transactionHash!=null)throw new AssertionError("Yahoo COD reference");
         System.out.println("PASS: Gmail transactional allowlist, reference only, excluded unrelated/authentication mail");
     }
     static void check(String from,String subject,String snippet,String service,String event,Long amount){

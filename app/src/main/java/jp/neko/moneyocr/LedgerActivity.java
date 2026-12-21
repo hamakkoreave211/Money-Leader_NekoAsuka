@@ -232,7 +232,6 @@ public final class LedgerActivity extends Activity {
         switch(service){
             case "resona": url="https://www.resonabank.co.jp/direct/faq/faq_mygate_0117.html";break;
             case "yucho": url="https://faq.jp-bank.japanpost.jp/faq_detail.html?category=102&id=134&page=1";break;
-            case "paypay": url="https://paypay.ne.jp/help/c0447/";break;
             default: error(reply,id,"公式手順が未確認です。");return;
         }
         try{

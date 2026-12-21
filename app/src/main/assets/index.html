@@ -821,7 +821,18 @@ function storeDisplay(value){
  }
  return name;
 }
-function ledgerItemGroups(e){let map=new Map(),add=(category,item)=>{if(!map.has(category))map.set(category,[]);map.get(category).push(item)};if(!e.items?.length)add(e.category,{name:e.category==='ジュース'?(e.store||'自販機'):bankDisplayMemo(e)||e.category,amount:e.amount});else{let complete=e.items.every(r=>r.amount!==null),total=e.items.reduce((n,r)=>n+(r.amount||0),0),matched=complete&&total===e.amount;for(let r of e.items)add(r.category||e.category,{name:(r.category||e.category)==='ジュース'?(e.store||'自販機'):r.name,amount:matched?r.amount:null});if(!matched)add(e.category,{name:'支払総額（内訳未照合）',amount:e.amount})}return [...map].map(([category,items])=>({category,items}))}
+const shippingCarrierNames=Object.freeze({'ヤマト運輸':'ヤマト運輸','クロネコヤマト':'ヤマト運輸','佐川急便':'佐川急便','日本郵便':'日本郵便','ゆうパック':'日本郵便'});
+function shippingMemo(value,amountKnown=true){
+ return String(value||'').replace(/(^|[\n／・]|\s)送料(?:[ \t　]*[【（(]([^】）)\n]+)[】）)])?(?:[ \t　]*（未確認）)?(?=$|[\n／・【：:・ \t　])/g,(m,p,c)=>{
+  const carrier=shippingCarrierNames[c?.trim()];
+  if(m.endsWith('（未確認）')&&carrier)return p+'送料【'+carrier+'】（未確認）';
+  // An unrelated store suffix is not evidence of a carrier.
+  if(c&&!carrier&&c!=='配送業者'&&c!=='配送業者未確認')return m;
+  return p+LedgerNotifications.shippingLabel(carrier||null,amountKnown?0:null);
+ });
+}
+function shippingItem(value,amount){return shippingMemo(value,Number.isSafeInteger(amount))}
+function ledgerItemGroups(e){let map=new Map(),add=(category,item)=>{if(!map.has(category))map.set(category,[]);map.get(category).push(item)};if(!e.items?.length)add(e.category,{name:e.category==='ジュース'?(e.store||'自販機'):shippingItem(bankDisplayMemo(e)||e.category,e.amount),amount:e.amount});else{let complete=e.items.every(r=>r.amount!==null),total=e.items.reduce((n,r)=>n+(r.amount||0),0),matched=complete&&total===e.amount;for(let r of e.items)add(r.category||e.category,{name:(r.category||e.category)==='ジュース'?(e.store||'自販機'):shippingItem(r.name,matched?r.amount:null),amount:matched?r.amount:null});if(!matched)add(e.category,{name:'支払総額（内訳未照合）',amount:e.amount})}return [...map].map(([category,items])=>({category,items}))}
 function pair(es){return flowPair(sum(es,'income'),sum(es,'expense'))}
 function flowPair(income,expense){let d=el('div',undefined,'grid');d.append(card('入金合計',yen(income),'income'),card('出金合計',yen(expense),'expense'));return d}
 function combinedFlow(s,period){const a=accounting(s,period);return flowPair([...a.totals.income.values()].reduce((n,v)=>n+v,0),[...a.totals.expense.values()].reduce((n,v)=>n+v,0))}
@@ -1144,7 +1155,7 @@ function electronicRows(s,period,service){
  const orders=source?(s.orders||[]).filter(g=>g.sources?.includes(source)&&g.date?.startsWith(period+'-')):[];
  for(const g of orders)rows.push({editRef:'order:'+g.id,date:g.date,service,memo:orderMemo(g),kind:'expense',out:g.amount,inc:0,order:true,status:g.conflict?'注文・要確認':g.amount==null?'注文額未確認':service==='Amazon'?'注文（支払未確認）':'注文（支払予定別）',edit:()=>editStoredOrder(g)});
  for(const r of LedgerNotifications.visibleRecords(s,period,service)){
-  rows.push({date:LedgerNotifications.displayDate(r),service,memo:LedgerNotifications.displayMemo(r,yen)+'（通知参考）',dateBasis:LedgerNotifications.dateBasis(r),kind:'reference',out:0,inc:0,status:r.reconcileStatus,notificationReference:true});
+  rows.push({date:LedgerNotifications.displayDate(r),service,memo:LedgerNotifications.displayMemo(r,yen,s)+'（通知参考）',...(LedgerNotifications.hasShipping(r)&&['Gmail API（取引メール）','Gmail（領収・注文通知のみ）','Yahoo!メール（領収・注文通知のみ）'].includes(r.origin)?{editRef:'notice:'+r.id}:{}),dateBasis:LedgerNotifications.dateBasis(r),kind:'reference',out:0,inc:0,status:r.reconcileStatus,notificationReference:true});
  }
  rows.sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
  const payments=entries.reduce((n,e)=>n+(e.kind==='expense'&&e.walletMode!=='cash-charge'?e.amount:0),0)+bankOnly.reduce((n,b)=>n+b.amount,0)+(posting?.rows.filter(e=>e.kind==='expense'&&!e.flowExcluded).reduce((n,e)=>n+e.amount,0)||0)+auto.filter(e=>e.kind==='expense').reduce((n,e)=>n+e.amount,0);
@@ -1156,7 +1167,7 @@ function electronicLedgerTable(rows,totals,net,netLabel='明細収支（注文�
  for(const r of rows){
   const tr=el('tr',undefined,flowRowClass(r.kind,r.excluded)),badge=ledgerServiceCell(r.service,'service-cell',true);
   tr.append(el('td',ledgerDate(r.date,r.time,r.notificationReference?r.dateBasis:''),'book-date'),badge,detailCell(generalLedgerMemo(r.memo),'account-memo'),el('td',r.out==null?'未確認':r.out?yen(r.out):'','num account-red'),el('td',r.inc?yen(r.inc):'',r.excluded||r.kind==='reward'?'num account-green':'num account-blue'),el('td',r.status,'muted reconcile-cell'));
-  if(r.edit){tr.tabIndex=0;tr.onclick=r.edit;tr.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();r.edit()}}}
+  if(r.edit)bindLedgerEdit(tr,r.edit);else if(r.editRef)bindLedgerEdit(tr,()=>openLedgerRef(r.editRef));
   table.append(tr);
  }
  for(const [label,amount,income] of totals){
@@ -1221,12 +1232,13 @@ function groupedProductMemo(names,store){
  const normalized=LedgerPayPay.storeName(store),suffix='【'+normalized+'】';
  const clean=names.map(x=>String(x||'').replace(/\s*\r?\n\s*/g,' ').trim()).filter(Boolean);
  if(!normalized)return clean.map(LedgerPayPay.displayStoreSuffix).join(' ／ ');
- const items=clean.map(x=>{const m=x.match(/^(.*)【([^】]+)】$/);return m&&LedgerPayPay.storeName(m[2])===normalized?m[1].trim():x}).filter(Boolean);
- return LedgerPayPay.productLabel(items.join(' ／ ')||'商品名未確認',normalized);
+ const fees=clean.filter(x=>/^送料【/.test(x)),products=clean.filter(x=>!/^送料【/.test(x));
+ const items=products.map(x=>{const m=x.match(/^(.*)【([^】]+)】$/);return m&&LedgerPayPay.storeName(m[2])===normalized?m[1].trim():x}).filter(Boolean);
+ return [items.length?LedgerPayPay.productLabel(items.join(' ／ '),normalized):fees.length?'':LedgerPayPay.productLabel('商品名未確認',normalized),...fees].filter(Boolean).join(' ／ ');
 }
-function accountingMemo(e){const names=e.items?.length?e.items.map(x=>x.name):String(e.memo||'').split(/\r?\n/),clean=names.map(x=>String(x||'').replace(/\s*\r?\n\s*/g,' ').trim()).filter(Boolean);return e.kind==='expense'&&e.store?groupedProductMemo(clean,e.store):(e.items?.length?clean:clean.map(LedgerPayPay.displayStoreSuffix)).join('\n')}
+function accountingMemo(e){const names=e.items?.length?e.items.map(x=>shippingItem(x.name,x.amount)):shippingItem(e.memo,e.amount).split(/\r?\n/),clean=names.map(x=>String(x||'').replace(/\s*\r?\n\s*/g,' ').trim()).filter(Boolean);return e.kind==='expense'&&e.store?groupedProductMemo(clean,e.store):(e.items?.length?clean:clean.map(LedgerPayPay.displayStoreSuffix)).join('\n')}
 let accountingMonth=today().slice(0,7),accountingYear=accountingMonth.slice(0,4),accountingMode='month';
-function itemLedgerMemo(value){return displayPaymentLabel(value).replace(/^配達[・･]サービス手数料(?:[（(][^）)\n]*[）)])?$/,'手数料')}
+function itemLedgerMemo(value){return shippingMemo(displayPaymentLabel(value)).replace(/^配達[・･]サービス手数料(?:[（(][^）)\n]*[）)])?$/,'手数料')}
 function generalLedgerMemo(memo){
  let v=itemLedgerMemo(memo).replace(/(商品(?:名)?未確認)[ \t　]*(?:\r?\n[ \t　]*)?(?=【)/g,'$1');
  // Preserve all original prices/lines in storage. Simplify joined summaries, not the itemized cash ledger.
@@ -1243,7 +1255,7 @@ function generalLedgerMemo(memo){
  return v;
 }
 function ledgerDetailLayout(memo){
- const v=displayArrows(memo).trim();if(!v)return v;
+ const v=shippingMemo(displayArrows(memo)).trim();if(!v)return v;
  // Keep the part description on the first line and the confirmed manufacturer/sellers on the second.
  const kato=v.match(/^鉄道模型[ 　]*[（(]ホビーセンターカトー[ 　]+([A-Z0-9-]+[ 　]+[^／\n]+)[／/][ 　]*([^）)]+)[）)][ 　]*(?:【([^】]+)】)?$/);
  if(kato)return kato[1].trim()+'\n【'+['ホビーセンターカトー',kato[2].trim(),kato[3]].filter(Boolean).join(' ／ ')+'】';
@@ -1252,7 +1264,7 @@ function ledgerDetailLayout(memo){
  // The established product name and its specification/store are presented, never invented.
  const generic=v.match(/^(鉄道模型)[ 　]*[（(]([\s\S]*)[）)][ 　]*(?:【([^】]+)】)?$/);
  if(generic)return generic[1]+'\n【'+generic[2].trim()+(generic[3]?' ／ '+generic[3]:'')+'】';
- return v.replace(/[ \t　]*(?:\r?\n[ \t　]*)?【/g,(m,offset)=>offset===0?'【':'\n【').trim();
+ return v.replace(/[ \t　]*(?:\r?\n[ \t　]*)?【/g,(m,offset)=>offset===0||v.slice(0,offset).endsWith('送料')?'【':'\n【').trim();
 }
 function generalLedgerPdfMemo(memo){return ledgerDetailLayout(generalLedgerMemo(memo))}
 // Ledger rows are projections: edits always target a unique saved source.
@@ -1270,12 +1282,27 @@ function openLedgerRef(ref){
  if(kind==='entry'){const e=state.entries.find(x=>x.id===id);if(e)openEdit(e);return}
  if(kind==='order'){const e=(state.orders||[]).find(x=>x.id===id);if(e)editStoredOrder(e);return}
  if(kind==='paypay'){const e=(state.paypayTransactions||[]).find(x=>x.id===id);if(e)editOfficialPayPay(e);return}
+ if(kind==='notice'){const e=(state.notificationRecords||[]).find(x=>x.id===id);if(e)editShippingReference(e);return}
  if(kind==='purchase'){const e=(state.purchaseRecords||[]).find(x=>x.id===id);if(e)editPurchaseReference(e)}
 }
 function editOfficialPayPay(e){
  bankDialog('PayPay公式明細',(f,d)=>{
   f.append(el('p',ledgerDate(e.date,e.time)+' ／ '+e.type+' ／ '+yen(e.out||e.inc)),el('p','公式の日時・金額・決済情報は原本として保持します。','muted'));
   if(e.type==='支払い'){const name=bankField(f,'商品・内訳','text',e.productName||'');f.append(button('保存',()=>{const value=name.value.trim(),next={...e};if(value)next.productName=value;else delete next.productName;if(!LedgerPayPay.valid([next]))return alert('商品名は160文字以内で入力してください。');if(commit({...state,paypayTransactions:state.paypayTransactions.map(x=>x.id===e.id?next:x)}))d.close()}))}
+ });
+}
+function editShippingReference(e){
+ bankDialog('送料・配送業者の編集（参考記録）',(f,d)=>{
+  const current=LedgerNotifications.shippingEvidence(state,e);
+  f.append(el('p','メールの原本情報と代引き代金は保持します。ここで確認した送料・配送業者は参考情報のみで、収支に自動加算しません。','muted'));
+  const carrier=bankField(f,'配送業者（未確認は空欄）','text',current.carrier||'');carrier.maxLength=60;
+  const fee=bankField(f,'送料（¥・未確認は空欄）','number',current.fee??'');fee.min='0';fee.step='1';
+  f.append(button('保存',()=>{const v=fee.value===''?null:Number(fee.value);if(v!==null&&(!Number.isSafeInteger(v)||v<0||v>999999999))return alert('送料を確認してください。');
+   const next={...e,details:{...e.details,shippingOverride:{carrier:carrier.value.trim()||null,fee:v}}};
+   const records=(state.notificationRecords||[]).map(x=>x.id===e.id?next:x);
+   if(!LedgerNotifications.validRecords(records))return alert('確認内容を保存できません。');
+   if(commit({...state,notificationRecords:records}))d.close();
+  }),button('メールの情報に戻す',()=>{const details={...e.details};delete details.shippingOverride;if(commit({...state,notificationRecords:(state.notificationRecords||[]).map(x=>x.id===e.id?{...e,details}:x)}))d.close()}));
  });
 }
 function editPurchaseReference(e){
@@ -1342,8 +1369,9 @@ function purchaseHistoryBook(s,period){
   if(r.amount!==null)totals[r.kind]+=r.amount;
   const display=purchaseHistoryDisplay(r,s);return {kind:r.kind,editRef:r.editRef||r.links?.[0],values:[ledgerDate(r.date,display.time,r.dateBasis),display.site,ledgerDetailLayout(display.memo),r.kind==='income'?(r.amount===null?'未確認':yen(r.amount)):'',r.kind==='expense'?(r.amount===null?'未確認':yen(r.amount)):'',r.amount===null?'未確認':yen(r.amount)]};
  });
- for(const r of LedgerNotifications.visibleRecords(s,period).filter(r=>['注文','支払い','返金'].includes(r.event))){
-  rows.push({kind:'expense',values:[ledgerDate(LedgerNotifications.displayDate(r),'',LedgerNotifications.dateBasis(r)),LedgerNotifications.isPurchaseService(r.service)?r.service:r.details?.merchant||r.service,LedgerNotifications.displayMemo(r,yen)+'（通知参考・集計外）','','','']});
+ for(const r of LedgerNotifications.visibleRecords(s,period,undefined,true).filter(r=>['注文','支払い','返金','代引き'].includes(r.event))){
+  const shipping=LedgerNotifications.hasShipping(r);
+  rows.push({kind:'expense',...(shipping&&['Gmail API（取引メール）','Gmail（領収・注文通知のみ）','Yahoo!メール（領収・注文通知のみ）'].includes(r.origin)?{editRef:'notice:'+r.id}:{}),values:[ledgerDate(LedgerNotifications.displayDate(r),'',LedgerNotifications.dateBasis(r)),LedgerNotifications.isPurchaseService(r.service)?r.service:r.details?.merchant||r.service,LedgerNotifications.displayMemo(r,yen,s)+'（通知参考・集計外）','','','']});
  }
  rows.push({kind:'total',values:['','','入出金合計（参考）',yen(totals.income),yen(totals.expense),netYen(totals.income-totals.expense)]});
  return {title:'購入履歴（参考）',headers:purchaseHistoryHeaders,rows,note:purchaseHistoryNote};
@@ -1484,7 +1512,6 @@ function renderDeltaAccounts(){
 const statementSources=Object.freeze({
  resona:{name:'りそな銀行',note:'マイゲートの入出金明細PDFを複数選択し、自動照合・科目推定後に一括確認し帳簿へ登録。銀行APIは未接続。',guide:true},
  yucho:{name:'ゆうちょ銀行',note:'ゆうちょダイレクトの入出金明細CSVを複数選択し、自動照合・科目推定後に一括確認し帳簿へ登録。ZIPは解凍してCSVを選択。銀行APIは未接続。',guide:true},
- paypay:{name:'PayPay',note:'公式アプリからCSVを取得し、確認画面を経て帳簿に反映。チャージ・還元と支出を区別。',guide:true},
 });
 let statementToken=0,statementBusy=false;
 function clearStatementPreview(){
@@ -1495,7 +1522,7 @@ function initStatementPanel(){
  const host=$('statementHost');if(host.children.length)return;
  const select=el('select');select.id='statementSource';select.setAttribute('aria-label','公式明細の取得元');
  for(const [id,source] of Object.entries(statementSources))select.append(option(id,source.name));
- select.value='paypay';
+ select.value='resona';
  const note=el('p',undefined,'muted');note.id='statementSourceNote';
  const guide=button('公式取得手順を開く',async()=>{
   try{await window.ledgerFiles.officialGuide(select.value)}catch(e){status(e.message||'公式手順を開けませんでした。')}
@@ -1588,14 +1615,7 @@ async function chooseStatement(kind){
    previewBankStatement(files.map(f=>LedgerBankImport.resona(f.pages)));
   }else if(files.every(f=>f.kind==='csv')){
    const decoded=files.map(f=>LedgerImport.decodeBase64(f.data));
-   if(source==='paypay'){
-    const snapshot=JSON.stringify(state);
-    const packet=await LedgerImport.packet(decoded.length===1?decoded[0].text:LedgerImport.combineCsv(decoded.map(f=>f.text)),undefined,state.paypayTransactions||[]);
-    if(!current())return;
-    if(snapshot!==JSON.stringify(state))throw Error('取込中に帳簿が変更されました。再度CSVを選択してください。');
-    preview.replaceChildren(el('p','PayPay公式CSV：'+files.length+'ファイル ／ '+packet.rows.length+'件（取引番号のハッシュ化済み）。以下を確認して登録してください。','muted'));
-    showDelta(JSON.stringify(packet));
-   }else if(source==='yucho')previewBankStatement(decoded.map(f=>LedgerBankImport.yucho(f.text)));
+   if(source==='yucho')previewBankStatement(decoded.map(f=>LedgerBankImport.yucho(f.text)));
    else{
     preview.replaceChildren();
     for(const [i,d] of decoded.entries()){const box=el('div');preview.append(el('h3',(i+1)+'番目のCSV'),box);previewStatementCsv(d,box)}
@@ -1697,15 +1717,15 @@ function initOfficialConnectionPanel(){
   finally{officialPanelLoading=false}
  };
  service.onchange=describe;
- root.append(el('h3','公式サイト連携'),service,open,note,el('h3','定期接続チェック'),interval,health,el('p','通知接続を自動点検し、まだ端末に残っている許可済みの取引通知を再確認します。既に消えた通知や未配信の通知は取得できません。銀行・決済サイトへの直接APIは未接続です。メルカリ・メルペイを含むその他の購入・決済サイトの取引メールは下のメール連携に統合します。実行時刻はAndroidの制御により前後します。','muted'));
+ root.append(el('h3','公式サイト連携'),service,open,note,el('h3','定期接続チェック'),interval,health,el('p','通知接続を自動点検し、まだ端末に残っている許可済みの取引通知を再確認します。既に消えた通知や未配信の通知は取得できません。銀行・決済サイトへの直接APIは未接続です。PayPay・メルカリ・メルペイを含むその他の購入・決済サイトの取引メールは下のメール連携に統合します。実行時刻はAndroidの制御により前後します。','muted'));
  if(window.ledgerFiles.gmailStatus){
   const mail=el('p','Gmail連携：確認中','muted');
   mail.id='gmailConnectionStatus';
   const detail=el('p','','muted');detail.id='gmailDiagnostic';detail.setAttribute('role','status');
   const connect=button('Gmail連携を許可・再認証／取得',async()=>{try{await window.ledgerFiles.gmailConnect();mail.textContent='Googleの許可画面を確認してください。'}catch(e){status(String(e.message||e))}});
   const disconnect=button('Gmail自動取得を停止',async()=>{try{await window.ledgerFiles.gmailDisconnect();mail.textContent='Gmail連携：停止（保存済みデータは保持）'}catch(e){status(String(e.message||e))}});
-  root.append(el('h3','メール連携'),el('h4','Gmail API連携'),mail,detail,connect,disconnect,el('p','注文・領収・定期購入・決済・返金・チャージ・請求等の取引メールを読み取り専用で検索します。メルカリ・メルペイもメールから取得します。差出人・件名とプレビューで判定した既知サービスの取引候補のみ、必要に応じて本文を端末上で解析し、日付・金額・商品名等の明細を補完します。添付ファイルは解析せず、本文・認証情報は保存しません。初回・解析更新時は過去30日間が対象です。登録済みの明細を上書きせず、残高・収支に直接加算しません。Google側の許可はGoogleアカウントの接続管理から解除できます。','muted'));
-  root.append(el('h4','Yahoo!メール連携'),button('Yahoo!メールを開く',async()=>{try{await window.ledgerFiles.officialSite('yahoomail')}catch(e){status(String(e.message||e))}}),el('p','端末の通知アクセスで、Yahoo!メールの対象取引通知を取得します。Yahoo!メールの過去メール・メール本文への直接APIは未接続です。','muted'));
+  root.append(el('h3','メール連携'),el('h4','Gmail API連携'),mail,detail,connect,disconnect,el('p','注文・領収・定期購入・決済・返金・チャージ・請求等の取引メールを読み取り専用で検索します。PayPay・メルカリ・メルペイもメールから取得します。PayPayの全取引・残高がメールに届くとは限りません。代引きはヤマト運輸・佐川急便・日本郵便の配送通知を検索し、同じ配送識別情報が確認できれば配送通知を優先します。配送情報がない場合は取得済みの購入サイト明細・注文メールを参照します。購入サイトへの直接自動アクセスは未接続です。送料・配送業者は不明なら未確認とし、代引き代金を送料と見なしません。差出人・件名とプレビューで判定した既知サービスの取引候補のみ、必要に応じて本文を端末上で解析し、日付・金額・商品名等の明細を補完します。添付ファイルは解析せず、本文・認証情報は保存しません。初回・解析更新時は過去30日間が対象です。登録済みの明細を上書きせず、残高・収支に直接加算しません。Google側の許可はGoogleアカウントの接続管理から解除できます。','muted'));
+  root.append(el('h4','Yahoo!メール連携'),button('Yahoo!メールを開く',async()=>{try{await window.ledgerFiles.officialSite('yahoomail')}catch(e){status(String(e.message||e))}}),el('p','端末の通知アクセスで、Yahoo!メールの対象取引通知（明示された代引き配送通知を含む）を取得します。Yahoo!メールの過去メール・メール本文への直接APIは未接続です。','muted'));
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
  window.addEventListener('focus',refresh);

@@ -42,8 +42,31 @@ assert(N.validRecords(enrich.next.notificationRecords));
 const duplicate={...improved,id:hash('second-message')};
 const dup=N.planInbox(enrich.next,[duplicate]).next;
 assert.equal(N.reconcile(dup).duplicates.size,1);
-assert.match(read('java/jp/neko/moneyocr/ReceiptInbox.java'),/gmail_seen_v4/);
+assert.match(read('java/jp/neko/moneyocr/ReceiptInbox.java'),/gmail_seen_v5/);
 assert.match(read('java/jp/neko/moneyocr/GmailMessageBody.java'),/attachmentId/);
 console.log('PASS: same-ID detail enrichment, conservative conflicts, no duplicate posting, scoped receipt hash and old records');
 console.log('PASS: Gmail reference-only, unknown merchant and Rakuten, duplicate IDs, retained account pin and query migration');
 console.log('PASS: bounded candidate-only Gmail body calls, safe diagnostics, reauth stops, API detail UI, durable handoff');
+
+// Shipping reference from the same carrier-scoped tracking hash takes priority.
+// A COD total is a reference, not a shipping fee or payment.
+const shipHash='a'.repeat(64),stamp=Date.parse('2026-12-21T09:00:00+09:00');
+const carrierRow={id:'b'.repeat(64),service:'佐川急便',origin:'Gmail API（取引メール）',event:'代引き',amount:5100,receivedAt:stamp,details:{deliveryCarrier:'佐川急便',shippingFee:500,trackingHash:shipHash}};
+const purchaseRow={id:'c'.repeat(64),service:'モノタロウ',origin:'Gmail API（取引メール）',event:'注文',amount:5100,receivedAt:stamp,details:{deliveryCarrier:'佐川急便',shippingFee:600,trackingHash:shipHash,codOrder:true}};
+const deliveryState=N.plan(state,[carrierRow,purchaseRow]).next;
+assert(N.validRecords(deliveryState.notificationRecords));
+assert.equal(deliveryState.paypayTransactions.length,0);
+assert.equal(N.walletPostings(deliveryState).rows.length,0);
+const [carrierRef,purchaseRef]=deliveryState.notificationRecords;
+assert.equal(N.shippingEvidence(deliveryState,purchaseRef).fee,500);
+assert.equal(N.shippingEvidence({notificationRecords:[purchaseRef]},purchaseRef).fee,600);
+assert.equal(N.shippingEvidence(deliveryState,{...purchaseRef,details:{...purchaseRef.details,trackingHash:'d'.repeat(64)}}).fee,600);
+assert.equal(N.shippingLabel(null,null),'送料【配送業者】（未確認）');
+assert.equal(N.shippingLabel('佐川急便',null),'送料【佐川急便】（未確認）');
+assert.match(N.displayMemo(carrierRef,x=>'¥'+x,deliveryState),/代引き代金：¥5100.*受取・支払未確認.*送料【佐川急便】：¥500/);
+const override={...purchaseRef,details:{...purchaseRef.details,shippingOverride:{carrier:'西濃運輸',fee:0}}};
+assert(N.validRecords([override]));
+assert.equal(N.shippingEvidence(deliveryState,override).fee,0);
+assert(!N.validRecords([{...carrierRef,disposition:'posted'}]));
+assert(!N.validRecords([{...carrierRef,details:{...carrierRef.details,deliveryCarrier:'日本郵便'}}]));
+console.log('PASS: exact-tracking delivery priority, purchase fallback, unconfirmed shipping, edit override, reference-only');

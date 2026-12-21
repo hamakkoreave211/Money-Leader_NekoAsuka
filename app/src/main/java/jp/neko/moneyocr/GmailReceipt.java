@@ -7,8 +7,8 @@ import java.util.regex.Pattern;
 
 /** Header/preview transaction classifier. Mail is never payment proof, even from a recognized sender. */
 final class GmailReceipt {
-    static final int QUERY_VERSION=4;
-    static final String QUERY="{subject:注文 subject:購入 subject:定期購入 subject:取引明細 subject:領収 subject:領収書 subject:支払い subject:支払 subject:決済 subject:請求 subject:返金 subject:払い戻し subject:チャージ subject:ポイント付与 subject:ご利用 subject:利用明細 subject:入金 subject:振込 subject:引落 subject:receipt subject:invoice subject:refund subject:purchase subject:\"order confirmation\" subject:\"payment confirmation\" subject:\"payment received\" subject:\"top up\"} -in:spam -in:trash -in:sent -in:drafts";
+    static final int QUERY_VERSION=5;
+    static final String QUERY="{subject:注文 subject:購入 subject:定期購入 subject:取引明細 subject:領収 subject:領収書 subject:支払い subject:支払 subject:決済 subject:請求 subject:返金 subject:払い戻し subject:チャージ subject:ポイント付与 subject:ご利用 subject:利用明細 subject:入金 subject:振込 subject:引落 subject:receipt subject:invoice subject:refund subject:purchase subject:\"order confirmation\" subject:\"payment confirmation\" subject:\"payment received\" subject:\"top up\" "+DeliveryMail.QUERY+"} -in:spam -in:trash -in:sent -in:drafts";
     // Gmail headers may use a bracketed mailbox, a bare mailbox, or a
     // display name followed by a bare mailbox. Reject multiple mailboxes.
     private static final String MAILBOX="[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z0-9-]+";
@@ -90,22 +90,27 @@ final class GmailReceipt {
     }
     static boolean needsBody(ReceiptCandidate r){
         // Unknown senders and ambiguous subject types never cause a full-message request.
-        return r!=null&&!"その他".equals(r.service)&&!"要確認".equals(r.event)&&
+        return r!=null&&!r.gmailBodyRead&&(DeliveryMail.isCarrier(r.service)||r.codOrder||!"その他".equals(r.service)&&!"要確認".equals(r.event)&&
             (r.amount==null||!r.gmailAmountExplicit||r.detailDate==null||
-                (("注文".equals(r.event)||"支払い".equals(r.event))&&(r.productName==null||r.detailMerchant==null||r.gmailReceiptHash==null)));
+                (("注文".equals(r.event)||"支払い".equals(r.event))&&(r.productName==null||r.detailMerchant==null||r.gmailReceiptHash==null||ReceiptCandidate.shippingSite(r.service)&&(r.deliveryCarrier==null||r.shippingFee==null)))));
     }
     static ReceiptCandidate withBody(ReceiptCandidate candidate,String text){
         if(text==null)return candidate;
         if(has(FAILED,text))return null;
+        if(DeliveryMail.isCarrier(candidate.service))return ReceiptCandidate.enrichDelivery(candidate,text);
         return ReceiptCandidate.enrichGmailReference(candidate,text);
     }
+    static boolean accepted(ReceiptCandidate r){return r!=null&&(!DeliveryMail.isCarrier(r.service)||r.deliveryConfirmed);}
     static ReceiptCandidate parse(String from,String subject,String snippet){
 
         if(from==null||subject==null||from.length()>500||subject.length()>500||snippet==null||snippet.length()>4000)return null;
         Matcher m=ADDRESS.matcher(from.trim());if(!m.matches())return null;
         String address=(m.group(1)!=null?m.group(1):m.group(2)).toLowerCase(Locale.ROOT);
         String title=Normalizer.normalize(subject,Normalizer.Form.NFKC),preview=Normalizer.normalize(snippet,Normalizer.Form.NFKC);
-        if(has(SECURITY,title)||has(SECURITY,preview)||has(REJECT,title)||has(NON_TRANSACTION,title)||has(FAILED,preview))return null;
+        if(has(SECURITY,title)||has(SECURITY,preview)||has(FAILED,preview))return null;
+        String carrier=DeliveryMail.sender(address);
+        if(carrier!=null)return DeliveryMail.notice(title)?ReceiptCandidate.delivery(carrier,"Gmail API（取引メール）",title+"\n"+preview):null;
+        if(has(REJECT,title)||has(NON_TRANSACTION,title))return null;
         String service=service(address,title,preview);
         String type=event(title);
         // Specific receipt subjects are not generic confirmation phrases.

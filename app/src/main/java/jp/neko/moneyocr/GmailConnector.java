@@ -226,6 +226,7 @@ final class GmailConnector {
                 catch(HttpFailure e){if(e.code==404)continue;if(e.code!=400&&e.code!=413)throw e;}
                 if(r==null)continue;
             }
+            if(!GmailReceipt.accepted(r))continue;
             synchronized(GmailConnector.class){
                 if(!current(g))return "off";
                 ReceiptInbox.Result saved=ReceiptInbox.addGmail(c,r,"gmail:"+pin+":"+id,time);

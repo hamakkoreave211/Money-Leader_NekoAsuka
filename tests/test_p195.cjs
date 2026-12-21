@@ -895,6 +895,12 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  await run('syncReceipts()');assert.equal(c.acked.length,0);assert.equal(run('state.notificationRecords.length'),3);
  run('nativeBackupBusy=false');await run('syncReceipts()');assert.equal(c.acked.length,1);assert.equal(run('state.notificationRecords.length'),4);
  c.LedgerNotifications.reconcile=originalReconcile;
+ assert.equal(run('shippingMemo("送料")'),'送料【配送業者】（未確認）');
+ assert.equal(run('shippingMemo("送料【佐川急便】")'),'送料【佐川急便】');
+ assert.equal(run('ledgerDetailLayout("送料【配送業者】（未確認）")'),'送料【配送業者】（未確認）');
+ assert.equal(run('ledgerDetailLayout("送料【ヤマト運輸】（未確認）")'),'送料【ヤマト運輸】（未確認）');
+ assert.equal(run('shippingMemo("送料無料")'),'送料無料');
+ assert.equal(run('ledgerItemGroups({category:"趣味",amount:1500,items:[{name:"模型",amount:1000},{name:"送料",amount:500}]}).flatMap(g=>g.items).reduce((n,x)=>n+x.amount,0)'),1500);
  console.log('PASS: stage 7 idle cache, no ack when consent revoked, backup/restore exclusion, recovery');
  console.log('PASS: stage 6-D au PAY totals and wallet, order-only KATO purchase logo row, duplicate notice, backup and P');
  console.log('PASS: stage 5 Home/assets, service ledger, category, general ledger, purchase, PDF, backup and P consistency; cash untouched');

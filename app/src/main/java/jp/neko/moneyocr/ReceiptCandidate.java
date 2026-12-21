@@ -23,7 +23,7 @@ final class ReceiptCandidate {
         }
     }
     static final Map<String,Source> SOURCES;
-    static final String[] SERVICES={"PayPay","Amazon","Paidy","Uber Eats","メルペイ","楽天ペイ","d払い","Google Play","楽天市場","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","ICOCA","PASMO","WAON","nanaco","FamiPay","楽天Edy","QUICPay","iD","その他"};
+    static final String[] SERVICES={"PayPay","Amazon","Paidy","Uber Eats","メルペイ","楽天ペイ","d払い","Google Play","楽天市場","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","ICOCA","PASMO","WAON","nanaco","FamiPay","楽天Edy","QUICPay","iD","ヤマト運輸","佐川急便","日本郵便","その他"};
     private static final Set<String> PURCHASE_SERVICES=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("楽天市場","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工")));
     private static final Set<String> EXPANDED_SERVICES=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("楽天市場","Yahoo!ショッピング","Yahoo!フリマ","メルカリ","モノタロウ","駿河屋","Joshin web","ABC-MART","ブックオフ","マクドナルド","セブンイレブン","ケンタッキーフライドチキン","ホビーセンターカトー（オンライン）","EVANGELION STORE","タグアーツ","東豊精工","au PAY","Suica","ICOCA","PASMO","WAON","nanaco","FamiPay","楽天Edy","QUICPay","iD")));
     static {
@@ -62,9 +62,10 @@ final class ReceiptCandidate {
     // Retain historical decoders and labels for existing backups, but prevent
     // inactive wallets and direct shop app notifications from new collection.
     static boolean activeSource(String pkg){
-        Source s=SOURCES.get(pkg);return s!=null&&(s.mail||(!"メルペイ".equals(s.service)&&ACTIVE_PAYMENTS.contains(s.service)));
+        Source s=SOURCES.get(pkg);return s!=null&&(s.mail||(!"メルペイ".equals(s.service)&&!"PayPay".equals(s.service)&&ACTIVE_PAYMENTS.contains(s.service)));
     }
-    static boolean activeMailService(String service){return ACTIVE_PAYMENTS.contains(service)||PURCHASE_SERVICES.contains(service);}
+    static boolean activeMailService(String service){return ACTIVE_PAYMENTS.contains(service)||PURCHASE_SERVICES.contains(service)||DeliveryMail.isCarrier(service);}
+    static boolean shippingSite(String service){return "Amazon".equals(service)||PURCHASE_SERVICES.contains(service);}
     private static void add(Map<String,Source> m,String pkg,String label,String service,boolean mail){
         m.put(pkg,new Source(pkg,label,service,mail));
     }
@@ -85,7 +86,9 @@ final class ReceiptCandidate {
     final Long amount;
     final String transactionHash, transactionDate, transactionTime, merchant, method;
     String detailDate, dateBasis, productName, detailMerchant, referenceHash, orderId, purchaseHash, gmailReceiptHash;
-    boolean gmailAmountExplicit;
+    boolean gmailAmountExplicit,deliveryConfirmed,codOrder,gmailBodyRead;
+    String deliveryCarrier,trackingHash;
+    Long shippingFee;
     Long afterBalance;
     private ReceiptCandidate withProof(String id,String date,String time,String merchant,String method){
         ReceiptCandidate result=new ReceiptCandidate(service,event,origin,amount,fingerprint,id,date,time,merchant,method);
@@ -119,6 +122,8 @@ final class ReceiptCandidate {
     static ReceiptCandidate fromNotification(String pkg,String title,String body){
         Source source=SOURCES.get(pkg);if(source==null||title!=null&&title.length()>12000||body!=null&&body.length()>12000)return null;
         String t=normalized(title),b=normalized(body);
+        String carrier=source.mail?DeliveryMail.titleCarrier(t):null;
+        if(carrier!=null)return DeliveryMail.notice(t+" "+b)&&DeliveryMail.cod(t+"\n"+b)?delivery(carrier,source.label,t+"\n"+b):null;
         String service=source.mail?mailService(t):source.service;
         if(service==null)return null;
         String text=t+"\n"+b, origin=source.label;
@@ -135,6 +140,7 @@ final class ReceiptCandidate {
         if(EXPANDED_SERVICES.contains(service)&&(!matches(EXPLICIT_PAYMENT,text)&&!matches(ORDER,text)&&!matches(REFUND,text)&&!matches(CHARGE,text)&&!auUsage||matches(NON_PURCHASE,text)))return null;
         ReceiptCandidate candidate=parse(service,origin,text);
         if(candidate==null)return null;
+        if(source.mail)DeliveryMail.applyOrder(candidate,text);
         if(PURCHASE_SERVICES.contains(service)){
             if(!candidate.event.equals("注文")&&!candidate.event.equals("支払い")&&!candidate.event.equals("返金")&&!candidate.event.equals("要確認"))return null;
             if(candidate.event.equals("注文")){
@@ -195,6 +201,7 @@ final class ReceiptCandidate {
         ReceiptCandidate r=new ReceiptCandidate(service,event,"Gmail API（取引メール）",value,hash(text));
         r.gmailAmountExplicit=detail.amountLabel&&detail.amount!=null;
         if(!detail.conflict)applyGmailDetails(r,detail);
+        DeliveryMail.applyOrder(r,preview);
         return r;
     }
     /** Enrich from a single bounded text part; conflicting amounts remain unknown. */
@@ -204,7 +211,13 @@ final class ReceiptCandidate {
         boolean conflict=d.conflict||base.gmailAmountExplicit&&d.amount!=null&&!d.amount.equals(base.amount);
         Long value=conflict?null:d.amountLabel?d.amount:base.amount;
         ReceiptCandidate r=new ReceiptCandidate(base.service,base.event,base.origin,value,base.fingerprint);
+        r.gmailBodyRead=true;
         if(conflict)return r;
+        DeliveryMail.applyOrder(r,body);
+        r.deliveryCarrier=agree(base.deliveryCarrier,r.deliveryCarrier);
+        r.shippingFee=base.shippingFee==null?r.shippingFee:r.shippingFee==null||base.shippingFee.equals(r.shippingFee)?base.shippingFee:null;
+        r.trackingHash=agree(base.trackingHash,r.trackingHash);
+        r.codOrder=!DeliveryMail.contradicted(body)&&(base.codOrder||r.codOrder);
         r.gmailAmountExplicit=d.amount!=null||base.gmailAmountExplicit;
         // Full fields must agree with any already extracted preview fields.
         r.detailDate=agree(base.detailDate,d.date);
@@ -218,6 +231,24 @@ final class ReceiptCandidate {
         r.purchaseHash=agree(base.purchaseHash,full.purchaseHash);
         r.gmailReceiptHash=agree(base.gmailReceiptHash,full.gmailReceiptHash);
         return r;
+    }
+    static ReceiptCandidate delivery(String carrier,String origin,String text){
+        ReceiptCandidate r=new ReceiptCandidate(carrier,"代引き",origin,DeliveryMail.cod(text)?DeliveryMail.total(text):null,hash(text));
+        r.deliveryCarrier=carrier;r.deliveryConfirmed=DeliveryMail.cod(text);
+        r.shippingFee=DeliveryMail.fee(text);r.trackingHash=DeliveryMail.tracking(carrier,text);
+        return r;
+    }
+    static ReceiptCandidate enrichDelivery(ReceiptCandidate base,String body){
+        if(DeliveryMail.contradicted(body))return null;
+        ReceiptCandidate r=delivery(base.service,base.origin,body);
+        if(!r.deliveryConfirmed&&!base.deliveryConfirmed)return null;
+        Long bodyAmount=DeliveryMail.total(body);
+        Long amount=base.amount==null?bodyAmount:bodyAmount==null||base.amount.equals(bodyAmount)?base.amount:null;
+        ReceiptCandidate result=new ReceiptCandidate(base.service,base.event,base.origin,amount,base.fingerprint);
+        result.deliveryConfirmed=true;result.gmailBodyRead=true;result.deliveryCarrier=base.service;
+        result.shippingFee=base.shippingFee==null?r.shippingFee:r.shippingFee==null||base.shippingFee.equals(r.shippingFee)?base.shippingFee:null;
+        result.trackingHash=agree(base.trackingHash,r.trackingHash);
+        return result;
     }
     private static String agree(String old,String value){
         return old==null?value:value==null||old.equals(value)?old:null;

@@ -3,9 +3,10 @@
 'use strict';
 const LIMIT=20000,GMAIL_API='Gmail API（取引メール）',dateBases=['注文日','取引日','返金日','チャージ日','請求日','付与日'],hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v),
  purchaseServices=new Set(['楽天市場','Yahoo!ショッピング', 'Yahoo!フリマ', 'メルカリ', 'モノタロウ', '駿河屋', 'Joshin web', 'ABC-MART', 'ブックオフ', 'マクドナルド', 'セブンイレブン', 'ケンタッキーフライドチキン', 'ホビーセンターカトー（オンライン）', 'EVANGELION STORE', 'タグアーツ', '東豊精工']),
- services=new Set(['PayPay','Amazon','Paidy','Uber Eats','メルペイ','楽天ペイ','d払い','Google Play','au PAY','Suica','ICOCA','PASMO','WAON','nanaco','FamiPay','楽天Edy','QUICPay','iD',...purchaseServices,'その他']),
+ deliveryServices=new Set(['ヤマト運輸','佐川急便','日本郵便']),
+ services=new Set(['PayPay','Amazon','Paidy','Uber Eats','メルペイ','楽天ペイ','d払い','Google Play','au PAY','Suica','ICOCA','PASMO','WAON','nanaco','FamiPay','楽天Edy','QUICPay','iD',...purchaseServices,...deliveryServices,'その他']),
  origins=new Set(['PayPay','Amazon','Paidy','Uber Eats','メルカリ（メルペイ）','楽天ペイ','d払い','Google Play','Gmail（領収・注文通知のみ）','Gmail API（取引メール）','Yahoo!メール（領収・注文通知のみ）','領収・注文メール（手動）','メルカリ（購入通知）','楽天ペイ（楽天Edy）','au PAY','Suica','ICOCA','PASMO','WAON','nanaco','FamiPay','Yahoo!ショッピング','Yahoo!フリマ','モノタロウ','駿河屋','Joshin web','ABC-MART','ブックオフ','マクドナルド','セブンイレブン','ケンタッキーフライドチキン']),
- events=new Set(['支払い','注文','返金','チャージ','ポイント','請求・支払予定','要確認']),
+ events=new Set(['支払い','注文','返金','チャージ','ポイント','請求・支払予定','要確認','代引き']),
  dispositions=new Set(['reference','posted','existing','conflict','wallet']),
  money=v=>v===null||Number.isSafeInteger(v)&&v>0&&v<=999999999,
  validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v,
@@ -15,11 +16,14 @@ const orderId=v=>typeof v==='string'&&/^\d{3}-\d{7}-\d{7}$/.test(v);
 const walletMethods=Object.freeze({'メルペイ':'メルペイ残高','楽天ペイ':'楽天キャッシュ','d払い':'d払い残高','Google Play':'Google Play残高','au PAY':'au PAY残高'});
 const walletOrigins=Object.freeze({'メルペイ':'メルカリ（メルペイ）','楽天ペイ':'楽天ペイ','d払い':'d払い','Google Play':'Google Play','au PAY':'au PAY'});
 const validBalance=v=>Number.isSafeInteger(v)&&v>=0&&v<=999999999;
-const detailKeys=['date','dateBasis','productName','merchant','category','categoryBasis','paypayHash','amazonOrderId','purchaseHash','gmailReceiptHash','time','method','walletHash','walletAfter'];
+const detailKeys=['date','dateBasis','productName','merchant','category','categoryBasis','paypayHash','amazonOrderId','purchaseHash','gmailReceiptHash','time','method','walletHash','walletAfter','deliveryCarrier','shippingFee','trackingHash','codOrder','shippingOverride'];
+const mailOrigins=new Set([GMAIL_API,'Gmail（領収・注文通知のみ）','Yahoo!メール（領収・注文通知のみ）']);
+const shippingOverrideValid=v=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===2&&(v.carrier===null||safeText(v.carrier)&&v.carrier.length<=60)&&(v.fee===null||validBalance(v.fee));
 const validDetails=d=>d===undefined||d&&typeof d==='object'&&!Array.isArray(d)&&Object.keys(d).every(k=>detailKeys.includes(k))&&
  (d.date===undefined?d.dateBasis===undefined:validDate(d.date)&&dateBases.includes(d.dateBasis))&&
  ['productName','merchant'].every(k=>d[k]===undefined||safeText(d[k]))&&
  (d.paypayHash===undefined||hash(d.paypayHash))&&(d.amazonOrderId===undefined||orderId(d.amazonOrderId))&&(d.purchaseHash===undefined||hash(d.purchaseHash))&&(d.gmailReceiptHash===undefined||hash(d.gmailReceiptHash))&&(d.time===undefined||validTime(d.time))&&(d.method===undefined||['PayPay残高','PayPayポイント',...Object.values(walletMethods)].includes(d.method))&&(d.walletHash===undefined||hash(d.walletHash))&&(d.walletAfter===undefined||validBalance(d.walletAfter))&&
+ (d.deliveryCarrier===undefined||deliveryServices.has(d.deliveryCarrier))&&(d.shippingFee===undefined||validBalance(d.shippingFee))&&(d.trackingHash===undefined||deliveryServices.has(d.deliveryCarrier)&&hash(d.trackingHash))&&(d.codOrder===undefined||d.codOrder===true)&&(d.shippingOverride===undefined||shippingOverrideValid(d.shippingOverride))&&
  (d.category===undefined?d.categoryBasis===undefined:safeText(d.category)&&['登録済み商品','品名ルール'].includes(d.categoryBasis));
 const RULES=[
  ['ジュース',/ジュース|炭酸飲料|コーラ|サイダー|緑茶|ウーロン茶|ミネラルウォーター|缶コーヒー/],
@@ -53,15 +57,38 @@ function classify(s,r){
  if(r.service==='Amazon'&&r.event==='注文'&&orderId(d.amazonOrderId))result.amazonOrderId=d.amazonOrderId;
  if(purchaseServices.has(r.service)&&r.event==='注文'&&hash(d.purchaseHash))result.purchaseHash=d.purchaseHash;
  if(r.origin===GMAIL_API&&r.service!=='その他'&&hash(d.gmailReceiptHash))result.gmailReceiptHash=d.gmailReceiptHash;
+ if(mailOrigins.has(r.origin)&&r.service!=='その他'&&['支払い','注文','代引き'].includes(r.event)){
+  if(deliveryServices.has(d.deliveryCarrier))result.deliveryCarrier=d.deliveryCarrier;
+  if(validBalance(d.shippingFee))result.shippingFee=d.shippingFee;
+  if(result.deliveryCarrier&&hash(d.trackingHash))result.trackingHash=d.trackingHash;
+  if(d.codOrder===true&&r.event!=='代引き')result.codOrder=true;
+ }
  if(['支払い','注文'].includes(r.event))Object.assign(result,inferCategory(s,result.productName));
  return result;
 }
 function displayDate(r){return r.details?.date||receiptDate(r.receivedAt)}
 function dateBasis(r){return r.details?.dateBasis||'通知受信日'}
-function displayMemo(r,format){const d=r.details||{};return [r.event,d.productName||'商品名未確認',d.merchant?'【'+d.merchant+'】':'','金額：'+(r.amount===null?'未確認':format(r.amount)),'科目：'+(d.category?d.category+'（自動判定）':'未確認')].filter(Boolean).join(' ／ ')}
-const validBase=r=>r&&hash(r.id)&&services.has(r.service)&&origins.has(r.origin)&&events.has(r.event)&&money(r.amount)
+// Carrier-first evidence requires an exact carrier-scoped tracking hash, never date/amount resemblance.
+function hasShipping(r){const d=r.details||{};return r.event==='代引き'||d.codOrder||!!d.deliveryCarrier||d.shippingFee!==undefined||!!d.shippingOverride}
+function shippingEvidence(s,r){
+ const d=r.details||{};
+ if(d.shippingOverride)return {...d.shippingOverride,basis:'手動確認'};
+ const matches=d.trackingHash?(s?.notificationRecords||[]).filter(x=>x.event==='代引き'&&x.details?.trackingHash===d.trackingHash&&x.details.deliveryCarrier===d.deliveryCarrier):[];
+ const carrierValues=new Set(matches.map(x=>x.details.deliveryCarrier)),fees=new Set(matches.map(x=>x.details.shippingFee).filter(validBalance));
+ if(carrierValues.size>1||fees.size>1)return {carrier:null,fee:null,basis:'配送通知に相違あり'};
+ const carrier=carrierValues.size===1?[...carrierValues][0]:d.deliveryCarrier||null;
+ const fee=fees.size===1?[...fees][0]:validBalance(d.shippingFee)?d.shippingFee:null;
+ return {carrier,fee,basis:matches.length||r.event==='代引き'?'配送通知':carrier||fee!==null?'購入明細・メール':'未確認'};
+}
+function shippingLabel(carrier,fee){return '送料【'+(carrier||'配送業者')+'】'+(carrier&&fee!==null?'':'（未確認）')}
+function displayMemo(r,format,s){const d=r.details||{};
+ const shipping=d.codOrder||r.event==='代引き'||d.deliveryCarrier||d.shippingFee!==undefined||d.shippingOverride?shippingEvidence(s,r):null;
+ const extra=shipping?shippingLabel(shipping.carrier,shipping.fee)+(shipping.fee===null?'':'：'+format(shipping.fee))+'（'+shipping.basis+'）':'';
+ if(r.event==='代引き')return ['代引き代金：'+(r.amount===null?'未確認':format(r.amount)),'受取・支払未確認',extra].filter(Boolean).join(' ／ ');
+ return [r.event,d.productName||'商品名未確認',d.merchant?'【'+d.merchant+'】':'','金額：'+(r.amount===null?'未確認':format(r.amount)),'科目：'+(d.category?d.category+'（自動判定）':'未確認'),extra].filter(Boolean).join(' ／ ')}
+const validBase=r=>r&&hash(r.id)&&services.has(r.service)&&origins.has(r.origin)&&events.has(r.event)&&money(r.amount)&&(deliveryServices.has(r.service)===(r.event==='代引き'))&&(r.event!=='代引き'||mailOrigins.has(r.origin)&&r.details?.deliveryCarrier===r.service)
  &&Number.isSafeInteger(r.receivedAt)&&r.receivedAt>=946684800000&&r.receivedAt<=4102444800000;
-function validRecords(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=LIMIT&&rows.every(r=>validBase(r)&&dispositions.has(r.disposition)&&(r.origin!=='Gmail API（取引メール）'||r.disposition==='reference'&&r.transactionHash===undefined)&&(r.transactionHash===undefined||hash(r.transactionHash))&&validDetails(r.details)&&(!r.details?.gmailReceiptHash||r.origin===GMAIL_API&&r.disposition==='reference'&&r.service!=='その他')&&(!r.details?.paypayHash||r.service==='PayPay'&&['支払い','返金'].includes(r.event)&&(!r.transactionHash||r.transactionHash===r.details.paypayHash))&&(!(r.disposition==='wallet'||r.details?.walletHash)||validWalletRecord(r))&&(!r.details?.amazonOrderId||r.service==='Amazon'&&r.event==='注文')&&(!r.details?.purchaseHash||purchaseServices.has(r.service)&&r.event==='注文'&&r.disposition==='reference')&&Object.keys(r).every(k=>['id','service','origin','event','amount','receivedAt','disposition','transactionHash','details'].includes(k)))&&new Set(rows.map(r=>r.id)).size===rows.length}
+function validRecords(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=LIMIT&&rows.every(r=>validBase(r)&&dispositions.has(r.disposition)&&(r.origin!=='Gmail API（取引メール）'||r.disposition==='reference'&&r.transactionHash===undefined)&&(r.transactionHash===undefined||hash(r.transactionHash))&&validDetails(r.details)&&(r.event!=='代引き'||r.disposition==='reference'&&!r.transactionHash&&r.details?.deliveryCarrier===r.service)&&(!r.details?.shippingOverride||r.disposition==='reference'&&mailOrigins.has(r.origin))&&(!r.details?.gmailReceiptHash||r.origin===GMAIL_API&&r.disposition==='reference'&&r.service!=='その他')&&(!r.details?.paypayHash||r.service==='PayPay'&&['支払い','返金'].includes(r.event)&&(!r.transactionHash||r.transactionHash===r.details.paypayHash))&&(!(r.disposition==='wallet'||r.details?.walletHash)||validWalletRecord(r))&&(!r.details?.amazonOrderId||r.service==='Amazon'&&r.event==='注文')&&(!r.details?.purchaseHash||purchaseServices.has(r.service)&&r.event==='注文'&&r.disposition==='reference')&&Object.keys(r).every(k=>['id','service','origin','event','amount','receivedAt','disposition','transactionHash','details'].includes(k)))&&new Set(rows.map(r=>r.id)).size===rows.length}
 function receiptDate(t){return new Date(t+9*3600000).toISOString().slice(0,10)}
 function dateDiff(a,b){return Math.abs(Date.parse(a)-Date.parse(b))}
 function proofFields(r){
@@ -107,7 +134,7 @@ function enrichGmail(s,old,r){
  if(r.origin!==GMAIL_API||![GMAIL_API,'Gmail（領収・注文通知のみ）'].includes(old.origin)||old.disposition!=='reference'||old.transactionHash||old.service!==r.service||old.event!==r.event||old.receivedAt!==r.receivedAt)return null;
  if(old.amount!==null&&r.amount!==null&&old.amount!==r.amount)return null;
  const incoming=classify(s,r),details={...(old.details||{})};
- const factKeys=['date','dateBasis','productName','merchant','paypayHash','amazonOrderId','purchaseHash','gmailReceiptHash'];
+ const factKeys=['date','dateBasis','productName','merchant','paypayHash','amazonOrderId','purchaseHash','gmailReceiptHash','deliveryCarrier','shippingFee','trackingHash','codOrder'];
  for(const k of factKeys)if(details[k]!==undefined&&incoming[k]!==undefined&&details[k]!==incoming[k])return null;
  let changed=false,amount=old.amount;
  if(amount===null&&r.amount!==null){amount=r.amount;changed=true}
@@ -125,7 +152,7 @@ function plan(s,rows){
  const records=[...(s.notificationRecords||[])],seen=new Map(records.map((r,i)=>[r.id,i])),pp=[...(s.paypayTransactions||[])],ids=[],byId=new Map(pp.map(r=>[r.id,r]));let added=0,posted=0,held=0,enriched=0;
  const related=movementIndex([...(s.entries||[]),...(s.bankEntries||[])]);
  for(const r of rows){
-  if(!validBase(r))throw Error('通知データ形式が不正です。');
+  if(!validBase(r)||r.event==='代引き'&&r.details?.deliveryCarrier!==r.service)throw Error('通知データ形式が不正です。');
   if(seen.has(r.id)){const i=seen.get(r.id),next=enrichGmail(s,records[i],r);if(next){records[i]=next;enriched++}ids.push(r.id);continue;}
   if(records.length>=LIMIT)continue;
   let disposition='reference',transactionHash;
@@ -290,9 +317,9 @@ function reconcile(s){
  for(const r of rs)if(!matched.has(r.id)&&!duplicates.has(r.id)&&!ambiguous.has(r.id))pending.add(r.id);
  return {matched,duplicates,ambiguous,pending};
 }
-function visibleRecords(s,period,service){
+function visibleRecords(s,period,service,includeShipping=false){
  const result=reconcile(s);
- return (s.notificationRecords||[]).filter(r=>displayDate(r).startsWith(period)&&(!service||r.service===service)&&!result.matched.has(r.id)&&!result.duplicates.has(r.id)).map(r=>({...r,reconcileStatus:result.ambiguous.has(r.id)?'重複・相違の可能性／計上外':'通知参考／計上外'}));
+ return (s.notificationRecords||[]).filter(r=>displayDate(r).startsWith(period)&&(!service||r.service===service)&&(!result.matched.has(r.id)||includeShipping&&hasShipping(r))&&!result.duplicates.has(r.id)).map(r=>({...r,reconcileStatus:result.ambiguous.has(r.id)?'重複・相違の可能性／計上外':'通知参考／計上外'}));
 }
-return {isPurchaseService:s=>purchaseServices.has(s),validRecords,plan,planInbox,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,inferCategory,reconcile,walletPostings,paypayBalance};
+return {isPurchaseService:s=>purchaseServices.has(s),validRecords,plan,planInbox,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,hasShipping,shippingLabel,shippingEvidence,inferCategory,reconcile,walletPostings,paypayBalance};
 });

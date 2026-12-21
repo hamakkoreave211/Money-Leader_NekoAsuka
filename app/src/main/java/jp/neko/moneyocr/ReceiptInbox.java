@@ -11,7 +11,7 @@ import java.util.Set;
 /** Device-local durable handoff. Dequeue only after the ledger's own save succeeds. */
 final class ReceiptInbox {
     static final int LIMIT=500;
-    private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen", GMAIL_SEEN="gmail_seen_v4";
+    private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen", GMAIL_SEEN="gmail_seen_v5";
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
     static synchronized long activate(Context c){
         SharedPreferences p=prefs(c);
@@ -73,6 +73,10 @@ final class ReceiptInbox {
             if(candidate.orderId!=null)details.put("amazonOrderId",candidate.orderId);
             if(candidate.purchaseHash!=null)details.put("purchaseHash",candidate.purchaseHash);
             if(stable&&candidate.gmailReceiptHash!=null)details.put("gmailReceiptHash",candidate.gmailReceiptHash);
+            if(candidate.deliveryCarrier!=null)details.put("deliveryCarrier",candidate.deliveryCarrier);
+            if(candidate.shippingFee!=null)details.put("shippingFee",candidate.shippingFee);
+            if(candidate.trackingHash!=null)details.put("trackingHash",candidate.trackingHash);
+            if(candidate.codOrder)details.put("codOrder",true);
             if(details.length()>0)row.put("details",details);
             items.put(row);
             return p.edit().putString(ITEMS,items.toString()).commit()?Result.SAVED:Result.ERROR;

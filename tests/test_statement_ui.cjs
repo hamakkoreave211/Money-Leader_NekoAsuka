@@ -42,11 +42,8 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check($('statementPreview').textContent.includes('取引後残高の連続性：一致'),'Resona balance check');
    check($('statementPreview').querySelectorAll('select').length===1,'only registration account select');
    check(JSON.stringify(state)===before,'Resona preview mutated state');
-   let p=LedgerImport.packet;LedgerImport.packet=async()=>(${JSON.stringify(packet)});
-   window.ledgerFiles.statement=async()=>({kind:'csv',data:${JSON.stringify(Buffer.from(pp).toString('base64'))}});
-   select.value='paypay';select.onchange();await chooseStatement('csv');LedgerImport.packet=p;
-   check($('deltaPreview').textContent.includes('1件追加'),'PayPay delta preview');
-   check(JSON.stringify(state)===before,'PayPay preview mutated state');
+   check(![...select.options].some(o=>o.value==='paypay'),'PayPay direct source retired');
+   check(JSON.stringify(state)===before,'source migration did not alter historical data');
    select.value='yucho';select.onchange();window.ledgerFiles.statement=async()=>[{kind:'csv',data:${JSON.stringify(yucho)}},{kind:'csv',data:${JSON.stringify(yucho)}}];
    await chooseStatement('csv');
    const bulkButton=()=>[...$('statementPreview').querySelectorAll('button')].find(x=>x.textContent==='一括取り込み');

@@ -22,7 +22,6 @@ final class OfficialConnections {
         List<Site> s=new ArrayList<>();
         add(s,"resona","りそな銀行","銀行","web","https://ib.resonabank.co.jp/web/0102/0102_010_00","","参照API利用条件・承認の確認待ち");
         add(s,"yucho","ゆうちょ銀行","銀行","web","https://direct3.jp-bank.japanpost.jp/tp1web/sp/U010101SCK.do","","参照API利用条件・承認の確認待ち");
-        add(s,"paypay","PayPay","電子決済","app","https://paypay.ne.jp/help/c0141/","jp.ne.paypay.android.app",WAIT);
         add(s,"gmail","Gmail","領収メール","app","https://mail.google.com/","com.google.android.gm","Gmail API：取引メール（専用連携欄で許可）");
         add(s,"yahoomail","Yahoo!メール","領収メール","app","https://mail.yahoo.co.jp/","jp.co.yahoo.android.ymail","取引通知のみ・Yahoo!メールAPI未接続");
         SITES=Collections.unmodifiableList(s);
