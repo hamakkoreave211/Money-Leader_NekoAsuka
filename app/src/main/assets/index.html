@@ -1398,7 +1398,7 @@ function purchaseHistoryBook(s,period){
  });
  for(const r of LedgerNotifications.visibleRecords(s,period,undefined,true).filter(r=>['注文','支払い','返金','代引き'].includes(r.event))){
   const shipping=LedgerNotifications.hasShipping(r);
-  rows.push({kind:'expense',...(r.reviewRef?{editRef:r.reviewRef}:shipping&&['Gmail API（取引メール）','Gmail（領収・注文通知のみ）','Yahoo!メール（領収・注文通知のみ）'].includes(r.origin)?{editRef:'notice:'+r.id}:{}),values:[ledgerDate(LedgerNotifications.displayDate(r),'',LedgerNotifications.dateBasis(r)),LedgerNotifications.isPurchaseService(r.service)?r.service:r.details?.merchant||r.service,LedgerNotifications.displayMemo(r,yen,s)+'（通知参考・集計外）','','','']});
+  rows.push({kind:'expense',...(r.reviewRef?{editRef:r.reviewRef}:shipping&&['Gmail API（取引メール）','Gmail（領収・注文通知のみ）','Yahoo!メール（領収・注文通知のみ）'].includes(r.origin)?{editRef:'notice:'+r.id}:{}),values:[ledgerDate(LedgerNotifications.displayDate(r),'',LedgerNotifications.dateBasis(r)),LedgerNotifications.isPurchaseService(r.service)?r.service:r.details?.merchant||r.service,LedgerNotifications.displayMemo(r,yen,s)+(r.origin===LedgerNotifications.YAHOO_SCREEN?'（公式画面参考・集計外）':'（通知参考・集計外）'),'','','']});
  }
  rows.push({kind:'total',values:['','','入出金合計（参考）',yen(totals.income),yen(totals.expense),netYen(totals.income-totals.expense)]});
  return {title:'購入履歴（参考）',headers:purchaseHistoryHeaders,rows,note:purchaseHistoryNote};
@@ -1686,7 +1686,8 @@ function showDelta(raw){
     if(x.balanceOut&&x.pointsOut)box.append(el('p','残高 '+yen(x.balanceOut)+' ／ ポイント '+yen(x.pointsOut),'muted'));
     box.append(el('p','支払いは会計表・集計に記帳します。チャージ・ポイント獲得は収支対象外。重複候補は追加計上保留。','muted'));
    }
-   if(row.table==='notificationRecords'){const d=LedgerNotifications.shippingEvidence(plan.next,x);box.replaceChildren(el('p','配送・代引き参考明細 ／ '+x.service+' ／ '+LedgerNotifications.displayDate(x)),el('p',LedgerNotifications.shippingLabel(d.carrier,d.fee)+(d.fee===null?'':'：'+yen(d.fee))+' ／ 代引き手数料：'+(d.codFee==null?'未確認':yen(d.codFee))),el('p','収支・金額は変更しません。','muted'))}
+   if(row.table==='notificationRecords'&&x.origin===LedgerNotifications.YAHOO_SCREEN){box.replaceChildren(el('p','Yahoo!メール公式画面 ／ '+x.service+' ／ '+LedgerNotifications.displayDate(x)),el('p',LedgerNotifications.displayMemo(x,yen,plan.next)),el('p','注文の参考情報のみ。収支・残高・購入履歴合計は変更しません。','muted'))}
+   else if(row.table==='notificationRecords'){const d=LedgerNotifications.shippingEvidence(plan.next,x);box.replaceChildren(el('p','配送・代引き参考明細 ／ '+x.service+' ／ '+LedgerNotifications.displayDate(x)),el('p',LedgerNotifications.shippingLabel(d.carrier,d.fee)+(d.fee===null?'':'：'+yen(d.fee))+' ／ 代引き手数料：'+(d.codFee==null?'未確認':yen(d.codFee))),el('p','収支・金額は変更しません。','muted'))}
    if(row.before&&row.result==='内訳・照合情報を訂正'&&row.table!=='notificationRecords'){box.append(el('p','訂正前：'+(row.before.status||row.before.memo),'muted'),el('p','訂正後：'+(x.status||x.memo),'muted'))}
    if(row.table==='supportPlans')box.append(el('p','生活費 '+yen(x.life)+' ／ 散髪代 '+yen(x.hair),'muted'));
    if(row.before&&row.table==='entries'&&row.result==='内訳・照合情報を訂正'&&row.before.items?.length){box.append(el('p','訂正前の内訳','muted'));for(const item of row.before.items)box.append(el('p',item.name+' '+(item.amount==null?'未入力':yen(item.amount)),'muted'));box.append(el('p','訂正後の内訳（支払総額は変更しません）','muted'))}
@@ -1829,8 +1830,9 @@ function receiptCounts(s){
  return receiptSummary;
 }
 function mailReceiptCounts(s){
- if(mailCountState!==s){mailCountState=s;mailCounts={gmail:0,yahoo:0,yahooLatest:0};for(const r of s.notificationRecords||[]){
+ if(mailCountState!==s){mailCountState=s;mailCounts={gmail:0,yahoo:0,yahooLatest:0,yahooScreen:0};for(const r of s.notificationRecords||[]){
   if(r.origin==='Gmail API（取引メール）')mailCounts.gmail++;
+  if(r.origin===LedgerNotifications.YAHOO_SCREEN)mailCounts.yahooScreen++;
   if(r.origin==='Yahoo!メール（領収・注文通知のみ）'){mailCounts.yahoo++;mailCounts.yahooLatest=Math.max(mailCounts.yahooLatest,r.receivedAt)}
  }}
  return mailCounts;
@@ -1840,7 +1842,7 @@ function renderYahooMailStatus(snapshot){
  const node=$('yahooMailStatus');if(!node)return;
  const counts=mailReceiptCounts(state),prefix=!snapshot.allowed?'未許可（Androidの通知アクセス設定）':snapshot.connected?'許可済み・接続中':'許可済み・接続待ち';
  const pending=Array.isArray(snapshot.rows)?snapshot.rows.filter(r=>r?.origin==='Yahoo!メール（領収・注文通知のみ）').length:null;
- node.textContent='Yahoo!メール通知アクセス：'+prefix+' ／ 台帳保存済み '+counts.yahoo+'件'+(counts.yahooLatest?' ／ 最終通知 '+new Date(counts.yahooLatest).toLocaleString('ja-JP'):'')+(pending===null?'':' ／ 未反映 '+pending+'件');
+ node.textContent='Yahoo!メール通知アクセス：'+prefix+' ／ 台帳保存済み '+counts.yahoo+'件 ／ 公式画面参考 '+counts.yahooScreen+'件'+(counts.yahooLatest?' ／ 最終通知 '+new Date(counts.yahooLatest).toLocaleString('ja-JP'):'')+(pending===null?'':' ／ 未反映 '+pending+'件');
 }
 function renderGmailStatus(v,suffix=''){
  const node=$('gmailConnectionStatus');
