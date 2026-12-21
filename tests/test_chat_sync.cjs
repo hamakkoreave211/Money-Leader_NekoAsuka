@@ -21,6 +21,10 @@ const reply=(id,overrides={})=>native.onmessage({data:JSON.stringify({id,...stat
  const test=w.ledgerFiles.chatSyncTest();reply(outgoing.id,{queued:true});assert.equal((await test).queued,true);
  const c=w.ledgerFiles.chatSyncConfigure(false);assert.equal(outgoing.data,false);reply(outgoing.id,{enabled:false,scheduled:false});assert.equal((await c).enabled,false);
  const d=w.ledgerFiles.chatSyncDisconnect();reply(outgoing.id,{linked:false,enabled:false,scheduled:false,revision:0,challenge:'',result:'not_checked',lastAttempt:0,lastSuccess:0});assert.equal((await d).linked,false);
+ const rust=w.ledgerFiles.reconciliationSelfTest();assert.equal(outgoing.type,'reconcileSelfTest');assert.equal(Object.hasOwn(outgoing,'data'),false);
+ native.onmessage({data:JSON.stringify({id:outgoing.id,verified:true,checks:30})});assert.equal((await rust).checks,30);
+ const wrong=w.ledgerFiles.reconciliationSelfTest();
+ native.onmessage({data:JSON.stringify({id:outgoing.id,verified:true,checks:29})});await assert.rejects(wrong);
  const java=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/ChatSyncLink.java','utf8');
  assert.match(java,/takePersistableUriPermission\(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION\)/);
  assert.match(java,/optJSONArray\("rows"\).length\(\)!=0/);
@@ -28,7 +32,7 @@ const reply=(id,overrides={})=>native.onmessage({data:JSON.stringify({id,...stat
  assert.match(java,/active.getAsBoolean\(\)/);
  assert.doesNotMatch(java,/openOutputStream|FLAG_GRANT_WRITE_URI_PERMISSION/);
  const html=fs.readFileSync('app/src/main/assets/index.html','utf8');
- for(const id of ['chatSyncConnect','chatSyncDaily','chatSyncBackground','chatSyncTest'])assert.match(html,new RegExp('id="'+id+'"'));
+ for(const id of ['chatSyncConnect','chatSyncDaily','chatSyncBackground','chatSyncTest','reconcileCoreTest','reconcileCoreStatus'])assert.match(html,new RegExp('id="'+id+'"'));
  const jobs=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/ChatSyncScheduler.java','utf8');
  assert.match(jobs,/setPeriodic\(ChatSyncPolicy.DAY_MILLIS\).setPersisted\(true\)/);
  assert.match(jobs,/setRequiredNetworkType\(JobInfo.NETWORK_TYPE_ANY\)/);
