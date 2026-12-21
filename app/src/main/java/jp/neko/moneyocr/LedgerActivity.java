@@ -153,7 +153,8 @@ public final class LedgerActivity extends Activity {
                     if(busy()){error(reply,id,"別の処理が実行中です。");break;}
                     GmailConnector.connect(this);send(reply,GmailConnector.snapshot(this).put("id",id).toString());break;
                 case "gmailDisconnect":
-                    GmailConnector.disconnect(this);send(reply,GmailConnector.snapshot(this).put("id",id).toString());break;
+                    if(!GmailConnector.disconnect(this)){error(reply,id,"Gmail自動取得停止の保存に失敗しました。再実行してください。");break;}
+                    send(reply,GmailConnector.snapshot(this).put("id",id).toString());break;
                 case "gmailAck":
                     if(!ReceiptInbox.acknowledgeGmail(this,msg.optJSONArray("data"))){error(reply,id,"Gmailの保存確認に失敗しました。");break;}
                     send(reply,new JSONObject().put("id",id).put("saved",true).toString());break;
