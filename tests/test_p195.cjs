@@ -1584,3 +1584,26 @@ const tampered127=JSON.parse(JSON.stringify(scope127.report));tampered127.books[
 assert(scopeAudit127.inspectCompact(tampered127).failures.length>0);
 const legacy127=JSON.parse(JSON.stringify(scope127.report));delete legacy127.expenseScope;assert(scopeAudit127.inspectCompact(legacy127).failures.length>0);
 console.log('PASS: v127 cash + electronic total, raw bank income and separate expense/balance, date boundaries, app/PDF/category agreement, audit, no state mutation');
+
+// Confirmed transfers and point accrual are not income; realized cash redemption is.
+const transfers127=run(`(()=>{
+ const pack={version:1,opening:5000,entries:[
+ {id:'charge127',date:'2026-12-01',kind:'expense',category:'口座間振替',memo:'チャージ',payment:'Google Play',walletMode:'cash-charge',amount:500},
+ {id:'reward127',date:'2026-12-01',kind:'income',category:'ポイント還元',memo:'ポイント獲得',amount:30},
+ {id:'gift127',date:'2026-12-01',kind:'income',category:'その他',memo:'外部からの収入',amount:70}],
+ bankAccounts:[{id:'one127',name:'試験口座A',opening:2000},{id:'two127',name:'試験口座B',opening:3000}],bankEntries:[
+ {id:'cash127',accountId:'one127',date:'2026-12-01',kind:'expense',category:'現金振替',memo:'現金引き出し',amount:200},
+ {id:'from127',accountId:'one127',date:'2026-12-01',kind:'expense',category:'口座間振替',memo:'資金移動',transferId:'pair127',amount:100},
+ {id:'to127',accountId:'two127',date:'2026-12-01',kind:'income',category:'口座間振替',memo:'資金移動',transferId:'pair127',amount:100},
+ {id:'redeem127',accountId:'one127',date:'2026-12-01',kind:'income',category:'その他',bankImportUnclassified:true,memo:'振込　ﾎﾟｲﾝﾄ ｺｳｶﾝ',amount:80},
+ {id:'salary127',accountId:'two127',date:'2026-12-01',kind:'income',category:'給与',memo:'外部収入',amount:300}],
+ orders:[],purchaseRecords:[],supportPlans:[],paypayTransactions:[{...charge,id:'f'.repeat(64),date:'2026-12-01'}]};
+ const prior=JSON.stringify(pack),report=statementRange(pack,'2026-12','2026-12'),a=accounting(pack,'2026-12'),monthly=statementData(pack,'2026-12');
+ return {report,monthly:monthly.income,rows:a.rows,rawIncome:bankPeriod(pack.bankAccounts[0],pack.bankEntries.filter(e=>e.accountId==='one127'),'2026-12').income,unchanged:JSON.stringify(pack)===prior};
+})()`);
+assert.equal(transfers127.report.income,450);assert.equal(transfers127.report.expense,0);
+assert.equal(transfers127.monthly,450);assert.equal(transfers127.rawIncome,80);
+assert.equal(transfers127.report.incomeRows.find(r=>r.name==='ポイント現金交換').amount,80);
+assert(transfers127.rows.some(r=>r.transfer));assert(transfers127.rows.some(r=>r.flowExcluded));assert(transfers127.unchanged);
+assert.deepEqual(scopeAudit127.inspectCompact(transfers127.report).failures,[]);
+console.log('PASS: v127 internal bank/cash/wallet movements and accrual excluded, realized point redemption included once, bank/cash registers preserved');

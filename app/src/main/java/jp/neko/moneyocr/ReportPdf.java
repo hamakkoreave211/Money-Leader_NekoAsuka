@@ -583,7 +583,7 @@ final class ReportPdf {
         supportComparison(c,548,chosen,Math.max(chosen.life,supportSpend(chosen)),selectedSupport!=null?selectedSupportLabel:null);
         text(c,"生活費予定は実績に加算しません。",M+8,651,10,INK,false,Paint.Align.LEFT);
         line(c,M,669,W-M,669,RULE,.65f);
-        fitted(c,cashElectronicExpense?"支出：現金・電子決済のみ／預金出金・振替・重複・参考・予定：集計外":"振替・重複・参考・予定：集計外",M,690,10,W-2*M,INK,false,Paint.Align.LEFT);
+        fitted(c,cashElectronicExpense?"支出：現金・電子決済のみ／預金出金・振替・ポイント獲得・重複・参考・予定：集計外":"振替・重複・参考・予定：集計外",M,690,10,W-2*M,INK,false,Paint.Align.LEFT);
         if(held>0)fitted(c,"PayPay重複候補・計上保留： "+held+"件",M,709,10,W-2*M,INK,false,Paint.Align.LEFT);
     }
     private int writeSupportMonths(PdfDocument pdf,int number){
