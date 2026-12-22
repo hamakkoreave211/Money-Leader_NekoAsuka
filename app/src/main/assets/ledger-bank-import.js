@@ -48,8 +48,41 @@ const csvDate=v=>{
  const s=norm(v),m=s.match(/^(\d{4})[./-](\d{1,2})[./-](\d{1,2})$/)||s.match(/^(\d{4})(\d{2})(\d{2})$/)||s.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/);
  return m?m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'):'';
 };
+// MyGate's 21-column export uses the first date/time for the export itself,
+// and the separate 取扱日付 fields for each transaction. Amounts are unsigned;
+// the direction is explicitly encoded in 取引名. The final 合計 row is a balance.
+const mygateHead=['レコード区分','年','月','日','時','分','連絡先名','金融機関名','支店名','口座番号区分','口座種別','口座番号','再送表示','取引名','取扱日付年','取扱日付月','取扱日付日','金額','取引後残高','摘要','コメント'];
+function resonaMyGate(rows){
+ if(rows[0].length!==mygateHead.length||!mygateHead.every((h,i)=>csvHeader(rows[0][i])===h))fail('りそなマイゲートCSVの列構成が一致しません。');
+ const data=rows.slice(1),records=[];
+ const account=r=>r.slice(7,12).map(norm);
+ const firstAccount=account(data[0]||[]);
+ if(firstAccount.length!==5||firstAccount[0]!=='りそな銀行'||firstAccount.some(x=>!x))fail('りそな銀行の口座情報を確認できません。');
+ let closing=null;
+ for(const [i,r] of data.entries()){
+  try{
+   if(r.length!==mygateHead.length)fail('列数が一致しません。');
+   if(account(r).some((x,j)=>x!==firstAccount[j]))fail('複数口座の明細は個別に選択してください。');
+   const type=norm(r[0]),direction=norm(r[13]);
+   if(type==='合計'){
+    if(i!==data.length-1||closing!==null||direction!=='残高'||norm(r[17])||r.slice(14,17).some(x=>norm(x)))fail('最終残高の行が不正です。');
+    closing=integer(r[18],false,true);continue;
+   }
+   if(type!=='明細'||!['入金','支払'].includes(direction))fail('取引名・レコード区分が不正です。');
+   const day=csvDate(r.slice(14,17).map(norm).join('/'));
+   const amount=integer(r[17]),balance=integer(r[18],false,true);
+   records.push(row(day,direction==='入金'?amount:-amount,balance,description(r[19])||description(r[20])));
+  }catch(e){fail('りそなCSV '+(i+1)+'行目：'+e.message)}
+ }
+ if(closing===null)fail('りそなCSVの最終残高（合計行）がありません。');
+ const result=finish('resona',records);
+ if(result.closing!==closing)fail('取引明細と合計行の最終残高が一致しません。');
+ return result;
+}
 function resonaCsv(text){
- const rows=I.csv(text),aliases={
+ const rows=I.csv(text);
+ if(rows[0]&&csvHeader(rows[0][0])==='レコード区分')return resonaMyGate(rows);
+ const aliases={
   day:['日付','取引日','お取引日','年月日','取引年月日','取引日付'],
   memo:['摘要','お取引内容','取引内容','取引名','内容','摘要1','摘要2','備考','メモ'],
   inc:['入金','入金額','入金金額','お預り金額','お預かり金額','お預入金額','お預入れ金額','お預入れ','お預り','預入金額','受入金額'],
