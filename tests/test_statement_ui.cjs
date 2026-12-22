@@ -163,6 +163,12 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(support.querySelectorAll('.support-bar-track').length===2&&support.textContent.includes('実際の収支'),'signed comparison chart');
    const expLegend=$('report').querySelector('.spending-legend-grid .statement-legend');
    check(!!expLegend&&getComputedStyle(expLegend).gridTemplateColumns.split(' ').length===3&&expLegend.children.length<=6,'expense legend has three columns and up to six cells');
+   const gridFixture=statementPie('支出の内訳',statementSlices(Array.from({length:8},(_,i)=>({name:'通信費・テスト'+i,amount:10000+i})),6),80028,'支出',true);
+   expLegend.closest('.report-compact').append(gridFixture);
+   const cells=[...gridFixture.querySelectorAll('.statement-legend-row')],rects=cells.map(c=>c.getBoundingClientRect());
+   check(cells.length===6&&cells.every(c=>getComputedStyle(c).gridTemplateColumns.split(' ').length===2&&c.scrollWidth<=c.clientWidth+1),'six compact legend cells fit without overflow');
+   check(rects.slice(0,3).every(r=>Math.abs(r.top-rects[0].top)<1)&&rects.slice(3).every(r=>Math.abs(r.top-rects[3].top)<1)&&rects[3].top>rects[0].top,'two rows of three');
+   gridFixture.remove();
    check($('supportRegisterVisible').getBoundingClientRect().width>0&&$('supportListVisible').getBoundingClientRect().width>0,'support controls visible');
    const oldSupportState=JSON.stringify(state);$('supportRegisterVisible').click();
    const supportDialog=document.querySelector('dialog[open]'),supportInputs=supportDialog.querySelectorAll('input');

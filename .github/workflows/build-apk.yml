@@ -2,7 +2,7 @@ name: Build Ver.1.0.111 unified daily and support layout APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-v111-layout-candidate]
+    branches: [ledger-v111-layout-final]
 permissions:
   contents: read
 jobs:
