@@ -21,6 +21,7 @@ import java.io.OutputStream;
 import java.io.IOException;
 import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -210,8 +211,9 @@ final class ReportPdf {
             if(inc!=income||exp!=expense||life!=planLife||count!=planCount)throw new JSONException("support totals");
         }
         spending=new ArrayList<>();
-        for(int i=0;i<Math.min(6,expenseRows.size());i++)spending.add(expenseRows.get(i));
-        if(expenseRows.size()>6){long other=0;for(int i=6;i<expenseRows.size();i++)other=Math.addExact(other,expenseRows.get(i).amount);spending.add(new Row("その他の勘定科目",other,false));}
+        int limit=compact&&expenseRows.size()>6?5:Math.min(6,expenseRows.size());
+        for(int i=0;i<limit;i++)spending.add(expenseRows.get(i));
+        if(expenseRows.size()>limit){long other=0;for(int i=limit;i<expenseRows.size();i++)other=Math.addExact(other,expenseRows.get(i).amount);spending.add(new Row("その他の勘定科目",other,false));}
     }
     static ReportPdf parse(String data,AssetManager assets) throws JSONException {
         if(data==null||data.length()>5*1024*1024)throw new JSONException("size");
@@ -464,11 +466,21 @@ final class ReportPdf {
         line(c,M,327,W-M,327,RULE,.65f);
         text(c,"支出の内訳",M+8,347,15,WINE,true,Paint.Align.LEFT);
         long[] values=new long[spending.size()];for(int j=0;j<values.length;j++)values[j]=spending.get(j).amount;
-        circle(c,left,408,47,values,PALETTE);
+        int[] colors=Arrays.copyOf(PALETTE,values.length);
+        if(expenseRows.size()>6)colors[colors.length-1]=PALETTE[6];
+        circle(c,left,408,47,values,colors);
         text(c,"支出",left,406,9,INK,false,Paint.Align.CENTER);
         fitted(c,currency(expense),left,419,9,49,INK,true,Paint.Align.CENTER);
         if(spending.isEmpty())text(c,"対象期間の支出はありません。",legendX,373,10,INK,false,Paint.Align.LEFT);
-        for(int j=0;j<spending.size();j++){Row r=spending.get(j);legend(c,legendX,365+j*15,legendW,r.label,r.amount,expense,PALETTE[j]);}
+        float cellW=legendW/3f;
+        for(int j=0;j<spending.size();j++){
+            Row r=spending.get(j);float x=legendX+(j%3)*cellW,y=380+(j/3)*43;
+            paint.setColor(colors[j]);c.drawRoundRect(new RectF(x,y-8,x+8,y),2,2,paint);
+            if(brandOf(r.label)!=null)brandLabel(c,r.label,x+11,y,9,cellW-15,INK);
+            else fitted(c,r.label,x+11,y,9,cellW-15,INK,false,Paint.Align.LEFT);
+            fitted(c,currency(r.amount),x+11,y+14,9,cellW-15,INK,true,Paint.Align.LEFT);
+            text(c,expense==0?"0%":String.format(Locale.US,"%.1f%%",100d*r.amount/expense),x+11,y+26,8.5f,INK,false,Paint.Align.LEFT);
+        }
         line(c,M,472,W-M,472,RULE,.65f);
         panel(c,M,482,W-2*M,171,0xfff8f5ed);
         text(c,"生活費・支援予定（実績とは別集計）",M+8,501,14,WINE,true,Paint.Align.LEFT);

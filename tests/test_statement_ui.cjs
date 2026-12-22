@@ -52,7 +52,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    $('importConnect').querySelector('details').open=true;
    renderGmailAuth({enabled:true,linked:true,lastSuccess:1000,status:'ready'});
    const auth=$('gmailAuthComplete'),authStyle=getComputedStyle(auth),authBox=auth.getBoundingClientRect(),panelBox=$('gmailRecognitionPanel').getBoundingClientRect();
-   check(!auth.hidden&&auth.textContent==='認証完了！'&&authStyle.color==='rgb(21, 91, 50)'&&Number(authStyle.fontWeight)>=700&&parseFloat(authStyle.borderTopWidth)>=3,'verified green bold framed auth label');
+   check(!auth.hidden&&auth.textContent==='認証完了！'&&authStyle.color==='rgb(21, 91, 50)'&&Number(authStyle.fontWeight)>=900&&parseFloat(authStyle.borderTopWidth)>=5,'verified green bold framed auth label');
    check(Math.abs((authBox.left+authBox.right-panelBox.left-panelBox.right)/2)<2&&authBox.width>0&&auth.previousElementSibling.classList.contains('import-actions'),'centered after authentication controls');
    renderGmailAuth({enabled:true,linked:true,lastSuccess:1000,status:'reauth'});
    const failStyle=getComputedStyle(auth),failBox=auth.getBoundingClientRect();
@@ -66,7 +66,15 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
 
    check(JSON.stringify(state)===before,'connection display is read-only');
    // Exercise the real category manager and its multi-logo editor.
+   const importStyle=getComputedStyle($('importChat')),importCardPadding=importStyle.padding,importCardBorder=importStyle.borderTopWidth;
    switchTab('categories');$('categoryManager').open=true;
+   check(getComputedStyle($('categoryChat')).padding===importCardPadding&&getComputedStyle($('categoryChat')).borderTopWidth===importCardBorder,'Category link uses Import card layout');
+   const catUrl=$('categoryChatUrl'),oldCatUrl=catUrl.value;catUrl.value='https://chatgpt.com/c/12345678-1234-1234-1234-123456789abc';$('saveCategoryChatTarget').click();
+   check(localStorage.getItem(CATEGORY_CHAT_KEY)===catUrl.value&&$('categoryChatStatus').textContent.includes('保存'),'category URL saved independently');
+   catUrl.value=oldCatUrl;$('saveCategoryChatTarget').click();
+   switchTab('daily');check($('daily').contains($('purchases'))&&pageIds[pageIds.indexOf('paidy')-1]==='daily'&&!pageIds.includes('purchases'),'combined daily page immediately before Payments');
+   check($('purchases').getBoundingClientRect().width>0,'purchase history visible');
+   switchTab('categories');
    const findCat=()=>[...$('catManager').querySelectorAll('.category-manager-row')].find(r=>r.getAttribute('data-category-kind')==='expense'&&r.getAttribute('data-category-name')==='日用品');
    const previousEntries=JSON.stringify(state.bankEntries),previousCats=JSON.stringify(state.categories);
    let cat=findCat();check(!!cat&&cat.querySelector('.category-logo-plates').children.length===0,'generic category starts without guessed logo');
@@ -153,6 +161,18 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    const support=$('supportComparison'),savePdf=[...$('report').querySelectorAll('button')].find(x=>x.textContent.startsWith('PDF保存'));
    check(!!support&&!!savePdf&&support.nextElementSibling===savePdf,'support comparison before PDF save');
    check(support.querySelectorAll('.support-bar-track').length===2&&support.textContent.includes('実際の収支'),'signed comparison chart');
+   const expLegend=$('report').querySelector('.spending-legend-grid .statement-legend');
+   check(!!expLegend&&getComputedStyle(expLegend).gridTemplateColumns.split(' ').length===3&&expLegend.children.length<=6,'expense legend has three columns and up to six cells');
+   check($('supportRegisterVisible').getBoundingClientRect().width>0&&$('supportListVisible').getBoundingClientRect().width>0,'support controls visible');
+   const oldSupportState=JSON.stringify(state);$('supportRegisterVisible').click();
+   const supportDialog=document.querySelector('dialog[open]'),supportInputs=supportDialog.querySelectorAll('input');
+   check(supportInputs.length===4,'support date and amounts');supportInputs[0].value='2026-12-20';supportInputs[1].value='6000';supportInputs[2].value='1000';supportInputs[2].dispatchEvent(new Event('input'));
+   check(supportInputs[3].value==='7000','support total autocalculated');
+   [...supportDialog.querySelectorAll('button')].find(b=>b.textContent==='支援予定を保存').click();
+   check(state.supportPlans.some(p=>p.date==='2026-12-20'&&p.total===7000),'support date and amount saved');
+   check(JSON.stringify(state.bankEntries)===JSON.stringify(JSON.parse(oldSupportState).bankEntries)&&JSON.stringify(state.entries)===JSON.stringify(JSON.parse(oldSupportState).entries),'support plans do not post actual flows');
+   state=JSON.parse(oldSupportState);localStorage.setItem(KEY,JSON.stringify(state));switchTab('settings');
+
 
    const row=[...$('report').querySelectorAll('tr[aria-label="取引を編集"]')].find(x=>x.textContent.includes('¥500'));
    check(!!row,'general ledger row');row.querySelector('td').click();

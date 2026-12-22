@@ -10,9 +10,9 @@ const nodes=new Map(),store=new Map([['neko_money_master_v1',JSON.stringify(old)
 const c=vm.createContext({console,Blob,document:doc,window:{},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},alert:console.log,confirm:()=>true,prompt:()=>null,crypto:require('node:crypto').webcrypto,LedgerPayPay:require('../app/src/main/assets/ledger-paypay.js'),LedgerData:require('../app/src/main/assets/ledger-data.js'),LedgerNotifications:require('../app/src/main/assets/ledger-notifications.js'),LedgerOfficialTransaction:require('../app/src/main/assets/ledger-official-transaction.js')});
 const run=s=>vm.runInContext(s,c);run(script);assert.equal(run('recoveryRequired'),false);assert.equal(run('valid(state)'),true);
 for(const tab of ['home','ledger','summary','bank','accounts','paidy','data','settings','report'])run('switchTab('+JSON.stringify(tab)+')');
-assert.equal(run('Object.keys(tabs).length'),8);
+assert.equal(run('Object.keys(tabs).length'),7);
 const navState=run('JSON.stringify(state)');c.window.scrollTo=(x,y)=>{assert.equal(x,0);assert.equal(y,0)};
-for(const tab of ['home','bank','daily','paidy','purchases','data','settings','categories','home']){
+for(const tab of ['home','bank','daily','paidy','data','settings','categories','home']){
  run('switchTab('+JSON.stringify(tab)+')');
  assert.equal(run('pageIds.filter(id=>!$(id).hidden).join(",")'),tab);
  assert.equal(nodes.get(tab).dataset.turn,undefined);
@@ -367,7 +367,7 @@ console.log('PASS: explicit colored incoming/outgoing totals in cash, bank, cate
 const notebookBefore=JSON.stringify(run('state'));
 run("switchTab('home')");
 assert.equal(nodes.get('pageTitle').textContent,'Home');
-assert.equal(nodes.get('pageNumber').textContent,'1 / 8');
+assert.equal(nodes.get('pageNumber').textContent,'1 / 7');
 assert.equal(nodes.get('prevPage').disabled,true);
 nodes.get('nextPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Bank Book');
@@ -376,7 +376,7 @@ assert.equal(nodes.get('home').hidden,true);
 assert.equal(nodes.get('bank').dataset.turn,undefined);
 nodes.get('prevPage').onclick();
 assert.equal(nodes.get('home').dataset.turn,undefined);
-for(const [id,title] of Object.entries({home:'Home',bank:'Bank Book',daily:'Daily Transactions',paidy:'Payments',purchases:'Purchase History',data:'Import',settings:'Financial Report',categories:'Categories'})){
+for(const [id,title] of Object.entries({home:'Home',bank:'Bank Book',daily:'Daily Transactions',paidy:'Payments',data:'Import',settings:'Financial Report',categories:'Categories'})){
  nodes.get('nav').children.find(x=>x.dataset.tab===id).onclick();
  assert.equal(nodes.get('pageTitle').textContent,id==='settings'?title+'―収支レポート―':title);
  assert.equal(nodes.get(id).hidden,false);
@@ -439,31 +439,33 @@ assert.equal(run('typeof showDelta'),'function');
 console.log('PASS: Merpay before Rakuten Pay, payment shortcut removed, Data page and state preserved');
 
 const priorToNav=JSON.stringify(run('state'));
-run("switchTab('paidy')");
-assert.equal(nodes.get('pageNumber').textContent,'4 / 8');
+run("switchTab('purchases')");
+assert.equal(nodes.get('pageTitle').textContent,'Daily Transactions');
+assert.equal(nodes.get('pageNumber').textContent,'3 / 7');
+assert.match(nodes.get('purchases').textContent,/Purchase History/);
+assert.equal(run("pageIds.includes('purchases')"),false);
 nodes.get('nextPage').onclick();
-assert.equal(nodes.get('pageTitle').textContent,'Purchase History');
-assert.equal(nodes.get('pageNumber').textContent,'5 / 8');
-assert.equal(nodes.get('purchases').hidden,false);
+assert.equal(nodes.get('pageTitle').textContent,'Payments');
+assert.equal(nodes.get('pageNumber').textContent,'4 / 7');
 nodes.get('nextPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Import');
-assert.equal(nodes.get('pageNumber').textContent,'6 / 8');
+assert.equal(nodes.get('pageNumber').textContent,'5 / 7');
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(typeof nodes.get('chooseDelta').onclick,'function');
 nodes.get('nextPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Financial Report―収支レポート―');
-assert.equal(nodes.get('pageNumber').textContent,'7 / 8');
+assert.equal(nodes.get('pageNumber').textContent,'6 / 7');
 nodes.get('nextPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Categories');
-assert.equal(nodes.get('pageNumber').textContent,'8 / 8');
+assert.equal(nodes.get('pageNumber').textContent,'7 / 7');
 assert.equal(nodes.get('nextPage').disabled,true);
-nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();
+nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Payments');
-assert.equal(nodes.get('nav').children.length,8);
+assert.equal(nodes.get('nav').children.length,7);
 assert(!nodes.get('nav').children.some(b=>b.textContent==='Reconcile'));
 assert(!/#capture|#toData|const reconcileStatus/.test(html));
 assert.equal(JSON.stringify(run('state')),priorToNav);
-console.log('PASS: 8-page navigation, Payments -> Purchase History -> Import, backup and data preserved');
+console.log('PASS: seven-page navigation, integrated Daily Transactions -> Payments -> Import, backup and data preserved');
 
 // Ver.1.0.40: payment source and presentation-only general ledger line break.
 const beforeUber=JSON.stringify(run('state'));
@@ -1336,12 +1338,33 @@ assert.equal(range.plan.total,8000);assert.equal(range.plan.count,1);assert.equa
 assert.throws(()=>run("statementRange(state,'2026-01','2027-01')"),/12か月/);
 assert.throws(()=>run("statementRange(state,'2026-12','2026-10')"),/開始年月/);
 run("$('month').value='2026-12';dailyMode='year';switchTab('daily')");
-assert.match(nodes.get('entries').textContent,/2026 現金出納帳/);
+assert.match(nodes.get('entries').textContent,/2026 現金出納帳/);assert.match(nodes.get('purchases').textContent,/2026年分/);
 run("categoryPeriod={mode:'year',month:'2026-12',year:'2026'};switchTab('categories')");assert.match(nodes.get('summary').textContent,/2026 勘定科目別入出金/);assert.match(nodes.get('categoryAssets').textContent,/管理主体別資産/);
 run("dailyMode='month';renderDaily();reportMonth='2026-10';reportEndMonth='2026-12';switchTab('settings')");
 assert.match(nodes.get('report').textContent,/2026年10月 ～ 2026年12月/);
 assert.match(nodes.get('report').textContent,/支援予定/);assert.match(nodes.get('report').textContent,/実際の収支/);assert.match(nodes.get('report').textContent,/生活費予定/);assert.match(nodes.get('report').textContent,/月別内訳/);assert.match(nodes.get('report').textContent,/未登録/);
 assert.match(nodes.get('report').textContent,/PDF保存/);
+assert(nodes.get('report').querySelectorAll('button').some(x=>x.textContent==='支援日・生活費を登録'));
+assert(nodes.get('report').querySelectorAll('button').some(x=>x.textContent==='登録済み支援予定'));
+const supportState111=run('JSON.stringify(state)');
+nodes.get('report').querySelectorAll('button').find(x=>x.textContent==='支援日・生活費を登録').onclick();
+const supportDialog111=doc.body.children.at(-1), supportInputs111=supportDialog111.querySelectorAll('input');
+assert(supportDialog111.open);assert.equal(supportInputs111.length,4);
+supportInputs111[0].value='2026-12-20';supportInputs111[1].value='6000';supportInputs111[2].value='1000';supportInputs111[2].oninput();
+assert.equal(supportInputs111[3].value,'7000');
+supportDialog111.querySelectorAll('button').find(x=>x.textContent==='支援予定を保存').onclick();
+assert.equal(run("state.supportPlans.find(p=>p.date==='2026-12-20').total"),7000);
+const supportAfter111=JSON.parse(run('JSON.stringify(state)')),supportBefore111=JSON.parse(supportState111);
+assert.deepEqual(supportAfter111.entries,supportBefore111.entries);assert.deepEqual(supportAfter111.bankEntries,supportBefore111.bankEntries);
+assert.equal(run("statementRange(state,'2026-10','2026-12').net"),range.net);
+c.supportBefore111=supportBefore111;run("state=supportBefore111;localStorage.setItem(KEY,JSON.stringify(state));switchTab('settings')");
+
+assert.match(html,/id="categoryChat"/);assert.match(html,/id="saveCategoryChatTarget"/);
+assert.match(html,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+assert.match(html,/border:5px solid #155b32/);assert.match(html,/font-weight:1000;-webkit-text-stroke:0.65px currentColor/);
+assert.equal(run("statementSlices(Array.from({length:9},(_,i)=>({name:'科目'+i,amount:i+1})),6).length"),6);
+assert.equal(run("statementSlices(Array.from({length:9},(_,i)=>({name:'科目'+i,amount:i+1})),6).reduce((n,x)=>n+x.amount,0)"),45);
+assert.equal(run("statementSlices(Array.from({length:6},(_,i)=>({name:'科目'+i,amount:1})),6).at(-1).name"),'科目5');
 const cls=run('categorizeRegistered(state)');assert.equal(cls.count,4);
 assert.equal(cls.next.bankEntries[0].category,'通信費（携帯代）');
 assert.equal(cls.next.bankEntries[1].category,'水道光熱費');
