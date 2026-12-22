@@ -40,14 +40,27 @@ function candidates(state,row){
  }
  return [];
 }
+// Build a bounded per-operation movement index, keeping all ambiguous candidates
+// and their original ordering. No change to amount/date/source match criteria.
+function candidateIndex(state){
+ const payments=new Map(),refunds=new Map(),charges=new Map(),key=(date,amount)=>JSON.stringify([date,amount]);
+ const append=(map,e)=>{const k=key(e.date,e.amount);let list=map.get(k);if(!list)map.set(k,list=[]);list.push(e)};
+ for(const e of state.entries||[]){
+  if(e.kind==='expense'&&e.payment==='PayPay')append(payments,e);
+  if(e.kind==='income'&&(e.payment==='PayPay'||/PayPay.*返金|返金.*PayPay/.test(e.memo||'')))append(refunds,e);
+ }
+ const accountIds=new Set((state.bankAccounts||[]).filter(a=>/りそな/.test(a.name)).map(a=>a.id));
+ for(const e of state.bankEntries||[])if(accountIds.has(e.accountId)&&e.kind==='expense'&&/PayPay|ペイペイ/i.test(e.memo)&&/チャージ/.test(e.memo))append(charges,e);
+ return row=>row.type==='支払い'?(payments.get(key(row.date,row.out))||[]):row.type==='返金'?(refunds.get(key(row.date,row.inc))||[]):row.type==='チャージ'&&row.method==='りそな銀行'?(charges.get(key(row.date,row.inc))||[]):[];
+}
 function plan(state,rows){
  if(!valid(rows)||!rows?.length||!valid(state.paypayTransactions))fail('取引明細が不正です。');
- const next=[...(state.paypayTransactions||[])],old=new Map(next.map(x=>[x.id,x])),lines=[];
+ const next=[...(state.paypayTransactions||[])],old=new Map(next.map((x,i)=>[x.id,i])),lines=[],lookup=candidateIndex(state);
  for(const row of rows){
-  const prev=old.get(row.id);
+  const at=old.get(row.id),prev=at===undefined?null:next[at];
   const combined=prev?merge(prev,row):row,updated=!!prev&&combined!==prev;
-  if(updated)next[next.indexOf(prev)]=combined;else if(!prev)next.push(row);
-  old.set(row.id,combined);lines.push({row:combined,added:!prev,updated,candidates:candidates(state,row).length});
+  if(updated)next[at]=combined;else if(!prev){old.set(row.id,next.length);next.push(row)}
+  lines.push({row:combined,added:!prev,updated,candidates:lookup(row).length});
  }
  if(!valid(next))fail('保存件数が上限を超えています。');
  const changes=lines.filter(x=>x.added||x.updated).length;
@@ -65,9 +78,11 @@ function totals(rows){
 }
 // Project saved official transactions into accounting without saving duplicate rows.
 function withSupplement(row,supplements){const productName=supplements?.get(row.id)?.productName;return row.type==="支払い"&&!row.productName&&productName?{...row,productName}:row}
-function postings(state,period,reviews,supplements){
+function postings(state,period,reviews,supplements,lookup=candidateIndex(state)){
  const records=(state.paypayTransactions||[]).filter(r=>r.date.startsWith(period+'-'));
- const matches=records.map(r=>({r,c:candidates(state,r)})),uses=new Map();
+ const matches=records.map(r=>({r,c:lookup(r)})),uses=new Map(),posted=new Map();
+ for(const n of state.notificationRecords||[])if(n.disposition==='posted'){let byName=posted.get(n.transactionHash);if(!byName)posted.set(n.transactionHash,byName=new Map());const product=n.details?.productName;if(!byName.has(product))byName.set(product,n.details?.category)}
+
  for(const {r,c} of matches)if(r.type==='チャージ')for(const e of c)uses.set(e.id,(uses.get(e.id)||0)+1);
  const rows=[],held=new Set(),matchedBank=new Set();
  for(const {r,c} of matches){
@@ -78,7 +93,7 @@ function postings(state,period,reviews,supplements){
    for(const [category,amount] of parts)if(amount>0)rows.push({id:'paypay:'+r.id+':'+category,date:r.date,time:r.time,kind:'income',amount,account:'PayPay（生計費）',category,memo:memo(r,category),flowExcluded:true,reward:true});
    continue;
   }
-  const inferred=r.type==='支払い'?(state.notificationRecords||[]).find(n=>n.transactionHash===r.id&&n.disposition==='posted'&&n.details?.productName===r.productName)?.details?.category:null;
+  const inferred=r.type==='支払い'?posted.get(r.id)?.get(r.productName):null;
   const review=reviewState(r,reviews),suggested=supplements?.get(r.id)?.category||inferred,category=review.pending?'その他':review.category||(!reviewExcluded.has(suggested)?suggested:null)|| (r.type==='チャージ'?'口座間振替':r.type==='返金'?'PayPay返金':'PayPay（生計費）');
   rows.push({id:'paypay:'+r.id,date:r.date,time:r.time,kind:r.out?'expense':'income',amount:r.out||r.inc,account:'PayPay（生計費）',category,memo:memo(withSupplement(r,supplements)),reviewPending:review.pending,flowExcluded:r.type==='チャージ'});
  }
@@ -99,5 +114,5 @@ function rustPreviewRows(rows){
   return [r.id,Number(r.date.replaceAll('-','')),event,amount,funding];
  });
 }
-return {valid,plan,candidates,totals,same,merge,postings,reviewState,withSupplement,productLabel,storeName,displayStoreSuffix,chargeLabel,memo,rustPreviewRows};
+return {valid,plan,candidates,candidateIndex,totals,same,merge,postings,reviewState,withSupplement,productLabel,storeName,displayStoreSuffix,chargeLabel,memo,rustPreviewRows};
 });

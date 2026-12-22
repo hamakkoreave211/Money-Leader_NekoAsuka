@@ -389,7 +389,11 @@ console.log('PASS: notebook page navigation, central headings, and unchanged sta
 assert.match(html,/font-src 'self' data:/);
 assert.match(html,/main>h1\{font-family:var\(--pen-font\);font-style:italic;font-weight:700/);
 assert.match(html,/main>#dataVersion\{font-family:var\(--pen-font\);font-style:italic;font-weight:700/);
-assert.equal((html.match(/data:font\/woff2;base64,/g)||[]).length,2);
+assert.equal((html.match(/url\(["']ledger-pen-(?:regular|bold)\.woff2["']\)/g)||[]).length,2);
+for(const [name,sha] of [['regular','b764b13498b534e917381e6875af467c8e355b95eae976122116a1fba9571e79'],['bold','6947a7980c0e94110ce59a78a274019d581179cbbb0391f4c9e732ae8134eaff']]){
+ const buf=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/ledger-pen-'+name+'.woff2'));
+ assert.equal(buf.subarray(0,4).toString(),'wOF2');assert.equal(require('node:crypto').createHash('sha256').update(buf).digest('hex'),sha);
+}
 console.log('PASS: local italic fonts and typography applied without state changes');
 
 const reportStateBefore=JSON.stringify(run('state'));
@@ -1325,6 +1329,7 @@ assert.equal(run('pageIds[pageIds.indexOf("paidy")-1]'),'daily');
 assert.equal(run('pageIds[pageIds.indexOf("settings")+1]'),'categories');
 assert(!run('pageIds.includes("ledger")||pageIds.includes("summary")||pageIds.includes("report")||pageIds.includes("accounts")'));
 const range=run("statementRange(state,'2026-10','2026-12')");
+assert.deepEqual(require("../app/src/main/assets/ledger-projection-audit.js").inspectCompact(range).failures,[]);
 assert.equal(range.income,2000);assert.equal(range.expense,3900);assert.equal(range.net,-1900);
 assert.equal(range.books.length,2);assert.equal(range.books[0].title,'預金残高');assert.match(range.books[1].title,/統合取引帳/);
 assert.equal(range.plan.total,8000);assert.equal(range.plan.count,1);assert.equal(range.monthlyComparison.length,3);assert.equal(range.monthlyComparison[1].life,7000);assert.equal(range.monthlyComparison[0].count,0);assert.equal(range.monthlyComparison.reduce((n,m)=>n+m.net,0),range.net);
