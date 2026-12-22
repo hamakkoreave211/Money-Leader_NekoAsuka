@@ -77,5 +77,30 @@ const line=(date,item,id=uuid,price=1000)=>['試験店舗',date,'completed',item
  assert.equal(I.referenceRows(a.rows,{},'2026-09').length,0);
  assert(!I.validReferences([{...g.rows[0],walletIdCandidate:'raw id'}]));
  assert(!I.validReferences([{...u.rows[0],walletIdCandidate:'f'.repeat(64)}]));
+ // Subscription renewal regression: an unrelated transaction at the same
+ // amount must not hide an unrecorded Google Play receipt or create spending.
+ const renew=(await I.google([pack('orderHistory',order(3,'2026-11-10T01:50:00Z',{totalPrice:'¥1,800',billingInstrument:{displayName:'Google Play の残高'}}))],webcrypto)).rows[0];
+ const mail={...exact,id:'a'.repeat(64),amount:1800,receivedAt:Date.parse('2026-11-10T01:50:00Z'),details:{date:'2026-11-10',dateBasis:'注文日',productName:'試験定期購入',gmailReceiptHash:renew.receiptHashes['支払い']}};
+ const unrelated={entries:[{id:'unrelated',kind:'expense',date:'2026-11-10',amount:1800,payment:'PayPay'}],notificationRecords:[mail]};
+ const beforeReview=JSON.stringify(unrelated);
+ assert.equal(I.googlePlayReview([renew],unrelated).length,1);
+ assert.equal(I.googlePlayReview([renew],unrelated)[0].status,'missing');
+ assert.equal(I.googlePlayReview([],unrelated)[0].status,'missing'); // mail-only
+ const booked={...unrelated,entries:[...unrelated.entries,{id:'gp',kind:'expense',date:'2026-11-10',amount:1800,payment:'Google Play',walletMode:'balance-payment'}]};
+ assert.equal(I.googlePlayReview([renew],booked)[0].status,'candidate');
+ const nextDay={...mail,details:{...mail.details,date:'2026-11-11'}};
+ assert.equal(I.googlePlayReview([], {...booked,notificationRecords:[nextDay]})[0].status,'date-difference');
+ assert.equal(I.googlePlayReview([], {...unrelated,notificationRecords:[nextDay]})[0].status,'missing');
+ assert.equal(I.googlePlayReview([renew], {...booked,notificationRecords:[nextDay]})[0].status,'conflict');
+
+ assert.equal(I.googlePlayReview([renew],{...booked,entries:[{...booked.entries[1],walletMode:'cash-charge',category:'口座間振替'}]})[0].status,'missing');
+ const another=(await I.google([pack('orderHistory',order(4,'2026-11-10T04:00:00Z',{totalPrice:'¥1,800'}))],webcrypto)).rows[0];
+ assert(I.googlePlayReview([renew,another],booked).every(r=>r.status==='ambiguous'));
+ const disputed={...mail,id:'9'.repeat(64),amount:1801};
+ assert.equal(I.googlePlayReview([], {...unrelated,notificationRecords:[mail,disputed]})[0].status,'conflict');
+ assert.equal(I.googlePlayReview([renew], {...unrelated,notificationRecords:[mail,disputed]})[0].status,'conflict');
+ assert.equal(I.googlePlayReview([{...renew,refund:1800,providerStatus:'全額返金'}],unrelated).length,0);
+ assert.equal(I.googlePlayReview(g.rows,withDirect)[0].status,'matched');
+ assert.equal(JSON.stringify(unrelated),beforeReview);
  console.log('PASS: official export cutoff JST, grouping, refunds, purchase cross-check, privacy, rejection and read-only preview');
 })().catch(e=>{console.error(e);process.exitCode=1});

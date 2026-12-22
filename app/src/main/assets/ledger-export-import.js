@@ -182,10 +182,66 @@ function referenceRows(rows,state,period=''){
  const selected=(rows||[]).filter(r=>!period||r.date.startsWith(period+'-'));
  return ['Google Play','Uber Eats'].flatMap(service=>compare({service,rows:selected.filter(r=>r.service===service)},state)).sort(sortRows);
 }
+// Detect possible missed Google Play payments independently of unrelated
+// same-amount purchases. This queue is read-only: an official order or mail
+// is evidence to investigate, not permission to create a financial entry.
+function googlePlayReview(rows,state){
+ const api=noticesApi(),sourceRows=(rows||[]).filter(r=>r.service==='Google Play');
+ const comparisons=compare({service:'Google Play',rows:sourceRows},state);
+ const eligible=r=>r.providerStatus==='注文記録'&&r.method==='Google Play残高'&&r.refund===0&&r.amount>0;
+ const refs=sourceRows.filter(eligible);
+ // Exclude receipts attached to ANY known order (even refunded, cancelled or
+ // conflicting orders). Those belong to the individual official-order review.
+ const knownHashes=new Set(sourceRows.map(r=>r.receiptHashes['支払い']));
+ const statements=new Map(comparisons.map(r=>[r.id,r]));
+ const notices=(state.notificationRecords||[]).filter(r=>r.service==='Google Play'&&r.event==='支払い'&&r.disposition==='reference'&&api?.validRecords([r]));
+ const groups=new Map();
+ for(const n of notices){
+  const d=n.details,h=d?.gmailReceiptHash||d?.channelReceiptHash;
+  if(!h||knownHashes.has(h))continue;
+  if(!groups.has(h))groups.set(h,[]);
+  groups.get(h).push(n);
+ }
+ const candidates=[];
+ for(const r of refs){
+  const c=statements.get(r.id);
+  candidates.push({id:r.id,date:r.date,amount:r.amount,title:r.title,source:'公式購入履歴',confirmedWallet:c.walletMatched,conflict:!!(r.sourceConflict||c.conflicts)});
+ }
+ for(const [id,records] of groups){
+  const complete=records.filter(n=>Number.isSafeInteger(n.amount)&&n.amount>0&&dateOK(n.details?.date)&&['注文日','取引日'].includes(n.details?.dateBasis));
+  if(!complete.length)continue;
+  const first=complete[0],d=first.details;
+  const conflict=records.some(n=>n.amount!==null&&n.amount!==first.amount||n.details?.date&&n.details.date!==d.date);
+  const titles=[...new Set(complete.map(n=>n.details?.productName).filter(Boolean))];
+  candidates.push({id,date:d.date,amount:first.amount,title:titles.length===1?titles[0]:'商品名要確認',source:'受信明細',confirmedWallet:false,conflict:conflict||titles.length>1});
+ }
+ // A cash charge, a bank transfer or a purchase of a different service
+ // cannot account for a Google Play balance payment. Same-day amounts
+ // without an explicit identifier are only possible matches.
+ const counts=new Map();
+ const direct=api?.validRecords(state.notificationRecords)?api.walletPostings(state).rows:[];
+ const movements=[...(state.entries||[]).filter(e=>e.payment==='Google Play'&&e.kind==='expense'&&!e.cashSettlement&&e.walletMode!=='cash-charge'&&!e.transfer&&!e.transferId&&!e.flowExcluded&&!['現金振替','口座間振替'].includes(e.category)),...direct.filter(e=>e.service==='Google Play'&&e.kind==='expense')];
+ const groupKey=e=>JSON.stringify([e.date,e.amount]);
+ for(const e of movements){const k=groupKey(e);counts.set(k,(counts.get(k)||0)+1)}
+ const claims=new Map(),claimed=new Map();
+ for(const r of candidates){
+  const k=groupKey(r);
+  if(r.confirmedWallet)claimed.set(k,(claimed.get(k)||0)+1);
+  else if(!r.conflict)claims.set(k,(claims.get(k)||0)+1);
+ }
+ return candidates.map(r=>{
+  const k=groupKey(r),available=k=>Math.max(0,(counts.get(k)||0)-(claimed.get(k)||0)),possible=available(k),competing=claims.get(k)||0;
+  const adjacent=[-1,1].map(delta=>groupKey({date:new Date(Date.parse(r.date)+delta*86400000).toISOString().slice(0,10),amount:r.amount}));
+  const nearby=adjacent.reduce((sum,key)=>sum+available(key),0);
+  const nearbyClaims=adjacent.reduce((sum,key)=>sum+(claims.get(key)||0),0);
+  const status=r.conflict?'conflict':r.confirmedWallet?'matched':possible===0?(nearby===0?'missing':nearby===1&&competing===1&&nearbyClaims===0?'date-difference':'ambiguous'):possible===1&&competing===1&&nearbyClaims===0&&nearby===0?'candidate':'ambiguous';
+  return {...r,status,possible,nearby,competing};
+ }).sort((a,b)=>(a.date+a.id).localeCompare(b.date+b.id));
+}
 function reviewReferences(rows,state){
  const q={total:0,receiptMatched:0,walletMatched:0,booked:0,conflicts:0};
  for(const r of referenceRows(rows,state)){q.total++;if(r.sourceConflict||r.conflicts)q.conflicts++;else if(r.confirmedReceipts)q.receiptMatched++;if(r.walletMatched)q.walletMatched++;if(r.booked)q.booked++;}
  return q;
 }
-return Object.freeze({START,google,uber,compare,validReferences,mergeReferences,referenceRows,reviewReferences});
+return Object.freeze({START,google,uber,compare,validReferences,mergeReferences,referenceRows,reviewReferences,googlePlayReview});
 });

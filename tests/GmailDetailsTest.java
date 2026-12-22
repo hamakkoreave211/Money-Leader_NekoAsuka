@@ -40,6 +40,14 @@ public final class GmailDetailsTest {
         require(full.amount==800L&&"2026-01-08".equals(full.detailDate)&&"注文日".equals(full.dateBasis)&&full.gmailReceiptHash!=null&&full.transactionHash==null,"provider total/tax and order date");
         require(GmailReceipt.withBody(renew,"合計: ￥800\n合計: ￥900").amount==null,"different totals rejected");
         require(GmailReceipt.withBody(renew,"消費税: ￥72\n小計: ￥800").amount==null,"no inferred total");
+        // Synthetic recurring receipt: exact total, tax is not another payment.
+        ReceiptCandidate monthly=GmailReceipt.parse("Google Play <googleplay-noreply@google.com>","Google Play のご注文明細（ご注文: 2026/11/11）","Google Play ありがとうございました 注文番号: GPA.1111-2222-3333-44444..0 注文日: 2026/11/11 09:30:00 JST アイテム 価格 試験購読 ￥1,800 合計: ￥1,800/月 （消費税 ￥164 込み） お支払い方法: Google Play における残高");
+        require(monthly!=null&&monthly.amount==1800L&&"2026-11-11".equals(monthly.detailDate)&&monthly.gmailReceiptHash!=null&&monthly.transactionHash==null,"monthly receipt metadata");
+        ReceiptCandidate monthlyFull=GmailReceipt.withBody(monthly,"注文番号: GPA.1111-2222-3333-44444..0\n注文日: 2026/11/11 09:30:00 JST\n合計: ￥1,800/月 (消費税 ￥164 込み)");
+        require(monthlyFull.amount==1800L&&monthlyFull.gmailReceiptHash.equals(monthly.gmailReceiptHash),"monthly receipt body agrees");
+        require(GmailReceipt.withBody(renew,"合計:\n￥2,000 / 年\n消費税: ￥182").amount==2000L,"yearly separate total");
+        require(GmailReceipt.withBody(renew,"合計: ￥800/月\n合計: ￥900/月").amount==null,"recurring conflicting totals rejected");
+        require(GmailReceipt.withBody(renew,"合計: ￥800/任意").amount==null,"unknown recurring suffix rejected");
         ReceiptCandidate order=GmailReceipt.parse("noreply@uber.com","土曜日 午前の Uber Eats のご注文","領収書をお受け取りください");
         require(GmailReceipt.withBody(order,"合計\n￥1,400\n店舗名：架空食堂").amount==1400L,"Uber separate total cell");
         System.out.println("PASS: transaction-only Gmail body, labelled amount/date/item/store/ID, conflicts, charset/HTML, privacy and priority sources");

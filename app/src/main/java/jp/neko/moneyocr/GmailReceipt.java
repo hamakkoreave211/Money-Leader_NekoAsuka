@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 /** Header/preview transaction classifier. Mail is never payment proof, even from a recognized sender. */
 final class GmailReceipt {
-    static final int QUERY_VERSION=8;
+    static final int QUERY_VERSION=9;
     // Search only established transaction sources before requesting message metadata. PayPay uses notifications/CSV.
     static final String TRANSACTION_SENDERS="{from:amazon.co.jp from:paidy.com from:googleplay-noreply@google.com from:uber.com from:mercari.jp from:merpay.com from:rakuten.co.jp from:yahoo.co.jp from:monotaro.com from:suruga-ya.jp from:joshin.co.jp from:abc-mart.co.jp from:bookoff.co.jp from:bookoffonline.co.jp from:bookoffonline.jp from:mcdonalds.co.jp from:sej.co.jp from:kfc.co.jp from:evastore.jp from:hobbycenter@kato-train.co.jp}";
     static final String TRANSACTION_SUBJECTS="{subject:注文 subject:購入 subject:定期購入 subject:取引明細 subject:領収 subject:領収書 subject:支払い subject:支払 subject:決済 subject:請求 subject:返金 subject:払い戻し subject:チャージ subject:ポイント付与 subject:ご利用 subject:利用明細 subject:入金 subject:振込 subject:引落 subject:receipt subject:invoice subject:refund subject:purchase subject:\"order confirmation\" subject:\"payment confirmation\" subject:\"payment received\" subject:\"top up\"}";

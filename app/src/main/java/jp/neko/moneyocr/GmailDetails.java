@@ -102,17 +102,19 @@ final class GmailDetails {
             // A tax-included suffix is informational, never a second payment.
             boolean receiptTotal=(google||uber)&&"支払い".equals(event);
             String taxSuffix="(?:[ \\t]*\\(消費税[ \\t]*"+MONEY+"[ \\t]*込み\\))?";
+            // Google Play subscription receipts express the paid total as ¥…/月.
+            String periodSuffix=google&&receiptTotal?"(?:[ \\t]*/[ \\t]*(?:月|年|週|日|month|year|week|day))?":"";
             if(receiptTotal)moneyLabel+="|総合計|合計金額|合計(?:\\(税込\\))?";
-            Field f=field(text,moneyLabel,receiptTotal?MONEY+taxSuffix:MONEY);
+            Field f=field(text,moneyLabel,receiptTotal?MONEY+periodSuffix+taxSuffix:MONEY);
             // Gmail snippets flatten HTML. Accept only provider-specific total labels
             // bounded by expected next heading or a tax annotation, not arbitrary amounts.
             if(receiptTotal){
-                Matcher flat=Pattern.compile("(?:^|[ \\t])合計[ \\t]*[:：]?[ \\t]*("+MONEY+")(?=[ \\t]*(?:\\(消費税|利用明細を確認|お支払い|$))",Pattern.MULTILINE).matcher(text);
+                Matcher flat=Pattern.compile("(?:^|[ \\t])合計[ \\t]*[:：]?[ \\t]*("+MONEY+")"+periodSuffix+"(?=[ \\t]*(?:\\(消費税|利用明細を確認|お支払い|$))",Pattern.MULTILINE).matcher(text);
                 while(flat.find()){f.present=true;f.values.add(flat.group(1));}
             }
             r.amountLabel=f.present;
             Set<Long> amounts=new LinkedHashSet<>();
-            for(String v:f.values){Long n=yen(v.replaceFirst("[ \\t]*\\(消費税.*$","").trim());if(n==null)f.invalid=true;else amounts.add(n);}
+            for(String v:f.values){String amountText=v.replaceFirst("[ \\t]*\\(消費税.*$","").trim();if(google&&receiptTotal)amountText=amountText.replaceFirst(periodSuffix+"$","");Long n=yen(amountText);if(n==null)f.invalid=true;else amounts.add(n);}
             r.conflict=f.invalid||amounts.size()>1;
             if(!r.conflict&&amounts.size()==1)r.amount=amounts.iterator().next();
         }
