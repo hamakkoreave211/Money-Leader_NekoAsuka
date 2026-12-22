@@ -1352,7 +1352,7 @@ assert.equal(run("supportRatioText({life:14000,actual:-11200,actualCount:1})"),'
 assert.equal(run("supportRatioText({life:14000,actual:0,actualCount:1})"),'0.0%');
 assert.equal(run("supportRatioText({life:14000,actual:0,actualCount:0})"),'未登録');
 assert.equal(run("supportRatioText({life:0,actual:500,actualCount:1})"),'算出不可');
-assert.equal(run("supportRatioText({life:14000,actual:-21000,actualCount:1})"),'+50.0%');
+assert.equal(run("supportRatioText({life:14000,actual:-21000,actualCount:1})"),'+150.0%');
 
 const split113=run(`(()=>{const p=supportFromItems({date:'2026-12-08'},[{category:'生活費',amount:14000},{category:'交通費',amount:1000},{category:'新規科目',amount:200}]);const pack={...state,entries:[],bankAccounts:[{id:'b',name:'テスト口座',manager:'社協管理',opening:20000}],bankEntries:[{id:'withdraw113',accountId:'b',date:p.date,kind:'expense',category:'その他',memo:'出金',amount:p.total}],supportPlans:[p]};const next=supportBankConfirm(p,pack,'withdraw113');if(!next||!valid(next))throw Error('new split failed');return {parts:next.bankEntries,restored:undoBankReconcile(next,'withdraw113').bankEntries,source:pack.bankEntries}})()`);
 assert.equal(split113.parts.length,3);assert.equal(split113.parts.reduce((n,r)=>n+r.amount,0),15200);
@@ -1442,8 +1442,8 @@ const v123=run(`(()=>{const a={date:'2026-12-09',endDate:'2026-12-22',life:14000
  return {first,second,third,removed,valid:valid(pack),overlap:supportPlanChange([a,b],{...b,date:'2026-12-22'}).kind,bad:validSupportPlan({...a,endDate:'2026-12-08'}),over:supportRatio(first),within:supportRatio(second),equal:supportRatio({life:14000,actual:-14000,actualCount:1})};
 })()`);
 assert.equal(v123.first.days,14);assert.equal(v123.second.days,21);assert.equal(v123.first.actual,-30033);assert.equal(v123.second.actual,-11200);assert.equal(v123.third.actual,-100);assert.equal(v123.removed.actual,-30033);assert(v123.valid);assert.equal(v123.overlap,'overlap');assert.equal(v123.bad,false);
-assert.equal(v123.over.label,'予算超過');assert.equal(v123.over.text,'+114.5%');assert.equal(v123.over.within,false);assert.equal(v123.within.label,'収支割合');assert.equal(v123.within.text,'53.3%');assert.equal(v123.within.within,true);assert.equal(v123.equal.text,'100.0%');
-console.log('PASS: v123 explicit inclusive range, selection, no gap counting, overlap prevention, percentage policy and preserved ledger');
+assert.equal(v123.over.label,'予算超過');assert.equal(v123.over.text,'+214.5%');assert.equal(v123.over.within,false);assert.equal(v123.within.label,'収支割合');assert.equal(v123.within.text,'53.3%');assert.equal(v123.within.within,true);assert.equal(v123.equal.text,'100.0%');
+console.log('PASS: v124 explicit inclusive range, selection, no gap counting, overlap prevention, percentage policy and preserved ledger');
 
 assert.match(html,/id="categoryChat"/);assert.match(html,/id="saveCategoryChatTarget"/);
 assert.match(html,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);

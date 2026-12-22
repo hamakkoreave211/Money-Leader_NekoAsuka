@@ -529,7 +529,7 @@ final class ReportPdf {
         if(r.actualCount==0)return "収支割合  未登録";
         long spend=supportSpend(r);boolean over=spend>r.life;String label=over?"予算超過":"収支割合";
         if(r.life==0)return label+"  算出不可";
-        return label+"  "+(over?"+":"")+String.format(Locale.US,"%.1f%%",100d*(over?spend-r.life:spend)/r.life);
+        return label+"  "+(over?"+":"")+String.format(Locale.US,"%.1f%%",100d*spend/r.life);
     }
     private void supportComparison(Canvas c,float top,SupportMonth r,long hi,String periodLabel){
         String m=periodLabel!=null?periodLabel:r.month.isEmpty()?"対象期間合計":r.month.substring(0,4)+"年"+Integer.parseInt(r.month.substring(5))+"月";
