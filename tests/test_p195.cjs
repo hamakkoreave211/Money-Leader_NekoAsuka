@@ -1453,6 +1453,22 @@ run("switchTab('categories')");assert.match(nodes.get('categoryRulesHost').textC
  assert(!run("validCategoryLogos([{kind:'expense',category:'日用品',brands:['Amazon']},{kind:'expense',category:'日用品',brands:['PayPay']}])"));
  assert.throws(()=>run("withCategoryLogos(logo106,'expense','日用品',['unknown logo'])"),/不正/);
  run("state=logo106;switchTab('categories')");assert(nodes.get('catManager').querySelectorAll('img').some(x=>x.alt==='Amazon'));
+ // Category logo identity is independent of the account, expense category and source transaction.
+ c.logo116=run("withCategoryLogos({...logo106,entries:[...logo106.entries,{id:'logo116-cash',date:'2026-12-20',kind:'expense',category:'日用品',memo:'工具',store:'モノタロウ',amount:123}]},'expense','日用品',['モノタロウ','Amazon','ホビーセンターカトー'])");
+ assert.equal(run("categoryLogoFor(logo116,'expense','日用品','entry:logo116-cash','工具','モノタロウ')"),'モノタロウ');
+ assert.equal(run("categoryLogoFor(logo116,'expense','日用品','entry:other','無関係','')"),'');
+ assert.equal(run("categoryLogoFor(logo116,'expense','日用品','entry:other','KATO 車両','')"),'ホビーセンターカトー');
+ c.selected116=run("withLogoSelection(logo116,'entry:logo116-cash','expense','日用品','Amazon')");
+ assert(run("valid(JSON.parse(JSON.stringify(selected116)))"));
+ assert.equal(run("JSON.stringify(selected116.entries)"),run("JSON.stringify(logo116.entries)"));
+ assert.equal(run("statementRange(selected116,'2026-12-01','2026-12-31').expense"),run("statementRange(logo116,'2026-12-01','2026-12-31').expense"));
+ assert.equal(run("statementRange(selected116,'2026-12-01','2026-12-31').books.find(b=>b.title==='現金出納帳').rows.find(r=>r.editRef==='entry:logo116-cash').categoryLogo"),'Amazon');
+ assert.equal(run("categoryLogoFor(withLogoSelection(selected116,'entry:logo116-cash','expense','日用品',''),'expense','日用品','entry:logo116-cash','工具','モノタロウ')"),'');
+ assert.equal(run("categoryLogoFor(withLogoSelection(selected116,'entry:logo116-cash','expense','日用品',null),'expense','日用品','entry:logo116-cash','工具','モノタロウ')"),'モノタロウ');
+ assert.equal(run("categoryLogoFor(replaceCategory(selected116,'expense','日用品','生活用品'),'expense','生活用品','entry:logo116-cash')"),'Amazon');
+ assert.equal(run("categoryLogoFor(withCategoryLogos(selected116,'expense','日用品',['モノタロウ']),'expense','日用品','entry:logo116-cash')"),'');
+ assert(!run("validCategoryLogoSelections([selected116.categoryLogoSelections[0],selected116.categoryLogoSelections[0]])"));
+ console.log('PASS: transaction logo selection, no-logo/automatic, report rows, preserved amounts and JSON compatibility');
  console.log('PASS: category brand display, multi-association, rename, unassign, data integrity and old-state compatibility');
 c.prior104=prior104;run('state=prior104');
 console.log('PASS: eight-page layout, annual category period, compact three-month report, separate planned support, partial-match rules and immutable transaction facts');

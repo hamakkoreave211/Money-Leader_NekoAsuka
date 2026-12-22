@@ -600,6 +600,7 @@ final class ReportPdf {
         if(kind.equals("expense"))return RED;
         return INK;
     }
+    private static boolean categoryHeader(String h){return h.equals("科目")||h.equals("勘定科目");}
     private static boolean serviceHeader(String h){return h.equals("科目")||h.equals("勘定科目")||h.equals("口座")||h.equals("決済サービス")||h.equals("購入サイト")||h.equals("店名");}
     private float minWidth(String h){
         if(h.equals("内訳"))return 35;
@@ -631,6 +632,7 @@ final class ReportPdf {
                 if(i<merged)continue;
                 float want=0;
                 for(String part:v.split("\\r?\\n",-1))want=Math.max(want,serviceHeader(headers[i])?labelWidth(part,BOOK_SIZE):measure(part,BOOK_SIZE));
+                if(categoryHeader(headers[i])&&logos.containsKey(row.optString("categoryLogo")))want=Math.max(want,LOGO_WIDTH+4);
                 widths[i]=Math.min(preferredCap(headers[i]),Math.max(widths[i],want+2*CELL_PAD+2));
             }
         }
@@ -670,6 +672,16 @@ final class ReportPdf {
     private boolean sameGroup(JSONObject a,JSONObject b,String key){return !key.isEmpty()&&a.has(key)&&a.optString(key).equals(b.optString(key));}
     private static int footerSpan(String[] headers){for(int i=1;i<headers.length;i++)if(numeric(headers[i]))return i;return 1;}
     private void drawCell(Canvas c,String header,String original,List<String> lines,float x,float y,float width,float height,int color){
+        drawCell(c,header,original,lines,x,y,width,height,color,null);
+    }
+    private void drawCell(Canvas c,String header,String original,List<String> lines,float x,float y,float width,float height,int color,String categoryLogo){
+        if(categoryHeader(header)&&categoryLogo!=null){
+            boolean badge=!categoryLogo.isEmpty()&&logos.containsKey(categoryLogo)&&!lines.isEmpty();
+            float total=lines.size()*BOOK_LINE+(badge?2*BOOK_LINE:0),top=y+(height-total)/2;
+            for(int j=0;j<lines.size();j++)fittedAt(c,lines.get(j),x+width/2,top+(j+.5f)*BOOK_LINE,BOOK_SIZE,width-2*CELL_PAD,color,true,Paint.Align.CENTER);
+            if(badge)storeBadgeAt(c,categoryLogo,retailerBranch(categoryLogo,categoryLogo),x+CELL_PAD,top+(lines.size()+1f)*BOOK_LINE,width-2*CELL_PAD);
+            return;
+        }
         boolean num=numeric(header),center=header.equals("日付")||serviceHeader(header);
         float tx=num?x+width-CELL_PAD:center?x+width/2:x+CELL_PAD;
         Paint.Align align=num?Paint.Align.RIGHT:center?Paint.Align.CENTER:Paint.Align.LEFT;
@@ -759,15 +771,17 @@ final class ReportPdf {
             boolean foot=item.optString("kind").equals("total")||item.optString("kind").equals("net");
             int span=foot?footerSpan(headers):0;
             for(int i=0;i<n;i++){
-                List<String> l=cellLines(headers[i],vals.getString(i),widths[i]-2*CELL_PAD);ll.add(l);
-                if(i>=span&&(!item.has(groupKey(headers[i]))))count=Math.max(count,l.size());
+                boolean logoField=categoryHeader(headers[i])&&item.has("categoryLogo");
+                List<String> l=logoField?wrap(vals.getString(i),widths[i]-2*CELL_PAD,BOOK_SIZE):cellLines(headers[i],vals.getString(i),widths[i]-2*CELL_PAD);ll.add(l);
+                int lineCount=l.size()+(logoField&&logos.containsKey(item.optString("categoryLogo"))?2:0);
+                if(i>=span&&(!item.has(groupKey(headers[i]))))count=Math.max(count,lineCount);
             }
             // A single exceptionally long detail is split over pages, never truncated.
             if(!foot&&count>23){
                 for(int off=0;off<count;off+=23){
                     List<List<String>> piece=new ArrayList<>();
                     for(int i=0;i<n;i++){List<String> line=ll.get(i);piece.add(new ArrayList<>(line.subList(Math.min(off,line.size()),Math.min(off+23,line.size()))));}
-                    meta.add(new JSONObject(item.toString()).put("group", "long-"+r+"-"+off).put("categoryGroup","long-"+r+"-"+off));
+                    JSONObject copy=new JSONObject(item.toString()).put("group", "long-"+r+"-"+off).put("categoryGroup","long-"+r+"-"+off);if(off>0)copy.remove("categoryLogo");meta.add(copy);
                     cells.add(piece);heights.add(Math.min(23,count-off)*BOOK_LINE+rowPad);
                 }
             }else{meta.add(item);cells.add(ll);heights.add(count*BOOK_LINE+rowPad);}
@@ -777,7 +791,7 @@ final class ReportPdf {
             String key=groupKey(headers[i]);if(key.isEmpty()||!meta.get(r).has(key)||r>0&&sameGroup(meta.get(r-1),meta.get(r),key))continue;
             int e=r+1;while(e<meta.size()&&sameGroup(meta.get(r),meta.get(e),key))e++;
             float h=0;for(int k=r;k<e;k++)h+=heights.get(k);
-            float extra=cells.get(r).get(i).size()*BOOK_LINE+rowPad-h;if(extra>0)heights.set(r,heights.get(r)+extra);
+            float extra=(cells.get(r).get(i).size()+(categoryHeader(headers[i])&&logos.containsKey(meta.get(r).optString("categoryLogo"))?2:0))*BOOK_LINE+rowPad-h;if(extra>0)heights.set(r,heights.get(r)+extra);
         }
         boolean[] joins=new boolean[meta.size()],footers=new boolean[meta.size()];
         for(int i=0;i<meta.size();i++){footers[i]=meta.get(i).optString("kind").matches("total|net");if(i>0)joins[i]=sameGroup(meta.get(i-1),meta.get(i),"group");}
@@ -820,7 +834,7 @@ final class ReportPdf {
                     line(c,x,top,x,bt,RULE,.4f);
                     if(!continuation){
                         int last=r+1;while(last<end&&sameGroup(row,meta.get(last),key))last++;
-                        float cellBottom=ys[last-start];drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],cellBottom-top,bookColor(kind,headers[i],vals.getString(i),row.optBoolean("excluded",false)));
+                        float cellBottom=ys[last-start];drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],cellBottom-top,bookColor(kind,headers[i],vals.getString(i),row.optBoolean("excluded",false)),row.has("categoryLogo")?row.optString("categoryLogo"):null);
                         line(c,x,cellBottom,x+widths[i],cellBottom,RULE,.6f);
                     }
                     x+=widths[i];

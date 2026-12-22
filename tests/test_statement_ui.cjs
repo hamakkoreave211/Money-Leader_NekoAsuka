@@ -91,6 +91,21 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(images.every(img=>img.getBoundingClientRect().width>0)&&!!cat.querySelector('strong'),'logo and category text both visible');
    check(JSON.stringify(state.bankEntries)===previousEntries&&JSON.stringify(state.categories)===previousCats,'logo edit does not change accounting');
    check(valid(JSON.parse(JSON.stringify(state))),'logo metadata valid in JSON backup');
+   const logoTestEntry={id:'logo-ui-test-116',date:'2026-12-20',kind:'expense',category:'日用品',memo:'工具',store:'モノタロウ',amount:123};
+   state={...state,entries:[...state.entries,logoTestEntry]};
+   openEdit(logoTestEntry);
+   const logoSelectEl=$('transactionLogoFields').querySelector('select');
+   check(!!logoSelectEl&&[...logoSelectEl.options].some(o=>o.value==='Amazon')&&[...logoSelectEl.options].some(o=>o.value==='モノタロウ'),'transaction selector lists registered logos');
+   logoSelectEl.value='Amazon';logoSelectEl.dispatchEvent(new Event('change'));state=applyTransactionLogos(state,logoTestEntry);$('editor').close();
+   const logoBook=statementRange(state,'2026-12-01','2026-12-31').books.find(b=>b.title==='現金出納帳');
+   check(logoBook.rows.find(r=>r.editRef==='entry:logo-ui-test-116').categoryLogo==='Amazon','report projection uses selected logo');
+   const logoTable=statementBookTable(logoBook);
+   check([...logoTable.querySelectorAll('.category-ledger-logo img')].some(i=>i.alt==='Amazon'),'actual ledger category includes selected logo');
+   const target=[...logoTable.querySelectorAll('.category-logo-selectable')].find(e=>e.querySelector('img[alt="Amazon"]'));target.click();
+   const rowLogoDialog=document.querySelector('dialog[open]');check(rowLogoDialog.querySelector('select').value==='Amazon','category-cell dropdown preserves selected logo');
+   [...rowLogoDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
+   state={...state,entries:state.entries.filter(e=>e.id!==logoTestEntry.id),categoryLogoSelections:[]};
+
    [...cat.querySelectorAll('button')].find(b=>b.textContent==='ロゴ').click();
    logoDialog=document.querySelector('dialog[open]');
    [...logoDialog.querySelectorAll('button')].find(b=>b.textContent==='ロゴをすべて解除').click();
