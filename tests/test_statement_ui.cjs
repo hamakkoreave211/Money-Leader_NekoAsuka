@@ -109,6 +109,21 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    target.click();
    const rowLogoDialog=document.querySelector('dialog[open]');check(rowLogoDialog.querySelector('select').value==='Amazon','category-cell dropdown preserves selected logo');
    [...rowLogoDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
+   // A category with no associated logo can choose directly from the global artwork catalog.
+   for(const [kind,category] of [['expense','書籍'],['income','給与']]){
+     const sample={id:'all-logo-'+kind,date:'2026-12-20',kind,category,memo:'検証用',amount:100};
+     state={...state,entries:[...state.entries,sample]};
+     openEdit(sample);
+     const picker=$('transactionLogoFields').querySelector('select');
+     check(!!picker&&[...picker.options].some(o=>o.value==='Amazon'),'all category types have logo picker');
+     picker.value='Amazon';picker.dispatchEvent(new Event('change'));state=applyTransactionLogos(state,sample);$('editor').close();
+     check(categoryLogoBrands(state,kind,category).includes('Amazon'),'new selection adds category association');
+     check(categoryLogoFor(state,kind,category,'entry:'+sample.id)==='Amazon','new selection visible in ledger');
+     const bare=categoryEntryCell(category,'category-cell','', 'entry:'+sample.id,kind);
+     check(!!bare.querySelector('.category-logo-selectable'),'all category cells retain logo editing access');
+     check(state.entries.find(e=>e.id===sample.id).category===category,'category name retained');
+     state={...state,entries:state.entries.filter(e=>e.id!==sample.id)};
+   }
    state={...state,entries:state.entries.filter(e=>e.id!==logoTestEntry.id),categoryLogoSelections:[]};
 
    [...cat.querySelectorAll('button')].find(b=>b.textContent==='ロゴ').click();

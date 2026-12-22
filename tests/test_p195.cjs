@@ -1467,6 +1467,18 @@ run("switchTab('categories')");assert.match(nodes.get('categoryRulesHost').textC
  assert.equal(run("categoryLogoFor(withLogoSelection(selected116,'entry:logo116-cash','expense','日用品',null),'expense','日用品','entry:logo116-cash','工具','モノタロウ')"),'モノタロウ');
  assert.equal(run("categoryLogoFor(replaceCategory(selected116,'expense','日用品','生活用品'),'expense','生活用品','entry:logo116-cash')"),'Amazon');
  assert.equal(run("categoryLogoFor(withCategoryLogos(selected116,'expense','日用品',['モノタロウ']),'expense','日用品','entry:logo116-cash')"),'');
+ // All configured income and expense categories can choose a logo even if none was associated.
+ assert(run("activeCats().income.every(c=>categoryLogoEnabled('income',c))"));
+ assert(run("activeCats().expense.every(c=>categoryLogoEnabled('expense',c))"));
+ for(const [kind,category] of [['expense','書籍'],['income','給与']]){
+  c.newLogo118=run("withLogoSelection(logo116,'entry:logo118',"+JSON.stringify(kind)+","+JSON.stringify(category)+",'Amazon')");
+  assert(run("valid(JSON.parse(JSON.stringify(newLogo118)))"));
+  assert.equal(run("categoryLogoFor(newLogo118,"+JSON.stringify(kind)+","+JSON.stringify(category)+",'entry:logo118')"),'Amazon');
+  assert(run("categoryLogoBrands(newLogo118,"+JSON.stringify(kind)+","+JSON.stringify(category)+").includes('Amazon')"));
+  assert.equal(run("JSON.stringify(newLogo118.entries)"),run("JSON.stringify(logo116.entries)"));
+  assert.equal(run("statementRange(newLogo118,'2026-12-01','2026-12-31').expense"),run("statementRange(logo116,'2026-12-01','2026-12-31').expense"));
+ }
+ assert(!run("categoryLogoEnabled('expense','その他（要確認）')"));
  assert(!run("validCategoryLogoSelections([selected116.categoryLogoSelections[0],selected116.categoryLogoSelections[0]])"));
  console.log('PASS: transaction logo selection, no-logo/automatic, report rows, preserved amounts and JSON compatibility');
  console.log('PASS: category brand display, multi-association, rename, unassign, data integrity and old-state compatibility');
