@@ -1,8 +1,8 @@
-name: Build Ver.1.0.109 indexed connection reconciliation APK
+name: Build Ver.1.0.110 guarded APK resource optimization APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-v109-reconciliation-candidate]
+    branches: [ledger-v110-size-candidate]
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.109-kato-preview
+          name: ledger-v1.0.110-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
       - name: Install pinned Rust compiler
@@ -89,15 +89,19 @@ jobs:
             if [ "$attempt" != 3 ]; then sleep $((attempt * 30)); fi
           done
           exit 1
+      - name: Guard exact unused resources against retained code
+        run: |
+          python3 tests/test_pqc_resource_guard.py
+          python3 tools/verify_unused_pqc.py app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/mapping/release/mapping.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.109-gmail-unsigned
+          name: ledger-v1.0.110-gmail-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.109-offline-apksigner
+          name: ledger-v1.0.110-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
       - name: Compile native PDF smoke test
@@ -120,5 +124,6 @@ jobs:
           adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell am instrument -w jp.neko.moneyledger.v2.test/jp.neko.moneyocr.PdfSmokeInstrumentation | tee "$RUNNER_TEMP/pdf-smoke.log"
           grep -F "PASS: Android native PDF generation, all pages, PDFBox cross-parse, FileProvider MIME/bytes, corrupt rejection, internal preview and cleanup" "$RUNNER_TEMP/pdf-smoke.log"
+          grep -F "PASS: bank PDF extraction and encrypted PDF rejection" "$RUNNER_TEMP/pdf-smoke.log"
           grep -F "PASS: Android WebView merchant badge layout/colors (6 synthetic cases)" "$RUNNER_TEMP/pdf-smoke.log"
           grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/pdf-smoke.log"
