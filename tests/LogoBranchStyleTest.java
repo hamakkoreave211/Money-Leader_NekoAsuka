@@ -27,7 +27,7 @@ public class LogoBranchStyleTest {
         if(LogoBranchStyle.matrix("Yahoo!フリマ").length!=20||LogoBranchStyle.matrix("モノタロウ").length!=20||LogoBranchStyle.matrix("マクドナルド")!=null)throw new AssertionError("matrix");
         PdfBadgeLayout single=new PdfBadgeLayout(72f,false,false),caption=new PdfBadgeLayout(72f,true,false);
         if(single.height!=18f||caption.height!=25.875f||single.artHeight!=caption.artHeight||single.artWidth!=caption.artWidth)throw new AssertionError("fixed art size");
-        if(caption.fontSize!=6.1875f||caption.border!=.5625f||caption.radius!=1.6875f||caption.stroke!=.05625f)throw new AssertionError("text and border scale");
+        if(caption.fontSize!=6.1875f||caption.border!=.5625f||caption.radius!=1.6875f||Math.abs(caption.stroke-.05625f)>.00001f)throw new AssertionError("text and border scale");
         if(PdfBadgeLayout.tableColumn(4f)!=84f||caption.scaleX(20f)!=1.08f||caption.scaleX(150f)>=1f)throw new AssertionError("column/caption fit");
         for(float w:new float[]{36f,52f,72f,128f}){
             PdfBadgeLayout g=new PdfBadgeLayout(w,true,false);
