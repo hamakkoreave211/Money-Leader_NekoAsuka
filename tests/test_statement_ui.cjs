@@ -101,7 +101,12 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(logoBook.rows.find(r=>r.editRef==='entry:logo-ui-test-116').categoryLogo==='Amazon','report projection uses selected logo');
    const logoTable=statementBookTable(logoBook);
    check([...logoTable.querySelectorAll('.category-ledger-logo img')].some(i=>i.alt==='Amazon'),'actual ledger category includes selected logo');
-   const target=[...logoTable.querySelectorAll('.category-logo-selectable')].find(e=>e.querySelector('img[alt="Amazon"]'));target.click();
+   const target=[...logoTable.querySelectorAll('.category-logo-selectable')].find(e=>e.querySelector('img[alt="Amazon"]'));
+   check(!target.textContent.includes('日用品'),'selected badge replaces visible category text');
+   check(categoryLogoContent('日用品','',null,'expense').textContent==='日用品','no-logo fallback retains category');
+   check(categoryLogoContent('日用品','missing logo',null,'expense').textContent==='日用品','missing artwork fallback retains category');
+   check(state.entries.find(e=>e.id===logoTestEntry.id).category==='日用品','stored category remains unchanged');
+   target.click();
    const rowLogoDialog=document.querySelector('dialog[open]');check(rowLogoDialog.querySelector('select').value==='Amazon','category-cell dropdown preserves selected logo');
    [...rowLogoDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
    state={...state,entries:state.entries.filter(e=>e.id!==logoTestEntry.id),categoryLogoSelections:[]};

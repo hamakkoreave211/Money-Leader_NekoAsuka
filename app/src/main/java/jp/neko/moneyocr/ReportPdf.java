@@ -631,8 +631,8 @@ final class ReportPdf {
                 String v=values.getString(i);if(v.length()>8192)throw new JSONException("book cell");
                 if(i<merged)continue;
                 float want=0;
-                for(String part:v.split("\\r?\\n",-1))want=Math.max(want,serviceHeader(headers[i])?labelWidth(part,BOOK_SIZE):measure(part,BOOK_SIZE));
-                if(categoryHeader(headers[i])&&logos.containsKey(row.optString("categoryLogo")))want=Math.max(want,LOGO_WIDTH+4);
+                if(categoryHeader(headers[i])&&logos.containsKey(row.optString("categoryLogo")))want=LOGO_WIDTH+4;
+                else for(String part:v.split("\\r?\\n",-1))want=Math.max(want,serviceHeader(headers[i])?labelWidth(part,BOOK_SIZE):measure(part,BOOK_SIZE));
                 widths[i]=Math.min(preferredCap(headers[i]),Math.max(widths[i],want+2*CELL_PAD+2));
             }
         }
@@ -676,10 +676,12 @@ final class ReportPdf {
     }
     private void drawCell(Canvas c,String header,String original,List<String> lines,float x,float y,float width,float height,int color,String categoryLogo){
         if(categoryHeader(header)&&categoryLogo!=null){
-            boolean badge=!categoryLogo.isEmpty()&&logos.containsKey(categoryLogo)&&!lines.isEmpty();
-            float total=lines.size()*BOOK_LINE+(badge?2*BOOK_LINE:0),top=y+(height-total)/2;
-            for(int j=0;j<lines.size();j++)fittedAt(c,lines.get(j),x+width/2,top+(j+.5f)*BOOK_LINE,BOOK_SIZE,width-2*CELL_PAD,color,true,Paint.Align.CENTER);
-            if(badge)storeBadgeAt(c,categoryLogo,retailerBranch(categoryLogo,categoryLogo),x+CELL_PAD,top+(lines.size()+1f)*BOOK_LINE,width-2*CELL_PAD);
+            if(!lines.isEmpty()&&logos.containsKey(categoryLogo)){
+                storeBadgeAt(c,categoryLogo,retailerBranch(categoryLogo,categoryLogo),x+CELL_PAD,y+height/2,width-2*CELL_PAD);
+            }else{
+                float top=y+(height-lines.size()*BOOK_LINE)/2;
+                for(int j=0;j<lines.size();j++)fittedAt(c,lines.get(j),x+width/2,top+(j+.5f)*BOOK_LINE,BOOK_SIZE,width-2*CELL_PAD,color,true,Paint.Align.CENTER);
+            }
             return;
         }
         boolean num=numeric(header),center=header.equals("日付")||serviceHeader(header);
@@ -772,8 +774,10 @@ final class ReportPdf {
             int span=foot?footerSpan(headers):0;
             for(int i=0;i<n;i++){
                 boolean logoField=categoryHeader(headers[i])&&item.has("categoryLogo");
-                List<String> l=logoField?wrap(vals.getString(i),widths[i]-2*CELL_PAD,BOOK_SIZE):cellLines(headers[i],vals.getString(i),widths[i]-2*CELL_PAD);ll.add(l);
-                int lineCount=l.size()+(logoField&&logos.containsKey(item.optString("categoryLogo"))?2:0);
+                boolean badge=logoField&&logos.containsKey(item.optString("categoryLogo"));
+                // Reserve a single line for the badge, not an extra line for a hidden label.
+                List<String> l=badge?java.util.Collections.singletonList(""):logoField?wrap(vals.getString(i),widths[i]-2*CELL_PAD,BOOK_SIZE):cellLines(headers[i],vals.getString(i),widths[i]-2*CELL_PAD);ll.add(l);
+                int lineCount=l.size();
                 if(i>=span&&(!item.has(groupKey(headers[i]))))count=Math.max(count,lineCount);
             }
             // A single exceptionally long detail is split over pages, never truncated.
@@ -791,7 +795,7 @@ final class ReportPdf {
             String key=groupKey(headers[i]);if(key.isEmpty()||!meta.get(r).has(key)||r>0&&sameGroup(meta.get(r-1),meta.get(r),key))continue;
             int e=r+1;while(e<meta.size()&&sameGroup(meta.get(r),meta.get(e),key))e++;
             float h=0;for(int k=r;k<e;k++)h+=heights.get(k);
-            float extra=(cells.get(r).get(i).size()+(categoryHeader(headers[i])&&logos.containsKey(meta.get(r).optString("categoryLogo"))?2:0))*BOOK_LINE+rowPad-h;if(extra>0)heights.set(r,heights.get(r)+extra);
+            float extra=cells.get(r).get(i).size()*BOOK_LINE+rowPad-h;if(extra>0)heights.set(r,heights.get(r)+extra);
         }
         boolean[] joins=new boolean[meta.size()],footers=new boolean[meta.size()];
         for(int i=0;i<meta.size();i++){footers[i]=meta.get(i).optString("kind").matches("total|net");if(i>0)joins[i]=sameGroup(meta.get(i-1),meta.get(i),"group");}
