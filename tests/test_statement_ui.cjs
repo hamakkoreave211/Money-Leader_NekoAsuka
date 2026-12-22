@@ -72,8 +72,9 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    const catUrl=$('categoryChatUrl'),oldCatUrl=catUrl.value;catUrl.value='https://chatgpt.com/c/12345678-1234-1234-1234-123456789abc';$('saveCategoryChatTarget').click();
    check(localStorage.getItem(CATEGORY_CHAT_KEY)===catUrl.value&&$('categoryChatStatus').textContent.includes('保存'),'category URL saved independently');
    catUrl.value=oldCatUrl;$('saveCategoryChatTarget').click();
-   switchTab('daily');check($('daily').contains($('purchases'))&&pageIds[pageIds.indexOf('paidy')-1]==='daily'&&!pageIds.includes('purchases'),'combined daily page immediately before Payments');
-   check($('purchases').getBoundingClientRect().width>0,'purchase history visible');
+   switchTab('daily');check($('daily').contains($('ledger'))&&pageIds[pageIds.indexOf('paidy')-1]==='daily'&&!pageIds.includes('purchases'),'combined daily page immediately before Payments');
+   check($('daily').querySelectorAll('table').length===1&&!document.getElementById('purchases'),'Daily Transactions contains only the cash book');
+   switchTab('paidy');check(!!$('paymentPurchaseHistory')&&$('paidy').contains($('paymentPurchaseHistory')),'purchase references moved to Payments');
    switchTab('categories');
    const findCat=()=>[...$('catManager').querySelectorAll('.category-manager-row')].find(r=>r.getAttribute('data-category-kind')==='expense'&&r.getAttribute('data-category-name')==='日用品');
    const previousEntries=JSON.stringify(state.bankEntries),previousCats=JSON.stringify(state.categories);
@@ -159,7 +160,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(Math.abs(subtitle.getBoundingClientRect().top-en.getBoundingClientRect().top)<16,'heading on one line');
    check(en.getBoundingClientRect().left>=$('prevPage').getBoundingClientRect().right-1&&subtitle.getBoundingClientRect().right<=$('nextPage').getBoundingClientRect().left+1,'heading fits between controls');
    const support=$('supportComparison'),savePdf=[...$('report').querySelectorAll('button')].find(x=>x.textContent.startsWith('PDF保存'));
-   check(!!support&&!!savePdf&&support.nextElementSibling===savePdf,'support comparison before PDF save');
+   check(!!support&&!!savePdf&&support.nextElementSibling.id==='reportSpending'&&support.nextElementSibling.nextElementSibling===savePdf,'support comparison before PDF save');
    check(support.querySelectorAll('.support-bar-track').length===2&&support.textContent.includes('実際の収支'),'signed comparison chart');
    const expLegend=$('report').querySelector('.spending-legend-grid .statement-legend');
    check(!!expLegend&&getComputedStyle(expLegend).gridTemplateColumns.split(' ').length===3&&expLegend.children.length<=6,'expense legend has three columns and up to six cells');

@@ -58,21 +58,28 @@ function inspectCompact(report){
   expect(sum(p.rows,'life')===p.life&&sum(p.rows,'hair')===p.hair&&sum(p.rows,'total')===p.total&&add(p.life,p.hair)===p.total&&p.rows.length===p.count);
  });
  check('預金残高',()=>{
-  expect(report.books.length===2&&report.books[0].title==='預金残高','帳票構成');
+  expect([2,4].includes(report.books.length)&&report.books[0].title==='預金残高','帳票構成');
   const b=report.books[0];expect(b.headers.join('|')==='口座|金額','列数不一致');
   for(const r of b.rows){expect(r.kind==='balance'&&r.values.length===2&&typeof r.values[0]==='string','残高明細形式');const v=r.values[1];money(v.startsWith('−')?v.slice(1):v)}
  });
- check('統合取引帳・最終収支',()=>{
-  const b=report.books[1];expect(b.title==='統合取引帳（現金・預金・電子決済）'&&b.headers.join('|')==='日付|口座|勘定科目|内訳|収入|支出','帳票構成');
-  let inc=0,exp=0;const rows=b.rows;expect(rows.length>=2,'合計欄未生成');
-  for(let i=0;i<rows.length;i++){const r=rows[i],v=r.values;expect(v.length===6,'列数不一致');
-   if(i===rows.length-2){expect(r.kind==='total'&&money(v[4])===report.income&&money(v[5])===report.expense);continue}
-   if(i===rows.length-1){expect(r.kind==='net');expect(report.net<0?v[4]===''&&v[5].startsWith('▲')&&money(v[5].slice(1))===-report.net:v[5]===''&&money(v[4])===report.net);continue}
-   if(r.kind==='income'){expect(v[5]==='');inc=add(inc,money(v[4]))}
-   else if(r.kind==='expense'){expect(v[4]==='');exp=add(exp,money(v[5]))}
-   else throw Error('収支外の明細');
+ check('取引帳・最終収支',()=>{
+  const books=report.books.slice(1),titles=books.length===1?['統合取引帳（現金・預金・電子決済）']:['現金出納帳','電子決済帳','預金出納帳'];
+  expect(books.map(b=>b.title).join('|')===titles.join('|'),'帳票構成');
+  let allIn=0,allOut=0;
+  for(const b of books){
+   expect(b.headers.join('|')==='日付|口座|勘定科目|内訳|収入|支出','帳票構成');
+   let inc=0,exp=0;const rows=b.rows;expect(rows.length>=2,'合計欄未生成');
+   for(let i=0;i<rows.length-2;i++){const r=rows[i],v=r.values;expect(v.length===6,'列数不一致');
+    if(r.kind==='income'){expect(v[5]==='');inc=add(inc,money(v[4]))}
+    else if(r.kind==='expense'){expect(v[4]==='');exp=add(exp,money(v[5]))}
+    else throw Error('収支外の明細');
+   }
+   const t=rows.at(-2),n=rows.at(-1),v=n.values,net=inc-exp;
+   expect(t.values.length===6&&v.length===6&&t.kind==='total'&&money(t.values[4])===inc&&money(t.values[5])===exp,'明細と表示合計の差異');
+   expect(n.kind==='net'&&(net<0?v[4]===''&&v[5].startsWith('▲')&&money(v[5].slice(1))===-net:v[5]===''&&money(v[4])===net),'最終収支の差異');
+   allIn=add(allIn,inc);allOut=add(allOut,exp);
   }
-  expect(inc===report.income&&exp===report.expense,'明細と表示合計の差異');
+  expect(allIn===report.income&&allOut===report.expense,'全帳簿と表示合計の差異');
  });
  return {checks,failures};
 }
