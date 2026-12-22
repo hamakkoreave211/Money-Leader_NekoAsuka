@@ -164,8 +164,8 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(!!support&&!!savePdf&&support.previousElementSibling.id==='reportSpending'&&support.nextElementSibling===savePdf,'expense detail immediately before support comparison');
    check(support.querySelectorAll('.support-bar-track').length===2&&support.querySelector('.support-bar-track').getBoundingClientRect().height>0&&support.textContent.includes('実際の収支'),'visible signed cash comparison chart');
    check($('reportOverview').querySelectorAll('.statement-pie').length===1&&!$('report').querySelector('#reportBalance'),'one balance donut');
-   check([...$('reportOverview').querySelectorAll('.report-kpi-line strong')].every(x=>parseFloat(getComputedStyle(x).borderTopWidth)>=2&&parseFloat(getComputedStyle(x).getPropertyValue('-webkit-text-stroke-width'))>=.5&&parseInt(getComputedStyle(x).fontWeight)>=900),'bold framed KPI amounts');
-   const ratio=support.querySelector('.support-ratio');check(ratio&&ratio.textContent.includes('未登録')&&parseFloat(getComputedStyle(ratio).borderTopWidth)>=3&&getComputedStyle(ratio).color==='rgb(239, 35, 60)','missing ratio highlighted without zero');
+   check([...$('reportOverview').querySelectorAll('.report-kpi-line strong')].every(x=>parseFloat(getComputedStyle(x).borderTopWidth)===0&&parseFloat(getComputedStyle(x).getPropertyValue('-webkit-text-stroke-width'))>=.5&&parseInt(getComputedStyle(x).fontWeight)>=900),'bold unframed KPI amounts');
+   const ratio=support.querySelector('.support-ratio');check(ratio&&ratio.textContent.includes('未登録')&&parseFloat(getComputedStyle(ratio).borderTopWidth)===0&&getComputedStyle(ratio).backgroundColor==='rgb(255, 241, 118)'&&ratio.textContent.startsWith('収支割合'),'missing ratio highlighted without zero');
    const sample=statementRange(state,'2026-12-01','2026-12-31');sample.plan={...sample.plan,life:14000,total:14000,count:1,actual:11200,actualCount:1,items:[{category:'生活費',amount:14000}]};
    const sampleChart=supportComparisonPanel(sample);$('report').append(sampleChart);
    check(sampleChart.querySelector('.support-ratio strong').textContent==='80.0%','sample ratio');

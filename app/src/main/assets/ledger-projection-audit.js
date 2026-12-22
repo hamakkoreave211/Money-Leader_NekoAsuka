@@ -69,8 +69,8 @@ function inspectCompact(report){
   for(const r of b.rows){expect(r.kind==='balance'&&r.values.length===2&&typeof r.values[0]==='string','残高明細形式');const v=r.values[1];money(v.startsWith('−')?v.slice(1):v)}
  });
  check('取引帳・最終収支',()=>{
-  const books=report.books.slice(1),titles=books.length===1?['統合取引帳（現金・預金・電子決済）']:['現金出納帳','電子決済帳','預金出納帳'];
-  expect(books.map(b=>b.title).join('|')===titles.join('|'),'帳票構成');
+  const books=report.books.slice(1),titles=books.length===1?['統合取引帳（現金・預金・電子決済）']:['預金出納帳','現金出納帳','電子決済帳'];
+  expect(books.map(b=>b.title).sort().join('|')===titles.sort().join('|'),'帳票構成');
   let allIn=0,allOut=0;
   for(const b of books){
    expect(b.headers.join('|')==='日付|口座|勘定科目|内訳|収入|支出','帳票構成');

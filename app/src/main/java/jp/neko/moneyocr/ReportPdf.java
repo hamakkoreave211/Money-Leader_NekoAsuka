@@ -65,7 +65,7 @@ final class ReportPdf {
     };
     private static final int[] PALETTE={0xffa93341,0xffbb9351,0xff526f6b,0xff7c6e99,0xffb77952,0xff667b96,0xffa3a093};
     private final Typeface ITALIC, BOLD, KATO_LABEL;
-    private static final int GREEN=0xff167257;
+    private static final int GREEN=0xff167257, REPORT_BLUE=0xff103f98, REPORT_RED=0xffa20c26, RATIO=0xffe51c36, MARKER=0xfffff176;
     private final JSONArray books;
     private final Map<String,Bitmap> logos=new HashMap<>();
     private final java.util.Set<String> customLogos=new java.util.HashSet<>();
@@ -134,7 +134,7 @@ final class ReportPdf {
             float base=inkBaseline(label,top+h*.84f,size,bold);
             paint.setTypeface(bold);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);
             paint.setFakeBoldText(true);paint.setTextScaleX(Math.min(2.15f,w*.93f/Math.max(.1f,paint.measureText(label))));paint.setColor(colors[0]);
-            paint.setStyle(Paint.Style.FILL_AND_STROKE);paint.setStrokeWidth(size*.028f);
+            paint.setStyle(Paint.Style.FILL_AND_STROKE);paint.setStrokeWidth(size*(branch.equals("オンライン")?.075f:.028f));
             c.drawText(label,cx,base,paint);paint.setStyle(Paint.Style.FILL);paint.setFakeBoldText(false);paint.setTextScaleX(1f);
         }
         c.restore();paint.setColor(colors[0]);paint.setStrokeWidth(Math.min(.4f,h*.04f));paint.setStyle(Paint.Style.STROKE);c.drawRoundRect(bounds,h*.1f,h*.1f,paint);paint.setStyle(Paint.Style.FILL);
@@ -303,8 +303,11 @@ final class ReportPdf {
         line(c,M,y,right,y,RULE,FOOT_RULE);
     }
     private void footerStart(Canvas c,float right,float y){
-        line(c,M,y,right,y,GOLD,FOOT_GOLD_RULE);
-        line(c,M,y+FOOT_DOUBLE_GAP,right,y+FOOT_DOUBLE_GAP,GOLD,FOOT_GOLD_RULE);
+        footerStartAt(c,M,right,y);
+    }
+    private void footerStartAt(Canvas c,float left,float right,float y){
+        line(c,left,y,right,y,GOLD,FOOT_GOLD_RULE);
+        line(c,left,y+FOOT_DOUBLE_GAP,right,y+FOOT_DOUBLE_GAP,GOLD,FOOT_GOLD_RULE);
     }
     private void title(Canvas c,String value,float x,float y,float size){
         paint.setStyle(Paint.Style.FILL);paint.setColor(WINE);paint.setTypeface(Typeface.create("serif",Typeface.BOLD_ITALIC));
@@ -327,12 +330,12 @@ final class ReportPdf {
         text(c,String.valueOf(page),W/2f,H-25,10,INK,false,Paint.Align.CENTER);
     }
     private void kpi(Canvas c,float x,String title,long value,int color){
-        panel(c,x,121,164,63);
-        text(c,title,x+82,141,13,INK,false,Paint.Align.CENTER);
+        if(!compact)panel(c,x,121,164,63);
+        paint.setFakeBoldText(compact);text(c,title,x+82,141,13,compact?color:INK,compact,Paint.Align.CENTER);
         String s=currency(value);float size=21;
         paint.setTypeface(BOLD);paint.setTextSize(size);
         while(size>11&&paint.measureText(s)>(compact?140:150)){size--;paint.setTextSize(size);}
-        if(compact){paint.setStyle(Paint.Style.STROKE);paint.setColor(color);paint.setStrokeWidth(2.2f);c.drawRoundRect(new RectF(x+6,147,x+158,177),3,3,paint);paint.setStyle(Paint.Style.FILL);paint.setFakeBoldText(true);}
+        if(compact)paint.setFakeBoldText(true);
         text(c,s,x+82,169,size,color,true,Paint.Align.CENTER);paint.setFakeBoldText(false);
     }
     private void circle(Canvas c,float cx,float cy,float radius,long[] amounts,int[] colors){
@@ -427,12 +430,14 @@ final class ReportPdf {
     }
     private void legend(Canvas c,float x,float y,float width,String label,long value,long total,int color){
         String money=currency(value),percentage=total==0?"0%":String.format(Locale.US,"%.1f%%",100d*value/total);
-        float right=x+width,pctW=40,moneyW=Math.min(92,Math.max(53,measure(money,10)+3)),labelW=width-pctW-moneyW-22;
-        paint.setColor(color);c.drawRoundRect(new RectF(x,y-8,x+8,y),2,2,paint);
-        if(brandOf(label)!=null)brandLabel(c,label,x+13,y,9.4f,labelW,INK);
-        else text(c,shortened(label,labelW,10),x+13,y,10,INK,false,Paint.Align.LEFT);
-        fitted(c,money,right-pctW-5,y,10,moneyW,INK,true,Paint.Align.RIGHT);
-        fitted(c,percentage,right,y,9.5f,pctW-2,INK,false,Paint.Align.RIGHT);
+        float pctW=45,moneyW=Math.min(104,Math.max(65,measure(money,12)+5)),labelW=Math.min(width-pctW-moneyW-22,Math.max(36,labelWidth(label,12)+4));
+        paint.setColor(color);c.drawRoundRect(new RectF(x,y-9,x+9,y),2,2,paint);
+        paint.setFakeBoldText(true);
+        if(brandOf(label)!=null)brandLabel(c,label,x+13,y,11,labelW,INK);
+        else fitted(c,label,x+13,y,12,labelW,INK,true,Paint.Align.LEFT);
+        fitted(c,money,x+17+labelW,y,12,moneyW,INK,true,Paint.Align.LEFT);
+        fitted(c,percentage,x+21+labelW+moneyW,y,11,pctW,INK,true,Paint.Align.LEFT);
+        paint.setFakeBoldText(false);
     }
     private void charts(Canvas c){
         float gap=10,cardW=(W-2*M-gap)/2f,lx=M,rx=M+cardW+gap,lc=lx+cardW/2,rc=rx+cardW/2;
@@ -475,23 +480,25 @@ final class ReportPdf {
         String m=r.month.isEmpty()?"対象期間合計":r.month.substring(0,4)+"年"+Integer.parseInt(r.month.substring(5))+"月";
         text(c,m,M+8,top+14,13,WINE,true,Paint.Align.LEFT);
         fitted(c,"現金・実店舗： "+r.actualCount+"/"+r.count+"件登録",W-M-3,top+14,11,330,INK,false,Paint.Align.RIGHT);
-        comparisonBar(c,top+25,"設定生活費",r.life,r.count==0,lo,hi,BLUE);
-        comparisonBar(c,top+47,"実際の収支",r.actual,r.actualCount==0,lo,hi,RED);
-        int ratioColor=0xffef233c;paint.setColor(ratioColor);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.2f);
-        c.drawRoundRect(new RectF(M+70,top+66,W-M-70,top+88),3,3,paint);
-        paint.setStyle(Paint.Style.FILL);paint.setFakeBoldText(true);
-        fitted(c,"実際の収支割合  "+supportRatioText(r),W/2f,top+82,15,W-2*M-152,ratioColor,true,Paint.Align.CENTER);
+        comparisonBar(c,top+25,"設定生活費",r.life,r.count==0,lo,hi,REPORT_BLUE);
+        comparisonBar(c,top+47,"実際の収支",r.actual,r.actualCount==0,lo,hi,REPORT_RED);
+        String ratio="収支割合  "+supportRatioText(r);
+        float ratioW=Math.min(W-2*M-16,measure(ratio,16)+22);
+        paint.setColor(MARKER);paint.setStyle(Paint.Style.FILL);
+        c.drawRect(W/2f-ratioW/2,top+68,W/2f+ratioW/2,top+88,paint);
+        paint.setFakeBoldText(true);
+        fitted(c,ratio,W/2f,top+83,16,ratioW-8,RATIO,true,Paint.Align.CENTER);
         paint.setFakeBoldText(false);
     }
     private void compactCharts(Canvas c){
         float left=M+71,legendX=M+147,legendW=W-M-legendX-10;
         line(c,M,196,W-M,196,RULE,.65f);
         text(c,"収支のバランス",M+8,216,15,WINE,true,Paint.Align.LEFT);
-        circle(c,left,271,44,new long[]{income,expense},new int[]{BLUE,RED});
+        circle(c,left,271,44,new long[]{income,expense},new int[]{REPORT_BLUE,REPORT_RED});
         text(c,"収支合計",left,269,9,INK,false,Paint.Align.CENTER);
         fitted(c,currency(income+expense),left,282,9,46,INK,true,Paint.Align.CENTER);
-        legend(c,legendX,263,legendW,"収入",income,income+expense,BLUE);
-        legend(c,legendX,286,legendW,"支出",expense,income+expense,RED);
+        legend(c,legendX,263,legendW,"収入",income,income+expense,REPORT_BLUE);
+        legend(c,legendX,286,legendW,"支出",expense,income+expense,REPORT_RED);
         line(c,M,327,W-M,327,RULE,.65f);
         text(c,"支出の内訳",M+8,347,15,WINE,true,Paint.Align.LEFT);
         long[] values=new long[spending.size()];for(int j=0;j<values.length;j++)values[j]=spending.get(j).amount;
@@ -580,7 +587,7 @@ final class ReportPdf {
         fittedAt(c,currency(r.amount),r.income?SUMMARY_COL2-5:W-M-5,cy,12,100,r.income?BLUE:RED,true,Paint.Align.RIGHT);
         summaryGrid(c,y,y+height,false);line(c,M,y+height,W-M,y+height,RULE,.55f);
     }
-    private static boolean numeric(String h){return h.equals("収入")||h.equals("入金")||h.equals("支出")||h.equals("出金")||h.equals("合計")||h.contains("残高")||h.contains("注文額");}
+    private static boolean numeric(String h){return h.equals("金額")||h.equals("収入")||h.equals("入金")||h.equals("支出")||h.equals("出金")||h.equals("合計")||h.contains("残高")||h.contains("注文額");}
     private static boolean inflow(String h){return h.equals("収入")||h.equals("入金");}
     private static boolean outflow(String h){return h.equals("支出")||h.equals("出金")||h.contains("注文額");}
     private int bookColor(String kind,String header,String value,boolean excluded){
@@ -595,11 +602,11 @@ final class ReportPdf {
     }
     private static boolean serviceHeader(String h){return h.equals("科目")||h.equals("勘定科目")||h.equals("口座")||h.equals("決済サービス")||h.equals("購入サイト")||h.equals("店名");}
     private float minWidth(String h){
-        if(h.equals("内訳"))return 155;
-        if(h.equals("日付"))return 95;
-        if(numeric(h))return h.contains("残高")?76:57;
+        if(h.equals("内訳"))return 35;
+        if(h.equals("日付"))return 60;
+        if(numeric(h))return 36;
         if(h.equals("照合"))return 68;
-        if(serviceHeader(h))return 75;
+        if(serviceHeader(h))return 58;
         return 70;
     }
     private float preferredCap(String h){
@@ -616,11 +623,12 @@ final class ReportPdf {
             if(headers[i].equals("内訳"))memo=i;
         }
         for(int r=0;r<rows.length();r++){
-            JSONArray values=rows.getJSONObject(r).getJSONArray("values");
+            JSONObject row=rows.getJSONObject(r);JSONArray values=row.getJSONArray("values");
+            int merged=row.optString("kind").matches("total|net")?footerSpan(headers):0;
             if(values.length()!=n)throw new JSONException("book columns");
             for(int i=0;i<n;i++){
                 String v=values.getString(i);if(v.length()>8192)throw new JSONException("book cell");
-                if(i==memo)continue;
+                if(i<merged)continue;
                 float want=0;
                 for(String part:v.split("\\r?\\n",-1))want=Math.max(want,serviceHeader(headers[i])?labelWidth(part,BOOK_SIZE):measure(part,BOOK_SIZE));
                 widths[i]=Math.min(preferredCap(headers[i]),Math.max(widths[i],want+2*CELL_PAD+2));
@@ -629,12 +637,12 @@ final class ReportPdf {
         float total=0,minTotal=0;for(int i=0;i<n;i++){total+=widths[i];minTotal+=mins[i];}
         if(total>available){
             float excess=total-available,flex=total-minTotal;
-            if(flex>0)for(int i=0;i<n;i++)widths[i]-=Math.min(1f,excess/flex)*(widths[i]-mins[i]);
+            if(memo>=0){float shrink=Math.min(excess,Math.max(0,widths[memo]-120));widths[memo]-=shrink;excess-=shrink;flex-=shrink;}
+            if(flex>0&&excess>0)for(int i=0;i<n;i++)widths[i]-=Math.min(1f,excess/flex)*(widths[i]-mins[i]);
         }
         total=0;for(float w:widths)total+=w;
         if(total>available)for(int i=0;i<n;i++)widths[i]*=available/total;
-        else if(memo>=0)widths[memo]+=available-total;
-        else for(int i=0;i<n;i++)widths[i]+=(available-total)/n;
+
         return widths;
     }
     private List<String> cellLines(String header,String value,float width){
@@ -692,37 +700,57 @@ final class ReportPdf {
             }else fittedAt(c,v,tx,cy,BOOK_SIZE,width-2*CELL_PAD,color,true,align);
         }
     }
-    private float bookHeading(Canvas c,int page,String heading,String note,String[] headers,float[] widths){
-        int w=H,h=W;c.drawColor(PAPER);
-        title(c,"Financial Report",w/2f,31,22);
-        text(c,period,w/2f,49,12,WINE,true,Paint.Align.CENTER);
-        line(c,M,57,w-M,57,GOLD,1.1f);
+    private static float tableWidth(float[] widths){float total=0;for(float w:widths)total+=w;return total;}
+    private static float tableLeft(float[] widths){return (H-tableWidth(widths))/2f;}
+    private void bookPageFrame(Canvas c,int page){
+        c.drawColor(PAPER);title(c,"Financial Report",H/2f,31,22);
+        text(c,period,H/2f,49,12,WINE,true,Paint.Align.CENTER);
+        line(c,M,57,H-M,57,GOLD,1.1f);
+        line(c,M,W-28,H-M,W-28,GOLD,.8f);text(c,String.valueOf(page),H/2f,W-12,9,INK,false,Paint.Align.CENTER);
+    }
+    private float bookHeading(Canvas c,String heading,String note,String[] headers,float[] widths,float top){
+        float left=tableLeft(widths),right=H-left;
         String divider=" — ";int pos=heading.indexOf(divider);
         if(pos>0&&brandOf(heading.substring(pos+divider.length()))!=null){
             String prefix=heading.substring(0,pos+divider.length()),service=heading.substring(pos+divider.length());
-            text(c,prefix,M,75,15,WINE,true,Paint.Align.LEFT);
-            brandLabel(c,service,M+measure(prefix,15),75,12,w-2*M-measure(prefix,15),WINE);
-        }else fitted(c,heading,M,75,15,w-2*M,WINE,true,Paint.Align.LEFT);
-        float y=90;
-        for(String ln:wrap(note,w-2*M-12,9.5f)){text(c,ln,M,y,9.5f,INK,false,Paint.Align.LEFT);y+=12;}
-        y+=5;float x=M;
-        paint.setColor(0xfff1ebdf);paint.setStyle(Paint.Style.FILL);c.drawRect(M,y,w-M,y+20,paint);
-        line(c,M,y,w-M,y,GOLD,1.2f);
+            text(c,prefix,M,top+18,15,WINE,true,Paint.Align.LEFT);
+            brandLabel(c,service,M+measure(prefix,15),top+18,12,H-2*M-measure(prefix,15),WINE);
+        }else fitted(c,heading,H/2f,top+18,15,H-2*M,WINE,true,Paint.Align.CENTER);
+        float y=top+33;
+        if(!note.isEmpty())for(String ln:wrap(note,H-2*M-12,9.5f)){text(c,ln,H/2f,y,9.5f,INK,false,Paint.Align.CENTER);y+=12;}
+        y+=5;float x=left;
+        paint.setColor(0xfff1ebdf);paint.setStyle(Paint.Style.FILL);c.drawRect(left,y,right,y+20,paint);
+        line(c,left,y,right,y,GOLD,1.2f);
         for(int i=0;i<headers.length;i++){
             line(c,x,y,x,y+20,RULE,.4f);fitted(c,headers[i],x+widths[i]/2,y+13,BOOK_SIZE,widths[i]-8,INK,true,Paint.Align.CENTER);x+=widths[i];
         }
-        line(c,w-M,y,w-M,y+20,RULE,.4f);y+=20;line(c,M,y,w-M,y,RULE,.8f);
-        line(c,M,h-28,w-M,h-28,GOLD,.8f);text(c,String.valueOf(page),w/2f,h-12,9,INK,false,Paint.Align.CENTER);
+        line(c,right,y,right,y+20,RULE,.4f);y+=20;line(c,left,y,right,y,RULE,.8f);
         return y;
     }
+    private float drawBalanceBook(Canvas c,JSONObject balance) throws JSONException {
+        String[] headers={"口座","金額"};JSONArray rows=balance.getJSONArray("rows");float[] widths=columnWidths(headers,rows);
+        float left=tableLeft(widths),right=H-left;
+        float y=bookHeading(c,"預金残高",balance.optString("note",""),headers,widths,57);
+        for(int r=0;r<rows.length();r++){
+            JSONArray vals=rows.getJSONObject(r).getJSONArray("values");float x=left,h=BOOK_LINE+4;
+            for(int i=0;i<2;i++){
+                String value=vals.getString(i);drawCell(c,headers[i],value,java.util.Collections.singletonList(value),x,y,widths[i],h,bookColor("balance",headers[i],value,false));line(c,x,y,x,y+h,RULE,.4f);x+=widths[i];
+            }
+            line(c,right,y,right,y+h,RULE,.4f);line(c,left,y+h,right,y+h,RULE,.6f);y+=h;
+        }
+        return y+10;
+    }
     private int writeBook(PdfDocument pdf,JSONObject book,int number) throws JSONException {
+        return writeBook(pdf,book,number,null);
+    }
+    private int writeBook(PdfDocument pdf,JSONObject book,int number,JSONObject balance) throws JSONException {
         JSONArray hs=book.getJSONArray("headers"),rs=book.getJSONArray("rows");
         int n=hs.length();if(n<1||n>8||rs.length()>10000)throw new JSONException("book size");
         String heading=book.getString("title"),note=book.optString("note","");
         if(heading.length()>256||note.length()>1000)throw new JSONException("book title");
         String[] headers=new String[n];for(int i=0;i<n;i++)headers[i]=hs.getString(i);
         float[] widths=columnWidths(headers,rs);
-        final float bottom=W-36,rowPad=3;
+        final float bottom=W-36,rowPad=3,left=tableLeft(widths),right=H-left;
         // Precompute rows. Group metadata is generated only from the same original transaction.
         List<JSONObject> meta=new ArrayList<>();List<List<List<String>>> cells=new ArrayList<>();List<Float> heights=new ArrayList<>();
         for(int r=0;r<rs.length();r++){
@@ -735,12 +763,12 @@ final class ReportPdf {
                 if(i>=span&&(!item.has(groupKey(headers[i]))))count=Math.max(count,l.size());
             }
             // A single exceptionally long detail is split over pages, never truncated.
-            if(!foot&&count>28){
-                for(int off=0;off<count;off+=28){
+            if(!foot&&count>23){
+                for(int off=0;off<count;off+=23){
                     List<List<String>> piece=new ArrayList<>();
-                    for(int i=0;i<n;i++){List<String> line=ll.get(i);piece.add(new ArrayList<>(line.subList(Math.min(off,line.size()),Math.min(off+28,line.size()))));}
+                    for(int i=0;i<n;i++){List<String> line=ll.get(i);piece.add(new ArrayList<>(line.subList(Math.min(off,line.size()),Math.min(off+23,line.size()))));}
                     meta.add(new JSONObject(item.toString()).put("group", "long-"+r+"-"+off).put("categoryGroup","long-"+r+"-"+off));
-                    cells.add(piece);heights.add(Math.min(28,count-off)*BOOK_LINE+rowPad);
+                    cells.add(piece);heights.add(Math.min(23,count-off)*BOOK_LINE+rowPad);
                 }
             }else{meta.add(item);cells.add(ll);heights.add(count*BOOK_LINE+rowPad);}
         }
@@ -751,31 +779,31 @@ final class ReportPdf {
             float h=0;for(int k=r;k<e;k++)h+=heights.get(k);
             float extra=cells.get(r).get(i).size()*BOOK_LINE+rowPad-h;if(extra>0)heights.set(r,heights.get(r)+extra);
         }
+        boolean[] joins=new boolean[meta.size()],footers=new boolean[meta.size()];
+        for(int i=0;i<meta.size();i++){footers[i]=meta.get(i).optString("kind").matches("total|net");if(i>0)joins[i]=sameGroup(meta.get(i-1),meta.get(i),"group");}
         int start=0;boolean first=true;
         while(first||start<meta.size()){
-            first=false;PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(H,W,++number).create());Canvas c=page.getCanvas();
-            float y=bookHeading(c,number,heading,note,headers,widths),height=0;
-            if(meta.isEmpty())text(c,"対象月の明細はありません。",M+5,y+18,12,INK,false,Paint.Align.LEFT);
-            int end=start;
-            while(end<meta.size()){
-                int next=end+1;while(next<meta.size()&&sameGroup(meta.get(end),meta.get(next),"group"))next++;
-                if(meta.get(end).optString("kind").matches("total|net"))while(next<meta.size()&&meta.get(next).optString("kind").matches("total|net"))next++;
-                float groupH=0;for(int k=end;k<next;k++)groupH+=heights.get(k);
-                if(end>start&&groupH<=bottom-y&&height+groupH>bottom-y)break;
-                if(height+heights.get(end)>bottom-y&&end>start)break;
-                height+=heights.get(end);end++;
-            }
+            boolean withBalance=first&&balance!=null;first=false;
+            PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(H,W,++number).create());Canvas c=page.getCanvas();
+            bookPageFrame(c,number);
+            float sectionTop=withBalance?drawBalanceBook(c,balance):57;
+            float headingHeight=58+(note.isEmpty()?0:12*wrap(note,H-2*M-12,9.5f).size());
+            int end=LedgerPageLayout.end(start,heights,joins,footers,bottom-sectionTop-headingHeight);
+            // Do not draw an orphan ledger heading below a large balance table.
+            if(withBalance&&(sectionTop+headingHeight+18>bottom||start<meta.size()&&end==start)){pdf.finishPage(page);if(meta.isEmpty())first=true;balance=null;continue;}
+            float y=bookHeading(c,heading,note,headers,widths,sectionTop);
+            if(meta.isEmpty())text(c,"対象期間の明細はありません。",left+5,y+18,12,INK,false,Paint.Align.LEFT);
             if(end==start&&start<meta.size())end++;
             float[] ys=new float[end-start+1];ys[0]=y;for(int k=start;k<end;k++)ys[k-start+1]=ys[k-start]+heights.get(k);
             // Paint every footer background before any border, preserving the entire
             // thickness of the shared boundary between adjacent filled rows.
             for(int r=start;r<end;r++){
                 if(meta.get(r).getString("kind").matches("total|net"))
-                    footerFill(c,M,ys[r-start],H-M,ys[r-start+1]);
+                    footerFill(c,left,ys[r-start],right,ys[r-start+1]);
             }
             for(int r=start;r<end;r++){
                 JSONObject row=meta.get(r);String kind=row.getString("kind");JSONArray vals=row.getJSONArray("values");
-                float top=ys[r-start],bt=ys[r-start+1],x=M;boolean foot=kind.equals("total")||kind.equals("net");
+                float top=ys[r-start],bt=ys[r-start+1],x=left;boolean foot=kind.equals("total")||kind.equals("net");
                 if(foot){
                     int span=footerSpan(headers);float w=0;StringBuilder label=new StringBuilder();
                     for(int i=0;i<span;i++){w+=widths[i];String v=vals.getString(i);if(!v.isEmpty()){if(label.length()>0)label.append(" ");label.append(v);}}
@@ -784,7 +812,7 @@ final class ReportPdf {
                     footerLabel(c,label.toString(),x+CELL_PAD,footerCenter(top,bt,firstFooter),w-2*CELL_PAD);
                     line(c,x,top,x,bt,RULE,.4f);x+=w;
                     for(int i=span;i<n;i++){drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,contentTop,widths[i],contentBottom-contentTop,bookColor(kind,headers[i],vals.getString(i),row.optBoolean("excluded",false)));line(c,x,top,x,bt,RULE,.4f);x+=widths[i];}
-                    line(c,H-M,top,H-M,bt,RULE,.4f);
+                    line(c,right,top,right,bt,RULE,.4f);
                     continue;
                 }
                 for(int i=0;i<n;i++){
@@ -797,13 +825,13 @@ final class ReportPdf {
                     }
                     x+=widths[i];
                 }
-                line(c,H-M,top,H-M,bt,RULE,.4f);
+                line(c,right,top,right,bt,RULE,.4f);
             }
             // Stroke all footer boundaries last, once each, at the actual row edge.
             for(int r=start;r<end;r++){
                 if(!meta.get(r).getString("kind").matches("total|net"))continue;
-                if(r==start||!meta.get(r-1).getString("kind").matches("total|net"))footerStart(c,H-M,ys[r-start]);
-                footerRule(c,H-M,ys[r-start+1]);
+                if(r==start||!meta.get(r-1).getString("kind").matches("total|net"))footerStartAt(c,left,right,ys[r-start]);
+                line(c,left,ys[r-start+1],right,ys[r-start+1],RULE,FOOT_RULE);
             }
             pdf.finishPage(page);start=end;
         }
@@ -815,8 +843,17 @@ final class ReportPdf {
         try{
             int number=1;
             PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,number).create());
-            Canvas c=page.getCanvas();heading(c,number,"Financial Report");kpi(c,40,"収入",income,BLUE);kpi(c,215,"支出",expense,RED);kpi(c,390,"最終収支",income-expense,income<expense?RED:BLUE);
-            if(compact){compactCharts(c);pdf.finishPage(page);number=writeSupportMonths(pdf,number);for(int i=0;i<books.length();i++)number=writeBook(pdf,books.getJSONObject(i),number);pdf.writeTo(out);return;}
+            Canvas c=page.getCanvas();heading(c,number,"Financial Report");kpi(c,40,"収入",income,compact?REPORT_BLUE:BLUE);kpi(c,215,"支出",expense,compact?REPORT_RED:RED);kpi(c,390,"最終収支",income-expense,income<expense?(compact?REPORT_RED:RED):(compact?GREEN:BLUE));
+            if(compact){
+                compactCharts(c);pdf.finishPage(page);number=writeSupportMonths(pdf,number);
+                JSONObject balance=null;int bank=-1,balanceIndex=-1;
+                for(int i=0;i<books.length();i++){JSONObject b=books.getJSONObject(i);if(b.optString("title").equals("預金残高")){balance=b;balanceIndex=i;}else if(b.optString("title").equals("預金出納帳"))bank=i;}
+                if(balance!=null&&bank>=0&&balance.getJSONArray("rows").length()<=12){
+                    number=writeBook(pdf,books.getJSONObject(bank),number,balance);
+                    for(int i=0;i<books.length();i++)if(i!=bank&&i!=balanceIndex)number=writeBook(pdf,books.getJSONObject(i),number);
+                }else for(int i=0;i<books.length();i++)number=writeBook(pdf,books.getJSONObject(i),number);
+                pdf.writeTo(out);return;
+            }
             charts(c);
             tableHead(c,522);float y=558;
             for(Row r:rows){

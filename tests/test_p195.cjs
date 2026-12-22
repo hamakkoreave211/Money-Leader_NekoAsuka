@@ -1333,14 +1333,14 @@ assert(!run('pageIds.includes("ledger")||pageIds.includes("summary")||pageIds.in
 const range=run("statementRange(state,'2026-10','2026-12')");
 assert.deepEqual(require("../app/src/main/assets/ledger-projection-audit.js").inspectCompact(range).failures,[]);
 assert.equal(range.income,2000);assert.equal(range.expense,3900);assert.equal(range.net,-1900);
-assert.equal(JSON.stringify(range.books.map(b=>b.title)),JSON.stringify(['預金残高','現金出納帳','電子決済帳','預金出納帳']));
+assert.equal(JSON.stringify(range.books.map(b=>b.title)),JSON.stringify(['預金残高','預金出納帳','現金出納帳','電子決済帳']));
 assert.equal(range.plan.total,8000);assert.equal(range.plan.count,1);assert.equal(range.monthlyComparison.length,3);assert.equal(range.monthlyComparison[1].life,7000);assert.equal(range.monthlyComparison[0].count,0);assert.equal(range.monthlyComparison.reduce((n,m)=>n+m.net,0),range.net);
 assert.throws(()=>run("statementRange(state,'2026-01','2027-01')"),/12か月/);
 assert.throws(()=>run("statementRange(state,'2026-12','2026-10')"),/開始年月/);
 const exact113=run("statementRange(state,'2026-12-07','2026-12-08')");
 assert.equal(exact113.income,0);assert.equal(exact113.expense,1500);assert.equal(exact113.plan.count,0);
 assert.equal(exact113.period,'2026年12月7日 ～ 2026年12月8日');
-assert.deepEqual(JSON.parse(JSON.stringify(exact113.books[3].rows.slice(0,-2).map(r=>r.date))),['2026-12-07','2026-12-08']);
+assert.deepEqual(JSON.parse(JSON.stringify(exact113.books[1].rows.slice(0,-2).map(r=>r.date))),['2026-12-07','2026-12-08']);
 assert.deepEqual(require("../app/src/main/assets/ledger-projection-audit.js").inspectCompact(exact113).failures,[]);
 const dynamic113=run(`(()=>{const p=supportFromItems({date:'2026-12-08',actualCashNet:0},[{category:'生活費',amount:14000},{category:'交通費',amount:1000},{category:'日用品',amount:200}]);const pack={...state,supportPlans:[p]};if(!valid(pack))throw Error('invalid flexible support');return statementRange(pack,'2026-12-07','2026-12-08')})()`);
 assert.equal(dynamic113.plan.total,15200);assert.equal(dynamic113.plan.actual,0);assert.equal(dynamic113.plan.actualCount,1);
@@ -1456,3 +1456,10 @@ run("switchTab('categories')");assert.match(nodes.get('categoryRulesHost').textC
  console.log('PASS: category brand display, multi-association, rename, unassign, data integrity and old-state compatibility');
 c.prior104=prior104;run('state=prior104');
 console.log('PASS: eight-page layout, annual category period, compact three-month report, separate planned support, partial-match rules and immutable transaction facts');
+// v115: formatted transaction books reuse the same presentation rules and preserve totals.
+assert.equal(range.books[0].title,'預金残高');
+assert.equal(range.books[1].title,'預金出納帳');
+assert.equal(run("generalLedgerPdfMemo(katoRaw)"),katoExpected);
+assert.equal(run("generalLedgerPdfMemo('鉄道部品【ホビーセンターカトー オンライン】')"),'鉄道部品\n【ホビーセンターカトー オンライン】');
+assert.equal(run("generalLedgerPdfMemo(generalLedgerPdfMemo(katoRaw))"),katoExpected);
+console.log('PASS: 1.0.115 deposit balance/ledger adjacency and idempotent part/retailer details');
