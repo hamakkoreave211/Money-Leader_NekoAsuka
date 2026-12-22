@@ -16,8 +16,8 @@ android {
         minSdk 28
         targetSdk 34
         testInstrumentationRunner 'jp.neko.moneyocr.PdfSmokeInstrumentation'
-        versionCode 108
-        versionName '1.0.108'
+        versionCode 109
+        versionName '1.0.109'
         externalNativeBuild {
             cmake { arguments '-DANDROID_STL=none' }
         }

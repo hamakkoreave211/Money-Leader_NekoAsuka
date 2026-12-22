@@ -73,6 +73,19 @@ async function uber(texts,c=globalThis.crypto){
 // Cross-channel equality requires the exact service + event ID namespace
 // and compatible explicit facts. No order UUID is a payment or refund ID.
 // Date/amount proximity is a review candidate only, including other wallets.
+// Index read-only evidence once per comparison. Counts use the exact original
+// ±24-hour condition and strict amount equality, not fuzzy payment identity.
+function timedAmountIndex(rows,readDate,accept){
+ const byAmount=new Map();
+ for(const e of rows){if(!accept(e))continue;const d=readDate(e),t=typeof d==='string'?Date.parse(d):NaN;if(!Number.isFinite(t))continue;let a=byAmount.get(e.amount);if(!a)byAmount.set(e.amount,a=[]);a.push(t)}
+ for(const a of byAmount.values())a.sort((x,y)=>x-y);
+ const lower=(a,n)=>{let l=0,h=a.length;while(l<h){const m=(l+h)>>>1;if(a[m]<n)l=m+1;else h=m}return l};
+ const upper=(a,n)=>{let l=0,h=a.length;while(l<h){const m=(l+h)>>>1;if(a[m]<=n)l=m+1;else h=m}return l};
+ return (amounts,t)=>{if(!Number.isFinite(t))return 0;let count=0;for(const amount of amounts){const a=byAmount.get(amount);if(a)count+=upper(a,t+86400000)-lower(a,t-86400000)}return count};
+}
+function groupEvidence(rows,key,accept){
+ const m=new Map();for(const e of rows){if(!accept(e))continue;const k=key(e);let a=m.get(k);if(!a)m.set(k,a=[]);a.push(e)}return m;
+}
 function compare(result,state){
  if(!result.rows.length)return [];
  const target=result.service,ledger=[...(state.entries||[]),...(state.bankEntries||[])],notices=state.notificationRecords||[];
@@ -81,21 +94,28 @@ function compare(result,state){
  const wallet=walletInfo?.rows||[];
  const other=(state.paypayTransactions||[]).filter(p=>p.type==='支払い'||p.type==='返金').map(p=>({kind:p.type==='支払い'?'expense':'income',date:p.date,amount:p.out||p.inc}));
  const movements=ledger.concat(wallet,other).filter(e=>!e.transfer&&!e.transferId&&e.walletMode!=='cash-charge'&&!['現金振替','口座間振替'].includes(e.category));
+ const bookedIndex=timedAmountIndex(movements,e=>e.date,e=>e.kind==='expense');
+ const refundIndex=groupEvidence(movements,e=>e.amount,e=>e.kind==='income');
+ const receiptDate=e=>e.details?.date||(Number.isFinite(e.receivedAt)&&Math.abs(e.receivedAt)<8640000000000000-9*3600000?new Date(e.receivedAt+9*3600000).toISOString().slice(0,10):'');
+ const receiptIndex=timedAmountIndex(notices,receiptDate,e=>e.service===target&&['注文','支払い'].includes(e.event||'支払い'));
+ const receiptHash=e=>e.details?.gmailReceiptHash||e.details?.channelReceiptHash;
+ const exactIndex=groupEvidence(notices,receiptHash,e=>e.service===target&&e.disposition==='reference'&&!!receiptHash(e)&&!!api?.validRecords([e]));
+ const walletNoticeIndex=target==='Google Play'?groupEvidence(notices,e=>e.details?.walletHash,e=>e.service===target&&e.disposition==='wallet'&&e.event==='支払い'&&!!e.details?.walletHash&&!!api?.validRecords([e])):new Map();
+ const walletIndex=new Map();for(const w of wallet)if(w.kind==='expense'&&!walletIndex.has(w.id))walletIndex.set(w.id,w);
  return result.rows.map(r=>{
-  const dt=Date.parse(r.date);
-  const amountMatches=v=>v===r.amount||(r.refund>0&&r.amount-r.refund>0&&v===r.amount-r.refund);
+  const dt=Date.parse(r.date),amounts=[r.amount];
+  if(r.refund>0&&r.amount-r.refund>0&&r.amount-r.refund!==r.amount)amounts.push(r.amount-r.refund);
   const close=d=>typeof d==='string'&&Number.isFinite(Date.parse(d))&&Math.abs(Date.parse(d)-dt)<=86400000;
-  const booked=movements.filter(e=>e.kind==='expense'&&amountMatches(e.amount)&&close(e.date));
-  const refundCandidates=r.refund>0?movements.filter(e=>e.kind==='income'&&e.amount===r.refund&&e.date>=r.date):[];
-  const receipt=notices.filter(e=>e.service===target&&['注文','支払い'].includes(e.event||'支払い')&&amountMatches(e.amount)&&close(e.details?.date||(Number.isFinite(e.receivedAt)&&Math.abs(e.receivedAt)<8640000000000000-9*3600000?new Date(e.receivedAt+9*3600000).toISOString().slice(0,10):'')));
+  const booked=bookedIndex(amounts,dt);
+  const refundCandidates=r.refund>0?(refundIndex.get(r.refund)||[]).filter(e=>e.date>=r.date).length:0;
+  const receipt=receiptIndex(amounts,dt);
   // An explicit transaction ID in a receipt can happen to equal the
   // exported order identifier. Treat that equality as association only;
   // never generate a payment ID or proof by reusing an order identifier.
-  const exact=notices.filter(e=>{
-   if(e.service!==target||e.disposition!=='reference')return false;
-   const h=e.details?.gmailReceiptHash||e.details?.channelReceiptHash;
-   return !!h&&(r.receiptHashes?.[e.event]===h||
-    target==='Uber Eats'&&e.event==='支払い'&&r.paymentIdCandidate===h)&&!!api?.validRecords([e]);
+  const possibleHashes=new Set(Object.values(r.receiptHashes||{}));if(target==='Uber Eats'&&r.paymentIdCandidate)possibleHashes.add(r.paymentIdCandidate);
+  const exact=[...possibleHashes].flatMap(h=>exactIndex.get(h)||[]).filter(e=>{
+   const h=receiptHash(e);
+   return r.receiptHashes?.[e.event]===h||target==='Uber Eats'&&e.event==='支払い'&&r.paymentIdCandidate===h;
   });
   const conflict=exact.filter(e=>e.amount!==null&&e.amount!==r.amount||e.details?.dateBasis==='注文日'&&e.details.date!==r.date||e.details?.dateBasis==='取引日'&&!close(e.details.date));
   const confirmed=exact.filter(e=>e.amount===r.amount&&e.details?.date&&(
@@ -105,16 +125,16 @@ function compare(result,state){
   // notification supplied this exact textual transaction identifier, actual
   // payment date/amount/method. A candidate hash alone is never evidence.
   const walletKey=target==='Google Play'&&r.walletIdCandidate?'wallet:Google Play:'+r.walletIdCandidate:null;
-  const direct=walletKey?wallet.find(w=>w.id===walletKey&&w.kind==='expense'):null;
-  const walletNotice=walletKey?notices.filter(n=>n.service===target&&n.disposition==='wallet'&&n.event==='支払い'&&n.details?.walletHash===r.walletIdCandidate&&api?.validRecords([n])):[];
+  const direct=walletKey?walletIndex.get(walletKey):null;
+  const walletNotice=walletKey?(walletNoticeIndex.get(r.walletIdCandidate)||[]):[];
   const walletMismatch=walletNotice.some(n=>n.amount!==r.amount||n.details?.date!==r.date||n.details?.method!=='Google Play残高'||r.method!=='Google Play残高');
   const walletHeld=walletNotice.some(n=>walletInfo?.held.has(n.id));
   const cleanOrder=r.providerStatus==='completed'||r.providerStatus==='注文記録';
   const blocked=!!r.sourceConflict||conflict.length>0||walletMismatch||walletHeld;
   const walletMatched=!!(direct&&walletNotice.length&&!blocked&&cleanOrder&&r.refund===0&&direct.amount===r.amount&&direct.date===r.date&&r.method==='Google Play残高');
-  const status=r.sourceConflict?'公式明細の同一IDに相違（保留）':conflict.length||walletMismatch?'同一IDの金額・日付・決済内訳に相違（保留）':walletHeld?'同一IDの決済が既存帳簿と重複または相違候補（保留）':!cleanOrder?'返金・取消・予約等を個別確認':walletMatched?'既存の残高決済とID・金額・取引日一致（計上済み・追加なし）':confirmed.length?'受信明細のID・金額・日付一致（決済内訳要確認）':booked.length?'既存計上候補あり':exact.length?'受信明細のID一致（日付・金額要確認）':receipt.length?'受信明細との照合候補':'支払実績・決済内訳要確認';
+  const status=r.sourceConflict?'公式明細の同一IDに相違（保留）':conflict.length||walletMismatch?'同一IDの金額・日付・決済内訳に相違（保留）':walletHeld?'同一IDの決済が既存帳簿と重複または相違候補（保留）':!cleanOrder?'返金・取消・予約等を個別確認':walletMatched?'既存の残高決済とID・金額・取引日一致（計上済み・追加なし）':confirmed.length?'受信明細のID・金額・日付一致（決済内訳要確認）':booked?'既存計上候補あり':exact.length?'受信明細のID一致（日付・金額要確認）':receipt?'受信明細との照合候補':'支払実績・決済内訳要確認';
   const {receiptHashes,walletIdCandidate,paymentIdCandidate,...display}=r;
-  return {...display,booked:booked.length,receipts:receipt.length,exactReceipts:exact.length,confirmedReceipts:blocked?0:confirmed.length,conflicts:conflict.length+(walletMismatch?1:0)+(walletHeld?1:0),walletMatched,refundCandidates:refundCandidates.length,review:status};
+  return {...display,booked,receipts:receipt,exactReceipts:exact.length,confirmedReceipts:blocked?0:confirmed.length,conflicts:conflict.length+(walletMismatch?1:0)+(walletHeld?1:0),walletMatched,refundCandidates,review:status};
  });
 }
 // Persist only normalized order evidence. Never retain raw file contents,

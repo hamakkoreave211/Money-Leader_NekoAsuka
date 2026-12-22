@@ -223,7 +223,7 @@ function enrichGmail(s,old,r){
 function plan(s,rows){
  if(!validRecords(s.notificationRecords)||!PayPay.valid(s.paypayTransactions)||!Array.isArray(rows)||rows.length>500)throw Error('通知データ形式が不正です。');
  const records=[...(s.notificationRecords||[])],seen=new Map(records.map((r,i)=>[r.id,i])),pp=[...(s.paypayTransactions||[])],ids=[],byId=new Map(pp.map(r=>[r.id,r]));let added=0,posted=0,held=0,enriched=0;
- const related=movementIndex([...(s.entries||[]),...(s.bankEntries||[])]);
+ let related; // Reference-only notices never need a payment-candidate index.
  for(const r of rows){
   if(!validBase(r)||r.event==='代引き'&&r.details?.deliveryCarrier!==r.service)throw Error('通知データ形式が不正です。');
   if(seen.has(r.id)){const i=seen.get(r.id),next=enrichGmail(s,records[i],r);if(next){records[i]=next;enriched++}ids.push(r.id);continue;}
@@ -242,7 +242,7 @@ function plan(s,rows){
    transactionHash=proof.id;
    const previous=byId.get(proof.id);
    if(previous)disposition=PayPay.same(previous,proof)&&(!previous.productName||!proof.productName||previous.productName===proof.productName)?'existing':'conflict';
-   else if(pp.length>=LIMIT||related(proof.date,proof.out?'expense':'income',proof.out||proof.inc)){disposition='conflict';}
+   else if(pp.length>=LIMIT||(related??=movementIndex([...(s.entries||[]),...(s.bankEntries||[])]))(proof.date,proof.out?'expense':'income',proof.out||proof.inc)){disposition='conflict';}
    else{pp.push(proof);byId.set(proof.id,proof);posted++;disposition='posted';}
   }
   if(disposition==='reference'||disposition==='conflict')held++;
