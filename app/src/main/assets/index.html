@@ -715,8 +715,8 @@ body,button,input,select,textarea,option,dialog,dialog pre,code,summary,output{f
 /* Single flat frame: the original hand-drawn symbol and wordmark remain intact. */
 .store-badge{display:flex;flex-direction:column;align-items:center;justify-content:center;width:var(--ledger-logo-width);height:var(--ledger-logo-height);box-sizing:border-box;overflow:hidden;background:var(--store-bg,#fff)!important;border:1px solid var(--store-ink,#222);border-radius:3px;box-shadow:none!important;flex:none;margin:0 auto;padding:0;gap:0;text-shadow:none!important}
 .store-badge .store-badge-caption{display:flex;align-items:center;justify-content:center;flex:none;height:30%;font:900 9.8px/1 "Ledger Kato Badge","Ledger Japanese","Noto Sans CJK JP",system-ui,sans-serif;letter-spacing:.65px;transform-origin:center;white-space:nowrap;text-align:center;color:var(--store-ink,#222);-webkit-text-stroke:.27px currentColor}
-.merchant-plate .store-badge .merchant-image,.pay-tag[data-logo] .store-badge .merchant-image,.detail-store .store-badge .merchant-image{width:100%;height:70%;min-width:0;min-height:0;max-width:none;max-height:none;object-fit:contain!important;flex:none;margin:0;filter:none}
-.store-badge .merchant-image[data-builtin]{object-fit:fill!important}
+.merchant-plate .store-badge .merchant-image,.pay-tag[data-logo] .store-badge .merchant-image,.detail-store .store-badge .merchant-image{width:100%;height:70%;min-width:0;min-height:0;max-width:none;max-height:none;object-fit:contain;flex:none;margin:0;filter:none}
+.merchant-plate .store-badge .merchant-image[data-builtin],.pay-tag[data-logo] .store-badge .merchant-image[data-builtin],.detail-store .store-badge .merchant-image[data-builtin]{object-fit:fill}
 .store-badge[data-single] .merchant-image{height:100%}
 .detail-store .store-badge{--ledger-logo-width:72px;--ledger-logo-height:18px;border-radius:2px;padding:0}
 .detail-store .store-badge .store-badge-caption{font-size:5.35px;letter-spacing:.3px;-webkit-text-stroke:.14px currentColor}
