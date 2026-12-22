@@ -55,9 +55,40 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(!auth.hidden&&auth.textContent==='認証完了！'&&authStyle.color==='rgb(21, 91, 50)'&&Number(authStyle.fontWeight)>=700&&parseFloat(authStyle.borderTopWidth)>=3,'verified green bold framed auth label');
    check(Math.abs((authBox.left+authBox.right-panelBox.left-panelBox.right)/2)<2&&authBox.width>0&&auth.previousElementSibling.classList.contains('import-actions'),'centered after authentication controls');
    renderGmailAuth({enabled:true,linked:true,lastSuccess:1000,status:'reauth'});
-   check(auth.hidden&&getComputedStyle(auth).display==='none','reauth hides previous badge');
+   const failStyle=getComputedStyle(auth),failBox=auth.getBoundingClientRect();
+   check(!auth.hidden&&auth.textContent==='認証失敗'&&failStyle.color==='rgb(165, 22, 32)'&&failStyle.borderTopColor==='rgb(165, 22, 32)'&&failStyle.borderTopWidth===authStyle.borderTopWidth&&failStyle.fontWeight===authStyle.fontWeight,'red failure uses same bold framed style');
+   check(Math.abs((failBox.left+failBox.right-panelBox.left-panelBox.right)/2)<2&&Math.abs(failBox.top-authBox.top)<2,'red failure uses same central position');
+   renderGmailAuth({enabled:false,linked:false,lastSuccess:0,status:'cancelled'});
+   check(auth.hidden&&getComputedStyle(auth).display==='none','cancellation is not an authentication failure');
+   renderGmailAuth({enabled:true,linked:true,lastSuccess:1000,status:'ready'});
+   check(!auth.hidden&&auth.textContent==='認証完了！'&&!auth.classList.contains('auth-failure'),'success clears red failure');
+
 
    check(JSON.stringify(state)===before,'connection display is read-only');
+   // Exercise the real category manager and its multi-logo editor.
+   switchTab('categories');$('categoryManager').open=true;
+   const findCat=()=>[...$('catManager').querySelectorAll('.category-manager-row')].find(r=>r.getAttribute('data-category-kind')==='expense'&&r.getAttribute('data-category-name')==='日用品');
+   const previousEntries=JSON.stringify(state.bankEntries),previousCats=JSON.stringify(state.categories);
+   let cat=findCat();check(!!cat&&cat.querySelector('.category-logo-plates').children.length===0,'generic category starts without guessed logo');
+   [...cat.querySelectorAll('button')].find(b=>b.textContent==='ロゴ').click();
+   let logoDialog=document.querySelector('dialog[open]');check(!!logoDialog,'category logo picker opens');
+   for(const brand of ['モノタロウ','Amazon']){
+     const checkbox=[...logoDialog.querySelectorAll('.category-logo-option')].find(e=>e.textContent===brand).querySelector('input');checkbox.click();
+   }
+   check(logoDialog.querySelectorAll('.category-logo-preview .store-badge').length===2,'multiple logo preview');
+   [...logoDialog.querySelectorAll('button')].find(b=>b.textContent==='保存').click();
+   cat=findCat();const images=[...cat.querySelectorAll('.store-badge img')];
+   check(images.length===2&&images.some(img=>img.alt==='モノタロウ')&&images.some(img=>img.alt==='Amazon'),'saved logos displayed by category');
+   check(images.every(img=>img.getBoundingClientRect().width>0)&&!!cat.querySelector('strong'),'logo and category text both visible');
+   check(JSON.stringify(state.bankEntries)===previousEntries&&JSON.stringify(state.categories)===previousCats,'logo edit does not change accounting');
+   check(valid(JSON.parse(JSON.stringify(state))),'logo metadata valid in JSON backup');
+   [...cat.querySelectorAll('button')].find(b=>b.textContent==='ロゴ').click();
+   logoDialog=document.querySelector('dialog[open]');
+   [...logoDialog.querySelectorAll('button')].find(b=>b.textContent==='ロゴをすべて解除').click();
+   [...logoDialog.querySelectorAll('button')].find(b=>b.textContent==='保存').click();
+   check(findCat().querySelectorAll('.store-badge').length===0,'clear logo association');
+   state=JSON.parse(before);switchTab('data');
+
    check([...$('data').children].map(x=>x.id).join(',')==='importChat,importConnect,importNotifications,importBackup','three integration cards and bottom backup');
    check($('importBackup').contains($('export'))&&$('importBackup').contains($('restore'))&&$('importBackup').contains($('pasteRestore')),'all backup controls at bottom');
    check($('reconcileCoreTest').closest('[hidden]'),'internal engine controls hidden');

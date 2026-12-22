@@ -1120,11 +1120,15 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.match(nodes.get('gmailConnectionStatus').textContent,/定期取得 予約済み/);
  assert.equal(nodes.get('gmailAuthComplete').hidden,false);
  c.authFixture=gmailSnapshot();
- for(const failure of [{enabled:false},{linked:false},{lastSuccess:0},{status:'syncing'},{status:'reauth'},{status:'cancelled'},{status:'account_mismatch'},{status:'api_error'},{status:'storage_error'},{status:'retry'}]){
+ for(const failure of [{enabled:false},{linked:false},{lastSuccess:0},{status:'syncing'},{status:'cancelled'},{status:'api_error'},{status:'storage_error'},{status:'retry'}]){
    c.authFailure=failure;run('renderGmailAuth({...authFixture,...authFailure})');
    assert.equal(nodes.get('gmailAuthComplete').hidden,true,JSON.stringify(failure));
  }
- run('renderGmailAuth(authFixture)');assert.equal(nodes.get('gmailAuthComplete').hidden,false);
+ for(const failure of [{enabled:false,linked:false,status:'reauth'},{status:'account_mismatch'}]){
+   c.authFailure=failure;run('renderGmailAuth({...authFixture,...authFailure})');
+   const badge=nodes.get('gmailAuthComplete');assert.equal(badge.hidden,false);assert.equal(badge.textContent,'認証失敗');assert(badge.classList.contains('auth-failure'));
+ }
+ run('renderGmailAuth(authFixture)');assert.equal(nodes.get('gmailAuthComplete').hidden,false);assert.equal(nodes.get('gmailAuthComplete').textContent,'認証完了！');assert(!nodes.get('gmailAuthComplete').classList.contains('auth-failure'));
 
  assert.match(nodes.get('gmailDiagnostic').textContent,/台帳保存済み 1件.*受信キュー 0件/);
  assert.match(nodes.get('yahooMailStatus').textContent,/未許可/);
@@ -1358,5 +1362,25 @@ assert(run('valid(mergeCategoryProposal(state,proposal104).next)'));
 c.bad104=JSON.stringify({schema:'aurelia-ledger-categories-v1',rules:[{kind:'expense',match:'KDDI',category:'趣味'}]});
 assert.throws(()=>run('mergeCategoryProposal(state,bad104)'),/相違/);
 run("switchTab('categories')");assert.match(nodes.get('categoryRulesHost').textContent,/KDDI/);
+// Logo association metadata is independent of accounting, supports multiple brands,
+ // survives JSON round trips, follows category renames, and is removed on deletion.
+ c.logoBase=cls.next;
+ const logo106=run("withCategoryLogos(logoBase,'expense','日用品',['モノタロウ','Amazon'])");
+ c.logo106=logo106;
+ assert(run("valid(JSON.parse(JSON.stringify(logo106)))"));
+ assert.equal(run("JSON.stringify(categoryLogoBrands(logo106,'expense','日用品'))"),'["モノタロウ","Amazon"]');
+ assert.equal(run("JSON.stringify(categoryLogoBrands(logo106,'income','日用品'))"),'[]');
+ assert.equal(run("JSON.stringify(categoryLogoBrands(logo106,'expense','KATO'))"),'["ホビーセンターカトー"]');
+ assert.equal(run("JSON.stringify(categoryLogoBrands(withCategoryLogos(logo106,'expense','KATO',[]),'expense','KATO'))"),'[]');
+ assert.equal(run("JSON.stringify(logo106.bankEntries)"),run("JSON.stringify(logoBase.bankEntries)"));
+ assert.equal(run("JSON.stringify(logo106.categoryRules)"),run("JSON.stringify(logoBase.categoryRules)"));
+ assert.equal(run("statementRange(logo106,'2026-10','2026-12').expense"),range.expense);
+ assert.equal(run("JSON.stringify(categoryLogoBrands(replaceCategory(logo106,'expense','日用品','生活用品'),'expense','生活用品'))"),'["モノタロウ","Amazon"]');
+ assert.equal(run("JSON.stringify(categoryLogoBrands(replaceCategory(logo106,'expense','日用品','その他',true),'expense','日用品'))"),'[]');
+ assert(!run("validCategoryLogos([{kind:'expense',category:'日用品',brands:['Amazon','Amazon']}])"));
+ assert(!run("validCategoryLogos([{kind:'expense',category:'日用品',brands:['Amazon']},{kind:'expense',category:'日用品',brands:['PayPay']}])"));
+ assert.throws(()=>run("withCategoryLogos(logo106,'expense','日用品',['unknown logo'])"),/不正/);
+ run("state=logo106;switchTab('categories')");assert(nodes.get('catManager').querySelectorAll('img').some(x=>x.alt==='Amazon'));
+ console.log('PASS: category brand display, multi-association, rename, unassign, data integrity and old-state compatibility');
 c.prior104=prior104;run('state=prior104');
 console.log('PASS: eight-page layout, annual category period, compact three-month report, separate planned support, partial-match rules and immutable transaction facts');
