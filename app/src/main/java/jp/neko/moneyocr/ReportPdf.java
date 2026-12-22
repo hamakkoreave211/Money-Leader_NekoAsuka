@@ -527,7 +527,7 @@ final class ReportPdf {
     }
     private static String supportRatioText(SupportMonth r){
         if(r.actualCount==0)return "収支割合  未登録";
-        long spend=supportSpend(r);boolean over=spend>r.life;String label=over?"予算超過":"収支割合";
+        long spend=supportSpend(r);boolean over=spend>r.life;String label=over?"収支割合（予算超過）":"収支割合";
         if(r.life==0)return label+"  算出不可";
         return label+"  "+(over?"+":"")+String.format(Locale.US,"%.1f%%",100d*spend/r.life);
     }
