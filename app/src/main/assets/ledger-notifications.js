@@ -348,7 +348,7 @@ function reconcile(s){
  function candidate(key,ref){if(!keys.has(key))keys.set(key,new Set());keys.get(key).add(ref)}
  // Fully specified existing payment; no guessing from amount/day alone.
  for(const e of s.entries||[]){
-  if(e.kind!=='expense'||!e.payment||e.walletMode==='cash-charge'||e.transfer||['現金振替','口座間振替'].includes(e.category)||!e.store||!e.amount)continue;
+  if(e.kind!=='expense'||!e.payment||e.walletMode==='cash-charge'||e.transfer||e.transferId||e.flowExcluded||['現金振替','口座間振替'].includes(e.category)||!e.store||!e.amount)continue;
   const product=e.items?.length===1?e.items[0].name:e.items?.length?null:e.memo;
   if(!safeText(product)||!safeText(e.store))continue;
   candidate(tuple(e.payment,e.date,e.amount,e.store,product),'entry:'+e.id);
@@ -365,7 +365,7 @@ function reconcile(s){
     if(p){if(exactPayPay(r,p))matched.set(r.id,id);else ambiguous.add(r.id);}else if(r.disposition==='conflict')ambiguous.add(r.id);
    }else if(id.startsWith('order:')){
     const o=orders.get(id.slice(6));
-    if(o){if(!o.conflict&&o.sources?.includes('amazon')&&r.amount!==null&&o.amount===r.amount&&validDate(o.date)&&sameKnown(d.date,o.date))matched.set(r.id,id);else ambiguous.add(r.id);}
+    if(o){if(!o.conflict&&o.sources?.includes('amazon')&&r.amount!==null&&(o.amazonAmount??o.amount)===r.amount&&validDate(o.date)&&sameKnown(d.date,o.date))matched.set(r.id,id);else ambiguous.add(r.id);}
    }
    // An explicit but unmatched identifier must not be rebound to another
    // transaction by similar text. Distinct identifiers are distinct records.

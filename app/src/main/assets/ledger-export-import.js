@@ -95,6 +95,8 @@ function compare(result,state){
  const other=(state.paypayTransactions||[]).filter(p=>p.type==='支払い'||p.type==='返金').map(p=>({kind:p.type==='支払い'?'expense':'income',date:p.date,amount:p.out||p.inc}));
  const movements=ledger.concat(wallet,other).filter(e=>!e.transfer&&!e.transferId&&e.walletMode!=='cash-charge'&&!['現金振替','口座間振替'].includes(e.category));
  const bookedIndex=timedAmountIndex(movements,e=>e.date,e=>e.kind==='expense');
+ const sameService=e=>e.payment===target||e.service===target;
+ const serviceBookedIndex=timedAmountIndex(movements,e=>e.date,e=>e.kind==='expense'&&sameService(e)&&!e.flowExcluded);
  const refundIndex=groupEvidence(movements,e=>e.amount,e=>e.kind==='income');
  const receiptDate=e=>e.details?.date||(Number.isFinite(e.receivedAt)&&Math.abs(e.receivedAt)<8640000000000000-9*3600000?new Date(e.receivedAt+9*3600000).toISOString().slice(0,10):'');
  const receiptIndex=timedAmountIndex(notices,receiptDate,e=>e.service===target&&['注文','支払い'].includes(e.event||'支払い'));
@@ -106,7 +108,7 @@ function compare(result,state){
   const dt=Date.parse(r.date),amounts=[r.amount];
   if(r.refund>0&&r.amount-r.refund>0&&r.amount-r.refund!==r.amount)amounts.push(r.amount-r.refund);
   const close=d=>typeof d==='string'&&Number.isFinite(Date.parse(d))&&Math.abs(Date.parse(d)-dt)<=86400000;
-  const booked=bookedIndex(amounts,dt);
+  const booked=bookedIndex(amounts,dt),serviceBooked=serviceBookedIndex(amounts,dt);
   const refundCandidates=r.refund>0?(refundIndex.get(r.refund)||[]).filter(e=>e.date>=r.date).length:0;
   const receipt=receiptIndex(amounts,dt);
   // An explicit transaction ID in a receipt can happen to equal the
@@ -132,9 +134,9 @@ function compare(result,state){
   const cleanOrder=r.providerStatus==='completed'||r.providerStatus==='注文記録';
   const blocked=!!r.sourceConflict||conflict.length>0||walletMismatch||walletHeld;
   const walletMatched=!!(direct&&walletNotice.length&&!blocked&&cleanOrder&&r.refund===0&&direct.amount===r.amount&&direct.date===r.date&&r.method==='Google Play残高');
-  const status=r.sourceConflict?'公式明細の同一IDに相違（保留）':conflict.length||walletMismatch?'同一IDの金額・日付・決済内訳に相違（保留）':walletHeld?'同一IDの決済が既存帳簿と重複または相違候補（保留）':!cleanOrder?'返金・取消・予約等を個別確認':walletMatched?'既存の残高決済とID・金額・取引日一致（計上済み・追加なし）':confirmed.length?'受信明細のID・金額・日付一致（決済内訳要確認）':booked?'既存計上候補あり':exact.length?'受信明細のID一致（日付・金額要確認）':receipt?'受信明細との照合候補':'支払実績・決済内訳要確認';
+  const status=r.sourceConflict?'公式明細の同一IDに相違（保留）':conflict.length||walletMismatch?'同一IDの金額・日付・決済内訳に相違（保留）':walletHeld?'同一IDの決済が既存帳簿と重複または相違候補（保留）':!cleanOrder?'返金・取消・予約等を個別確認':walletMatched?'既存の残高決済とID・金額・取引日一致（計上済み・追加なし）':confirmed.length?'受信明細のID・金額・日付一致（決済内訳要確認）':serviceBooked?'同サービスの既存計上候補あり':booked?'同額支出候補（決済元・関連性要確認）':exact.length?'受信明細のID一致（日付・金額要確認）':receipt?'受信明細との照合候補':'支払実績・決済内訳要確認';
   const {receiptHashes,walletIdCandidate,paymentIdCandidate,...display}=r;
-  return {...display,booked,receipts:receipt,exactReceipts:exact.length,confirmedReceipts:blocked?0:confirmed.length,conflicts:conflict.length+(walletMismatch?1:0)+(walletHeld?1:0),walletMatched,refundCandidates,review:status};
+  return {...display,booked,serviceBooked,receipts:receipt,exactReceipts:exact.length,confirmedReceipts:blocked?0:confirmed.length,conflicts:conflict.length+(walletMismatch?1:0)+(walletHeld?1:0),walletMatched,refundCandidates,review:status};
  });
 }
 // Persist only normalized order evidence. Never retain raw file contents,

@@ -1213,6 +1213,7 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.ok(nodes.get('autoDeltaLastCheck').textContent.includes('最終確認'));
  // v99: durable official order references, without any financial posting.
  c.LedgerExportImport=require('../app/src/main/assets/ledger-export-import.js');
+ c.LedgerServiceReconcile=require('../app/src/main/assets/ledger-service-reconcile.js');
  c.LedgerProjectionAudit=require('../app/src/main/assets/ledger-projection-audit.js');
  c.referenceResult=await c.LedgerExportImport.google([JSON.stringify([{orderHistory:{orderId:'GPA.1111-2222-3333-44444',creationTime:'2026-12-20T01:00:00Z',lineItem:[{doc:{title:'テスト注文'},quantity:'1'}],totalPrice:'¥777',refundAmount:'¥0'}}])],require('node:crypto').webcrypto);
  run("switchTab('data');clearStatementPreview();clearDeltaPreview();");

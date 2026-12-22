@@ -28,5 +28,34 @@ function notice(service,overrides={}){
  await assert.rejects(P.prepare(s,'PayPay','2026-12',crypto));
  await assert.rejects(P.prepare(s,'Amazon','2026-13',crypto));
  const empty=await P.prepare(s,'Amazon','2026-11',crypto);assert.equal(empty.incoming.length,0);
+ // Six-service review: similar amounts of unrelated services never prove settlement.
+ const payment=(service,i,extra={})=>notice(service,{id:i.toString(16).padStart(64,'0'),event:'支払い',details:{date:'2026-12-20',dateBasis:'取引日',gmailReceiptHash:(100+i).toString(16).padStart(64,'0')},...extra});
+ const records=P.PAYMENT_SERVICES.map((service,i)=>payment(service,i+1));
+ const ledger=(id,service,extra={})=>({id,payment:service,kind:'expense',date:'2026-12-20',amount:500,category:'その他',...extra});
+ const payments={notificationRecords:records,entries:[ledger('other','楽天ペイ')]};
+ const before=JSON.stringify(payments);
+ for(const service of P.PAYMENT_SERVICES)assert.equal(P.reviewPayments(payments)[service].missing,1,service);
+ assert.equal(JSON.stringify(payments),before);
+ const candidates={...payments,entries:[...payments.entries,...P.PAYMENT_SERVICES.map((service,i)=>ledger('row'+i,service,service==='Paidy'?{category:'Paidy'}:{}))]};
+ for(const service of P.PAYMENT_SERVICES)assert.equal(P.reviewPayments(candidates)[service].rows[0].status,'candidate',service);
+ const transfer={...payments,entries:[ledger('transfer','PayPay',{transferId:'x'}),ledger('charge','Google Play',{walletMode:'cash-charge'}),ledger('purchase','Paidy',{items:[{name:'仮商品'}]})]};
+ for(const service of ['PayPay','Google Play','Paidy'])assert.equal(P.reviewPayments(transfer)[service].missing,1,service);
+ const next={...payments,entries:[ledger('next','Uber Eats',{date:'2026-12-21'})]};
+ assert.equal(P.reviewPayments(next)['Uber Eats'].rows[0].status,'date-difference');
+ const repeated={...candidates,notificationRecords:[...records,payment('PayPay',12)]};
+ assert(P.reviewPayments(repeated).PayPay.rows.every(r=>r.status==='ambiguous'));
+ const refundState={notificationRecords:[payment('メルペイ',13,{event:'返金',details:{date:'2026-12-20',dateBasis:'返金日'}})],entries:[ledger('p','メルペイ')]};
+ assert.equal(P.reviewPayments(refundState)['メルペイ'].rows[0].status,'missing');
+ refundState.entries.push(ledger('refund','メルペイ',{kind:'income',category:'返金'}));
+ assert.equal(P.reviewPayments(refundState)['メルペイ'].rows[0].status,'candidate');
+ for(const [event,status] of [['注文','order-reference'],['請求・支払予定','bill-reference'],['チャージ','nonpayment-reference'],['ポイント','nonpayment-reference']]){
+  const q=P.reviewPayments({notificationRecords:[payment('Paidy',15,{event})]});
+  assert.equal(q.Paidy.rows[0].status,status);assert.equal(q.Paidy.missing,0);
+ }
+ const noDate=P.reviewPayments({notificationRecords:[payment('Amazon',16,{details:{}})]});
+ assert.equal(noDate.Amazon.rows[0].status,'details-needed');
+ const N=require('../app/src/main/assets/ledger-notifications.js');
+ assert(N.reconcile(s).matched.has(s.notificationRecords[0].id)); // Amazon amount, not combined Paidy amount
+ console.log('PASS: six-service review, same-service exclusive candidates, transfers excluded, distinct orders/bills/charges, refunds, no ledger mutation');
  console.log('PASS: all five real-source adapters, canonical Amazon order scope, Paidy distinct identity, wallet proof, no inferred date, no raw IDs or ledger mutation');
 })().catch(e=>{console.error(e);process.exit(1)});

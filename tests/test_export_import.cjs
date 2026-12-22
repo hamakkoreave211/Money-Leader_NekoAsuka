@@ -35,7 +35,8 @@ const line=(date,item,id=uuid,price=1000)=>['試験店舗',date,'completed',item
  const uberOrder={...exact,id:'d'.repeat(64),service:'Uber Eats',event:'注文',details:{...exact.details,gmailReceiptHash:u.rows[0].receiptHashes['注文']}};
  assert.equal(I.compare(u,{notificationRecords:[uberOrder]})[0].confirmedReceipts,1);
  assert.equal(I.compare(u,{notificationRecords:[{...uberOrder,event:'支払い'}]})[0].confirmedReceipts,0);
- const pp=I.compare(g,{paypayTransactions:[{date:'2026-10-01',type:'支払い',out:1000,inc:0}]})[0];assert.equal(pp.booked,1);
+ const pp=I.compare(g,{paypayTransactions:[{date:'2026-10-01',type:'支払い',out:1000,inc:0}]})[0];assert.equal(pp.booked,1);assert.equal(pp.serviceBooked,0);assert.match(pp.review,/同額支出候補/);
+ const sameService=I.compare(g,{entries:[{kind:'expense',date:'2026-10-01',amount:1000,payment:'Google Play'}]})[0];assert.equal(sameService.serviceBooked,1);assert.match(sameService.review,/同サービス/);
  assert.equal(result[0].receipts,1);assert.equal(JSON.stringify(state),frozen);assert.match(result[1].review,/返金/);
  const save=I.mergeReferences(undefined,g);assert.equal(save.added,2);assert.equal(save.changed,true);
  assert(I.validReferences(JSON.parse(JSON.stringify(save.rows))));
@@ -73,6 +74,12 @@ const line=(date,item,id=uuid,price=1000)=>['試験店舗',date,'completed',item
  const uberPay={...uberOrder,event:'支払い',details:{...uberOrder.details,gmailReceiptHash:u.rows[0].paymentIdCandidate,dateBasis:'取引日'}};
  assert.equal(I.compare(u,{notificationRecords:[uberPay]})[0].confirmedReceipts,1);
  assert.equal(I.compare(u,{notificationRecords:[uberPay]})[0].walletMatched,false);
+ const review=require('../app/src/main/assets/ledger-service-reconcile.js').reviewPayments;
+ const uberState={officialExportReferences:u.rows,notificationRecords:[uberOrder,uberPay]};
+ const uq=review(uberState)['Uber Eats'];assert.equal(uq.rows.length,1);assert.equal(uq.missing,1);
+ assert.equal(review({...uberState,notificationRecords:[uberOrder,{...uberPay,amount:1100}]})['Uber Eats'].rows[0].status,'conflict');
+ assert.equal(review({...uberState,entries:[{id:'uber',payment:'Uber Eats',kind:'expense',date:'2026-10-01',amount:1000}]})['Uber Eats'].rows[0].status,'candidate');
+ assert.equal(review({...uberState,officialExportReferences:[{...u.rows[0],providerStatus:'canceled'}]})['Uber Eats'].rows[0].status,'order-reference');
  assert(!Object.hasOwn(I.referenceRows(a.rows,{},'2026-10')[0],'walletIdCandidate'));
  assert.equal(I.referenceRows(a.rows,{},'2026-09').length,0);
  assert(!I.validReferences([{...g.rows[0],walletIdCandidate:'raw id'}]));
