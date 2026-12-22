@@ -34,8 +34,29 @@ const expr="JSON.stringify(statementRange(fixture,'2026-01','2026-12'))";
 const before=JSON.stringify(fixture),result=a.run(expr),newMs=median(()=>a.run(expr));
 assert.equal(JSON.stringify(fixture),before);
 const R=require(path.join(assets,'ledger-projection-audit.js'));assert.deepEqual(R.inspectCompact(JSON.parse(result)).failures,[]);
-if(process.env.BASELINE_ASSETS){const base=runtime(path.resolve(process.env.BASELINE_ASSETS));base.c.fixture=fixture;assert.equal(base.run(expr),result,'projection changed');const oldMs=median(()=>base.run(expr));console.log('12-month report (synthetic, ms): before '+oldMs.toFixed(1)+' / after '+newMs.toFixed(1)+'; exact JSON match')}
+if(process.env.BASELINE_ASSETS){const base=runtime(path.resolve(process.env.BASELINE_ASSETS));base.c.fixture=fixture;assert.equal(base.run(expr),result,'projection changed');base.run(expr);a.run(expr);const oldTimes=[],newTimes=[],measure=(r,ts)=>{const start=performance.now();r.run(expr);ts.push(performance.now()-start)};for(let i=0;i<5;i++){if(i%2){measure(base,oldTimes);measure(a,newTimes)}else{measure(a,newTimes);measure(base,oldTimes)}}const middle=ts=>ts.sort((a,b)=>a-b)[2];console.log('12-month report (synthetic, alternating warmed runs, ms): before '+middle(oldTimes).toFixed(1)+' / after '+middle(newTimes).toFixed(1)+'; exact JSON match')}
 a.run("fixture.entries[0].amount+=1");assert.notEqual(a.run(expr),result,'stale result after edit');a.run("fixture.entries[0].amount-=1");assert.equal(a.run(expr),result,'stale result after restore');
 assert.equal(a.run("ledgerReadScope"),null);assert.throws(()=>a.run("withLedgerReadScope(()=>{throw Error('test')})"));assert.equal(a.run("ledgerReadScope"),null);
 console.log('PayPay candidate search (synthetic, ms): before '+legacyMs.toFixed(1)+' / after '+indexedMs.toFixed(1)+'; '+legacyCount+' equal matches');
 console.log('PASS: 5000 cash, 300 bank, 2000 PayPay transactions, valid fixture, no state mutation, exact candidates, fresh projection and exception cleanup');
+// Batched layout: all reads in a frame occur before any width writes; removed
+// nodes are ignored; the original formula is applied again after fonts settle.
+const frames=[],readyCallbacks=[],events=[];
+a.c.requestAnimationFrame=f=>{frames.push(f)};
+a.c.document.fonts={ready:{then:f=>{readyCallbacks.push(f)}}};
+const items=Array.from({length:1000},(_,i)=>{
+ const badge={isConnected:i!==999,get clientWidth(){events.push('read');return 125}};
+ let transform='';const caption={get offsetWidth(){events.push('read');return 75},style:{get transform(){return transform},set transform(v){events.push('write');transform=v}}};return {badge,caption};
+});
+a.c.fitItems=items;a.run('for(const {badge,caption} of fitItems)queueBadgeFit(badge,caption)');
+assert.equal(frames.length,1);assert.equal(readyCallbacks.length,1);frames.shift()();
+assert.equal(events.filter(x=>x==='read').length,1998);assert.equal(events.filter(x=>x==='write').length,999);
+assert.equal(events.indexOf('write'),1998);assert.equal(items[0].caption.style.transform,'scaleX('+Math.min(2.15,(125-9)/75)+')');assert.equal(items.at(-1).caption.style.transform,'');
+events.length=0;readyCallbacks.shift()();assert.equal(frames.length,1);frames.shift()();assert.equal(events.indexOf('write'),1998);
+assert.equal(a.run('badgeFitQueue.size+badgeFontQueue.size'),0);
+assert.equal(a.run("withLedgerReadScope(()=>merchantParts('KATO')===merchantParts('KATO'))"),true);
+assert.equal(a.run('ledgerReadScope'),null);
+assert.equal(a.run("withLedgerReadScope(()=>{for(let i=0;i<600;i++)merchantParts('店舗'+i);return ledgerReadScope.merchants.size})"),512);
+const flows=a.run("JSON.stringify(Array.from({length:12},(_,i)=>{const m='2026-'+String(i+1).padStart(2,'0'),x=accounting(fixture,m),y=accounting(fixture,m,true);const f=a=>[a.flowRows,[...a.totals.income],[...a.totals.expense],[...a.pp.held]];return JSON.stringify(f(x))===JSON.stringify(f(y))}))");
+assert(JSON.parse(flows).every(Boolean),'full and flow-only projection differs');
+console.log('PASS: 1000 badge measurements batched into one frame/one fonts callback, exact original scaling, disconnected node cleanup, bounded merchant memoization, identical full/flow-only totals across 12 months');
