@@ -797,23 +797,36 @@ body,button,input,select,textarea,option,dialog,dialog pre,code,summary,output{f
 @media(max-width:340px){#pageTurn.financial-page-turn{grid-template-columns:27px minmax(0,1fr) 27px;gap:2px}#pageTurn.financial-page-turn button{height:28px}#pageTitle.financial-page-title{font-size:14px;gap:2px}.report-ja-title{font-size:10px}}
 @media print{.support-chart-block{break-inside:avoid}.support-comparison{break-before:auto}}
 
-/* Ver.1.0.112: sketch-based report and navigation. */
-#pageTitle.financial-page-title{font-size:clamp(16px,5.1vw,30px);font-weight:900;gap:3px;font-style:normal}
-#pageTitle .report-ja-title{font-size:clamp(10px,2.8vw,16px);font-weight:800}
-#report .report-overview{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:stretch;gap:8px}
-#report .report-kpis{align-content:center;gap:14px;padding:6px 2px}
-#report .report-kpi-line{font-size:clamp(13px,4vw,21px);gap:3px;font-weight:900}
-#report .report-kpi-line strong{font-size:clamp(13px,4.1vw,23px);font-weight:900;letter-spacing:-.05em;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:right}
-#report .overview-balance,#report .report-balance .statement-chart{border:0;background:#fff3cf;border-radius:5px;margin:0;padding:8px;box-shadow:none}
-#report .overview-balance{grid-template-columns:minmax(0,1fr);gap:6px;border-left:1px solid #d8c392}
-#report .report-balance .statement-chart{grid-template-columns:minmax(82px,.9fr) minmax(0,1.35fr)}
-#report .report-overview .statement-pie-center,#report .report-balance .statement-pie-center{font-size:clamp(11px,3.4vw,16px);font-weight:900;background:#fffefa;overflow-wrap:anywhere}
-#report .report-overview .statement-pie-center .muted,#report .report-balance .statement-pie-center .muted{font-size:inherit;color:#352622;font-weight:900}
-#report .report-overview .statement-legend,#report .report-balance .statement-legend{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;text-align:center}
-#report .report-overview .statement-legend-row,#report .report-balance .statement-legend-row{display:grid;grid-template-columns:10px minmax(0,1fr);justify-items:center;gap:3px;font-size:clamp(11px,3.4vw,16px);font-weight:900}
-#report .report-overview .statement-legend-row strong,#report .report-balance .statement-legend-row strong{font-weight:900;white-space:normal;overflow-wrap:anywhere;text-align:center;grid-column:1/-1}
-#report .report-overview .statement-legend-row .muted,#report .report-balance .statement-legend-row .muted{grid-column:1/-1;min-width:0;text-align:center;font-size:inherit;color:#51402c;font-weight:800}
+/* Ver.1.0.113: one wide balance chart, centered legends and framed heading. */
+#pageTitle.financial-page-title{display:flex;flex-direction:column;align-items:stretch;gap:4px;white-space:normal;font-style:normal;text-align:center;font-weight:900}
+#pageTitle .report-en-title,#pageTitle .report-ja-title{display:block;border:3px solid currentColor;border-radius:3px;padding:4px 1px;font-weight:900;-webkit-text-stroke:.65px currentColor;line-height:1.18;overflow-wrap:normal}
+#pageTitle .report-en-title{font-size:clamp(19px,6vw,38px)}
+#pageTitle .report-ja-title{font-size:clamp(15px,4.6vw,29px)}
+#report .report-overview{display:grid;grid-template-columns:fit-content(44%) minmax(0,1fr);align-items:stretch;gap:5px;padding:7px}
+#report .report-kpis{align-content:center;gap:14px;padding:6px 4px 6px 0;max-width:100%}
+#report .report-kpi-line{font-size:clamp(12px,3.5vw,20px);gap:4px;font-weight:900}
+#report .report-kpi-line strong{font-size:clamp(12px,3.5vw,21px);font-weight:900;letter-spacing:-.04em;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:right}
+#report .overview-balance{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;border:0;border-left:1px solid #d8c392;background:#fff3cf;border-radius:5px;margin:0;padding:6px;box-shadow:none}
+#report .overview-balance h3{font-size:clamp(14px,4.1vw,23px);font-weight:900}
+#report .overview-balance .statement-pie{width:min(100%,220px)}
+#report .overview-balance .statement-pie-center{font-size:clamp(12px,3.6vw,18px);font-weight:900;background:#fffefa;overflow-wrap:anywhere}
+#report .overview-balance .statement-pie-center .muted{font-size:inherit;color:#352622;font-weight:900}
+#report .overview-balance .statement-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 3px}
+#report .statement-legend-row,#report .report-compact .spending-legend-grid .statement-legend-row{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;font-size:clamp(14px,4.2vw,20px);font-weight:900;text-align:center;min-width:0;line-height:1.25;overflow-wrap:anywhere}
+#report .statement-legend-label{display:flex;justify-content:center;align-items:center;gap:3px;max-width:100%;font-weight:900;-webkit-text-stroke:.25px currentColor}
+#report .statement-legend-label .statement-swatch{width:12px;height:12px;flex:0 0 12px;margin:0}
+#report .statement-legend-row strong,#report .statement-legend-row .muted{font-size:inherit;font-weight:900;text-align:center;white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%}
+#report .statement-legend-row .muted{color:#51402c}
 #report .report-spending .statement-chart{border:0;margin:0;padding:2px}
+#report .report-spending .statement-legend{justify-items:center;justify-content:center}
+#report .report-spending .statement-legend-row{width:100%}
+.support-item-list{display:grid;gap:8px;margin:8px 0}
+.support-item-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto;align-items:end;gap:5px;border:1px solid #d6bb78;border-radius:5px;padding:6px}
+.support-item-row label,.support-item-row input,.support-item-row button{margin:0;min-width:0}
+.support-item-row input{width:100%;padding:7px;font-size:16px}
+.support-item-row button{width:auto;padding:7px;font-size:14px;min-height:42px}
+.support-bar-track{height:17px}.support-bar-caption{font-size:16px;font-weight:900}
+@media(max-width:340px){#report .report-kpi-line{flex-direction:column;align-items:flex-end;gap:0}#report .report-kpis{gap:7px}#report .statement-legend-row{font-size:14px}}
 .support-schedule{background:#fff3cf;padding:10px;border:1px solid #d6bb78;border-radius:6px}
 .support-setting-line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .support-extra{margin:3px 0 9px;text-align:right;color:#685032;font-size:.85em}
@@ -1419,21 +1432,37 @@ function bankOrderForDisplay(opening,rows){
  }
  return {rows:ordered,reviewDays};
 }
-function validSupportPlan(p){return !!p&&validDate(p.date)&&[p.life,p.hair,p.total].every(n=>Number.isSafeInteger(n)&&n>=0)&&p.life>0&&p.total===p.life+p.hair&&(p.actualCashNet===undefined||Number.isSafeInteger(p.actualCashNet)&&Math.abs(p.actualCashNet)<=999999999)}
+function supportItems(p){return p.items??[{category:'生活費',amount:p.life},{category:'散髪代',amount:p.hair}]}
+function supportFromItems(base,items){const sum=category=>items.reduce((n,r)=>n+(!category||r.category===category?r.amount:0),0);return {...base,items,life:sum('生活費'),hair:sum('散髪代'),total:sum()}}
+function validSupportPlan(p){if(!p||!validDate(p.date)||![p.life,p.hair,p.total].every(n=>Number.isSafeInteger(n)&&n>=0)||p.total<=0||p.actualCashNet!==undefined&&(!Number.isSafeInteger(p.actualCashNet)||Math.abs(p.actualCashNet)>999999999))return false;
+ if(p.items===undefined)return p.life>0&&p.total===p.life+p.hair;
+ if(p.total>999999999||!Array.isArray(p.items)||!p.items.length||p.items.length>100||!p.items.every(r=>r&&typeof r.category==='string'&&r.category.trim()===r.category&&r.category.length>0&&r.category.length<=100&&!/[\r\n]/.test(r.category)&&Number.isSafeInteger(r.amount)&&r.amount>=0&&r.amount<=999999999))return false;
+ const sums=supportFromItems({},p.items);return sums.life===p.life&&sums.hair===p.hair&&sums.total===p.total}
 function validSupportPlans(ps){return ps===undefined||Array.isArray(ps)&&ps.every(validSupportPlan)&&new Set(ps.map(p=>p.date)).size===ps.length}
-function supportPlanChange(ps,p){if(!validSupportPlan(p))return {kind:'invalid'};const old=ps.find(x=>x.date===p.date);if(old&&old.life===p.life&&old.hair===p.hair&&old.total===p.total&&old.actualCashNet===p.actualCashNet)return {kind:'duplicate'};return {kind:old?'replace':'add',plans:[...ps.filter(x=>x.date!==p.date),p].sort((a,b)=>a.date.localeCompare(b.date))}}
+function supportPlanSame(a,b){return a.total===b.total&&a.actualCashNet===b.actualCashNet&&JSON.stringify(supportItems(a).filter(r=>r.amount))===JSON.stringify(supportItems(b).filter(r=>r.amount))}
+function supportPlanChange(ps,p){if(!validSupportPlan(p))return {kind:'invalid'};const old=ps.find(x=>x.date===p.date);if(old&&supportPlanSame(old,p))return {kind:'duplicate'};return {kind:old?'replace':'add',plans:[...ps.filter(x=>x.date!==p.date),p].sort((a,b)=>a.date.localeCompare(b.date))}}
+function supportSummary(items){return items.map(r=>r.category+' '+yen(r.amount)).join(' ／ ')}
 function saveSupportPlan(p){const previous=(state.supportPlans||[]).find(x=>x.date===p.date);if(previous?.actualCashNet!==undefined&&!Object.prototype.hasOwnProperty.call(p,'actualCashNet'))p={...p,actualCashNet:previous.actualCashNet};if((state.bankEntries||[]).some(e=>e.supportSource&&e.date===p.date)){alert('照合済みの支援予定は変更できません。');return false}if(supportNoteConflicts(p,state).length&&!confirm('同日同額の家計簿照合済み出金があります。内訳は変更せず、競合する支援予定として保存しますか？'))return false;const r=supportPlanChange(state.supportPlans||[],p);if(r.kind==='invalid'||r.kind==='duplicate'){alert(r.kind==='duplicate'?'同じ支援予定が登録済みです。':'日付・内訳・合計を確認してください。');return false}if(!confirm(r.kind==='replace'?'同日の登録済み予定を置換しますか？':'原本と照合済みの支援予定を保存しますか？'))return false;return commit({...state,supportPlans:r.plans})}
 function repaymentLinked(e,s){return Object.values(s.paidyLinks||{}).some(x=>x.entryId===e.id||(x.entryIds||[]).includes(e.id))}
 function supportNoteConflicts(p,s){const ids=new Set((s.bankAccounts||[]).filter(a=>a.manager==='社協管理').map(a=>a.id));return (s.bankEntries||[]).filter(e=>ids.has(e.accountId)&&e.kind==='expense'&&e.date===p.date&&e.noteSource&&(e.amount===p.total||e.reconcileOriginal?.amount===p.total))}
 function supportBankCandidates(p,s){if(supportNoteConflicts(p,s).length)return [];const ids=new Set((s.bankAccounts||[]).filter(a=>a.manager==='社協管理').map(a=>a.id));return (s.bankEntries||[]).filter(e=>ids.has(e.accountId)&&e.date===p.date&&e.kind==='expense'&&!repaymentLinked(e,s)&&!e.noteSource&&!e.transferId&&!e.supportSource&&!e.purchaseLink&&e.amount===p.total&&(!e.memo||/^(?:出金|払戻|ATM|出金\(.*ATM\)|\d+)$/.test(e.memo))&&(!e.category||['その他','現金振替'].includes(e.category)))}
-function supportBankConfirm(p,s,id){const rows=supportBankCandidates(p,s),plan=(s.supportPlans||[]).find(x=>x.date===p.date);if(!validSupportPlan(p)||!plan||plan.life!==p.life||plan.hair!==p.hair||rows.length!==1||rows[0].id!==id)return null;const e=rows[0];if((s.entries||[]).some(x=>x.date===p.date&&((x.kind==='income'&&[p.life,p.total].includes(x.amount))||(x.kind==='expense'&&p.hair>0&&x.amount===p.hair))))return null;const parts=[{...e,category:'現金振替',memo:'出金(生活費)',amount:p.life,supportSource:e.id,reconcileOriginal:{...e}}];if(p.hair)parts.push({...e,id:e.id+'-support-hair',category:'その他',memo:'出金(散髪代)',amount:p.hair,supportSource:e.id});if(parts.some(x=>(s.bankEntries||[]).some(y=>y.id===x.id&&y.id!==e.id)))return null;return {...s,bankEntries:s.bankEntries.flatMap(x=>x.id===id?parts:[x])}}
-function supportBankPreview(p){bankDialog('支援予定と通帳の照合',(f,d)=>{const rows=supportBankCandidates(p,state),conflicts=supportNoteConflicts(p,state);if(conflicts.length)f.append(el('p','家計簿照合済みの同日同額出金と競合しています。原本確認が必要です。既存内訳は変更しません。'));f.append(el('p',p.date+' ／ '+yen(p.total)),el('p','出金(生活費) '+yen(p.life)+' ／ 出金(散髪代) '+yen(p.hair)),el('p',rows.length===1?'一致候補1件：原本確認が必要です。':rows.length?'複数候補：自動確定しません。':'一致候補なし。社協管理口座・日付・金額を確認してください。'));for(const e of rows)f.append(el('p',(state.bankAccounts.find(a=>a.id===e.accountId)?.name||'')+' ／ '+e.date+' ／ '+yen(e.amount)+' ／ '+e.memo));if(rows.length===1)f.append(button('内訳を確定',()=>{const next=supportBankConfirm(p,state,rows[0].id);if(!next)return alert('既存現金明細との重複候補、または照合条件の変更があります。確認してください。');if(confirm('原本を確認しましたか？ 生活費のみ現金振替、散髪代は口座支出として登録します。口座残高は変わりません。')&&commit(next))d.close()}));f.append(el('p',/* 生活費は現金振替、散髪代は口座支出。既存の現金明細に重複候補があれば確定を停止します。 */ '生活費：振替／散髪代：支出','muted'))})}
-function supportPlanList(){bankDialog('登録済み支援予定',(f,d)=>{const ps=state.supportPlans||[];if(!ps.length)f.append(el('p','登録済み予定はありません。'));for(const p of ps){const row=el('div',undefined,'card');row.append(el('strong',p.date+' ／ '+yen(p.total)),el('p','出金(生活費) '+yen(p.life)+' ／ 出金(散髪代) '+yen(p.hair)),...(p.actualCashNet===undefined?[]:[el('p','実際の収支（現金・実店舗） '+netYen(p.actualCashNet))]),button('通帳照合',()=>{d.close();supportBankPreview(p)}),button('編集',()=>{d.close();supportPaperPanel(p)}),button('削除',()=>{if((state.bankEntries||[]).some(e=>e.supportSource&&e.date===p.date))return alert('照合済みの支援予定は削除できません。');if(confirm('この支援予定を削除しますか？')&&commit({...state,supportPlans:(state.supportPlans||[]).filter(x=>x.date!==p.date)})){d.close();supportPlanList()}}));f.append(row)}})}
-function supportPaperPanel(existing){bankDialog('支援予定の登録',(f,d)=>{const date=bankField(f,'支援日','date',existing?.date||today()),life=bankField(f,'生活費（¥）','number',existing?.life??''),hair=bankField(f,'散髪代（¥）','number',existing?.hair??0),total=bankField(f,'合計（¥）','number',existing?.total??'');if(existing)date.readOnly=true;
- life.min='1';hair.min=total.min='0';life.step=hair.step=total.step='1';
- const update=()=>{const l=Number(life.value),h=Number(hair.value||0);total.value=life.value&&Number.isSafeInteger(l)&&l>0&&Number.isSafeInteger(h)&&h>=0&&Number.isSafeInteger(l+h)?String(l+h):''};
- life.oninput=hair.oninput=update;
- f.append(button('支援予定を保存',()=>{if(!life.value||!total.value)return alert('生活費と合計を入力してください。');if(saveSupportPlan({...existing,date:date.value,life:Number(life.value),hair:Number(hair.value),total:Number(total.value)}))d.close()}))})}
+function supportBankConfirm(p,s,id){const rows=supportBankCandidates(p,s),plan=(s.supportPlans||[]).find(x=>x.date===p.date);if(!validSupportPlan(p)||!plan||!supportPlanSame(plan,p)||rows.length!==1||rows[0].id!==id)return null;
+ const e=rows[0],items=supportItems(p).filter(r=>r.amount>0),groups=new Map();for(const r of items)groups.set(r.category,(groups.get(r.category)||0)+r.amount);
+ if((s.entries||[]).some(x=>x.date===p.date&&(x.kind==='income'&&[p.life,p.total].includes(x.amount)||x.kind==='expense'&&items.some(r=>r.category!=='生活費'&&r.amount===x.amount)||x.kind==='expense'&&[...groups].some(([k,v])=>k!=='生活費'&&v===x.amount))))return null;
+ const registered=new Set((s.categories||cats).expense),parts=[...groups].map(([name,amount],i)=>{const category=name==='生活費'?'現金振替':name==='散髪代'&&!registered.has(name)?'その他':registered.has(name)&&!excludedFlow(name)?name:'その他';const part={...e,id:i?e.id+'-support-'+(name==='散髪代'?'hair':i):e.id,category,memo:'出金('+name+')',amount,supportSource:e.id};if(i===0)part.reconcileOriginal={...e};else{delete part.reconcileOriginal;delete part.documentEvidence}if(i!==groups.size-1)delete part.passbookBalance; if(category==='その他'&&name!=='散髪代'&&name!=='その他')part.bankImportUnclassified=true;else delete part.bankImportUnclassified;return part});
+ if(parts.some(x=>(s.bankEntries||[]).some(y=>y.id===x.id&&y.id!==e.id)))return null;return {...s,bankEntries:s.bankEntries.flatMap(x=>x.id===id?parts:[x])}}
+function supportBankPreview(p){bankDialog('支援予定と通帳の照合',(f,d)=>{const rows=supportBankCandidates(p,state),conflicts=supportNoteConflicts(p,state);if(conflicts.length)f.append(el('p','家計簿照合済みの同日同額出金と競合しています。原本確認が必要です。既存内訳は変更しません。'));f.append(el('p',p.date+' ／ '+yen(p.total)),el('p',supportSummary(supportItems(p))),el('p',rows.length===1?'一致候補1件：原本確認が必要です。':rows.length?'複数候補：自動確定しません。':'一致候補なし。社協管理口座・日付・金額を確認してください。'));for(const e of rows)f.append(el('p',(state.bankAccounts.find(a=>a.id===e.accountId)?.name||'')+' ／ '+e.date+' ／ '+yen(e.amount)+' ／ '+e.memo));if(rows.length===1)f.append(button('内訳を確定',()=>{const next=supportBankConfirm(p,state,rows[0].id);if(!next)return alert('既存現金明細との重複候補、または照合条件の変更があります。確認してください。');if(confirm('原本を確認しましたか？ 生活費のみ現金振替、その他の内訳は口座支出として登録します。未登録科目は要確認とします。口座残高は変わりません。')&&commit(next))d.close()}));f.append(el('p',/* 生活費は現金振替、散髪代は口座支出。既存の現金明細に重複候補があれば確定を停止します。 */ '生活費：振替／その他の内訳：支出','muted'))})}
+function supportPlanList(){bankDialog('登録済み支援予定',(f,d)=>{const ps=state.supportPlans||[];if(!ps.length)f.append(el('p','登録済み予定はありません。'));for(const p of ps){const row=el('div',undefined,'card');row.append(el('strong',p.date+' ／ '+yen(p.total)),el('p',supportSummary(supportItems(p))),...(p.actualCashNet===undefined?[]:[el('p','実際の収支（現金・実店舗） '+netYen(p.actualCashNet))]),button('通帳照合',()=>{d.close();supportBankPreview(p)}),button('編集',()=>{d.close();supportPaperPanel(p)}),button('削除',()=>{if((state.bankEntries||[]).some(e=>e.supportSource&&e.date===p.date))return alert('照合済みの支援予定は削除できません。');if(confirm('この支援予定を削除しますか？')&&commit({...state,supportPlans:(state.supportPlans||[]).filter(x=>x.date!==p.date)})){d.close();supportPlanList()}}));f.append(row)}})}
+function supportPaperPanel(existing){bankDialog('支援予定の登録',(f,d)=>{
+ const date=bankField(f,'支援日','date',existing?.date||today());if(existing)date.readOnly=true;
+ const list=el('div',undefined,'support-item-list'),rows=[],choices=el('datalist');choices.id='supportCategoryChoices';for(const name of new Set(['生活費','散髪代',...activeCats().expense]))choices.append(option(name,name));f.append(choices,list);
+ const total=el('input');total.type='number';total.readOnly=true;total.id='supportItemsTotal';
+ const read=()=>rows.map(({name,amount})=>({category:name.value.trim(),amount:String(amount.value).trim()===''?0:Number(amount.value)}));
+ const update=()=>{const items=read();total.value=items.every(r=>Number.isSafeInteger(r.amount)&&r.amount>=0)?String(items.reduce((n,r)=>n+r.amount,0)):''};
+ function add(item){if(rows.length>=100)return alert('内訳は100項目までです。');const row=el('div',undefined,'support-item-row'),name=bankField(row,'勘定科目','text',item.category),amount=bankField(row,'金額（¥）','number',String(item.amount));name.setAttribute('list',choices.id);name.maxLength=100;name.placeholder='勘定科目を入力';amount.min='0';amount.max='999999999';amount.step='1';name.oninput=amount.oninput=update;const r={row,name,amount};rows.push(r);row.append(button('削除',()=>{rows.splice(rows.indexOf(r),1);list.replaceChildren(...rows.map(x=>x.row));update()}));list.append(row);update()}
+ for(const item of existing?supportItems(existing):[{category:'生活費',amount:''},{category:'散髪代',amount:0}])add(item);
+ const addButton=button('＋ 項目を追加',()=>add({category:'',amount:''}));addButton.id='supportAddItem';f.append(addButton);const label=el('label','合計（¥）');label.append(total);f.append(label);
+ f.append(button('支援予定を保存',()=>{const next=supportFromItems({...existing,date:date.value},read());if(!validSupportPlan(next))return alert('支援日・勘定科目・金額を確認してください。');if(saveSupportPlan(next))d.close()}))})}
 function validATMAliases(v){return v==null||typeof v==='object'&&!Array.isArray(v)&&Object.entries(v).every(([k,name])=>/^(?:\d{3}|\d{5,6})$/.test(k)&&typeof name==='string'&&!!name.trim()&&name.length<=80)}
 function atmAliasesDialog(a){
   bankDialog('ATM確認済み番号の管理',(f,d)=>{
@@ -1801,7 +1830,7 @@ function generalLedgerRows(rows){
 function renderAccounts(){const root=$('accounts'),{root:controls,yearly,period}=ledgerPeriodControls({mode:accountingMode,year:accountingYear,month:accountingMonth},next=>{accountingMode=next.mode;accountingYear=next.year;accountingMonth=next.month;renderAccounts()}),a=accounting(state,period);root.replaceChildren(controls,el('p',(yearly?period+'年（1月〜12月）・年末時点。':'月末時点。')+'振替は元帳に両側を表示し損益から除外。自動判定できない科目は「その他」の収支に計上。初期残高は資産・繰越にのみ計上し、収支には含めません。口座残高は確認済み通帳残高を優先し、差額は収支に計上しません。PayPay支払額（ポイント含む）は収支に計上します。Amazon注文額は支払と別集計。開始残高が未確認の場合、PayPay公式明細の期間増減を総資産に加算しません。未払金は予定からの参考値です。','muted'));if(a.unknownAuto.size)root.append(el('p','残高未確認（資産集計外）：'+[...a.unknownAuto].join('・'),'muted'));if(historicalWalletBalanceUnknown(state,accountingEnd(period)))root.append(el('p','Google Playの当時の残高・チャージは未照合のため資産に含めません。確認済み支出のみ計上。','muted'));function table(title,headers,rows){let w=el('div',undefined,'ledger-scroll'),t=el('table',undefined,'ledger-table'+(headers.includes('内訳')?' general-ledger':title.startsWith('収支計算書')?' income-statement':'')),h=el('tr');for(let x of headers)h.append(el('th',x));t.append(h);for(let x of rows){let kind=x.kind||'',r=el('tr',undefined,x.excluded?'entry-excluded':kind==='reward'?'entry-reward':kind==='income'?'entry-income':kind==='expense'?'entry-expense':kind==='total'?'account-total':kind==='net'?'account-net':'');const span=headers.includes('内訳')&&['total','net'].includes(kind)?bookFooterLabelSpan(headers):0;if(span)r.append(bookTotalCell(x,headers).td);for(const [i,v] of (Array.isArray(x)?x:x.values).entries()){if(i<span)continue;const numeric=typeof v==='number'||['金額','入金','出金'].includes(headers[i]),expenseTotal=kind==='total'&&numeric&&(headers[i]==='出金'||x.values[0]==='支出合計'),signed=typeof v==='number'&&(kind==='net'||v<0),color=x.excluded||kind==='reward'?'account-green':kind==='expense'?'account-red':kind==='income'?'account-blue':expenseTotal?'account-red':signed?(v<0?'account-red':'account-blue'):headers[i]==='入金'&&v!==''||(kind==='total'&&i===1&&x.values[0]==='収入合計')?'account-blue':'';const cellText=typeof v==='number'?(kind==='net'&&x.flow?netYen(v):ledgerYen(v)):String(v),cls=[headers[i]==='内訳'?'account-memo':'',headers[i]==='科目'||headers[i]==='勘定科目'||headers[i]==='区分'?'category-cell':headers[i]==='口座'?'account-cell':headers[i]==='日付'?'book-date':'',numeric?'num':'',color].join(' ');r.append(headers[i]==='内訳'?detailCell(cellText,cls):!numeric&&['科目','口座','区分'].includes(headers[i])?ledgerServiceCell(cellText,cls):el('td',cellText,cls))}if(x.editRef)bindLedgerEdit(r,()=>openLedgerRef(x.editRef));t.append(r)}w.append(t);root.append(el('h3',title),w)}const total=(label,value)=>({kind:'total',values:[label,value]});const netRow=(label,value,flow=true)=>({kind:'net',flow,values:[label,value]});table('貸借対照表（参考）',['区分','金額'],[...a.assets.map(([k,v])=>[k,v]),total('資産合計',a.asset),['Paidy',a.debt],netRow('純資産（参考）',a.asset-a.debt,false),total('負債・純資産合計',a.asset)]);root.append(el('h3','対象期間の総合入出金（振替・確認済み重複を除く）'),flowPair([...a.totals.income.values()].reduce((n,v)=>n+v,0),[...a.totals.expense.values()].reduce((n,v)=>n+v,0)));root.append(el('h3','勘定科目別入出金'),categoryFlowTable(state,period,a));if(a.pp.held.size)root.append(el('p','PayPayの既存明細との重複候補 '+a.pp.held.size+'件は追加計上保留。','muted'));const groups=[...managedAssets(state,accountingEnd(period))];table('管理主体別資産',['区分','金額'],[...groups,total('合計',groups.reduce((n,x)=>n+x[1],0))]);root.append(el('p','管理資産は負債控除前の金額であり、使用可能予算ではありません。','muted'));const actual=bankBalances(state,today()),bankRows=(state.bankAccounts||[]).map(a=>[a.name,actual.get(a.id)]);if(bankRows.length)table('現在の口座残高（通帳確認優先）',['口座','金額'],[...bankRows,total('預金合計',bankRows.reduce((n,x)=>n+x[1],0))]);if(a.estimatedDebt)root.append(el('p','未照合予定のうち推定額：'+yen(a.estimatedDebt),'muted'));if(a.pending)root.append(el('p',`支払予定未確定 ${a.pending}件は確定負債に含めていません。金額確認済みの参考額：${yen(a.pendingAmount)}。`,'muted'));let pl=[],net=0;for(let k of ['income','expense'])for(let [name,v] of a.totals[k]){pl.push({kind:k,values:[name,yen(v)]});net+=(k==='income'?v:-v)}pl.push({kind:'total',values:['収入合計',yen([...a.totals.income].reduce((n,x)=>n+x[1],0))]},{kind:'total',values:['支出合計',yen([...a.totals.expense].reduce((n,x)=>n+x[1],0))]},netRow('収支差額',net));table('収支計算書（Paidy購入時計上）',['科目','金額'],pl);const ledgerRows=generalLedgerRows(a.rows);const ledgerTotals=ledgerPeriodTotals(a.rows);ledgerRows.push({kind:'total',values:['入出金合計','','','',yen(ledgerTotals.income),yen(ledgerTotals.expense)]});ledgerRows.push({kind:'net',flow:true,values:['元帳差額（振替等含む）','','','','',ledgerTotals.net]});table('総勘定元帳（'+(yearly?'年別':'月別')+'・日付順）',['科目','日付','口座','内訳','入金','出金'],ledgerRows);root.append(internalNote(/* 明細のセルをタップして元の取引を編集できます。集計欄は自動再計算します。 */))}
 
 const statementPalette=['#8c2034','#a07024','#31594f','#594477','#9b5631','#3c587d','#777461'];
-let reportMonth=today().slice(0,7),reportEndMonth=reportMonth;
+let reportMonth=today().slice(0,7),reportEndMonth=reportMonth,reportStartDay='',reportEndDay='';
 function validStatementMonth(month){return typeof month==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(month)}
 function statementRows(map){return [...map].filter(([,v])=>v>0).map(([name,amount])=>({name:reviewText(displayPaymentLabel(name)),amount})).sort((a,b)=>b.amount-a.amount||a.name.localeCompare(b.name))}
 function statementSlices(rows,maximum=7){const limit=maximum===7?Math.min(rows.length,6):rows.length<=maximum?rows.length:maximum-1,shown=rows.slice(0,limit).map((r,i)=>({...r,color:statementPalette[i]}));const more=rows.slice(limit).reduce((n,r)=>n+r.amount,0);if(more>0)shown.push({name:'その他の勘定科目',amount:more,color:statementPalette[6]});return shown}
@@ -1924,21 +1953,26 @@ function statementDataRead(s,month){
 }
 function statementRange(s,from,to){return withLedgerReadScope(()=>statementRangeRead(s,from,to))}
 function statementRangeRead(s,from,to){
- if(!validStatementMonth(from)||!validStatementMonth(to)||from>to)throw Error('開始年月・終了年月を確認してください。');
+ const dayMode=validDate(from)&&validDate(to),fromDate=dayMode?from:from+'-01',toDate=dayMode?to:validStatementMonth(to)?accountingEnd(to):'';
+ if(dayMode){from=from.slice(0,7);to=to.slice(0,7)}
+ if(!validStatementMonth(from)||!validStatementMonth(to)||fromDate>toDate)throw Error('開始年月・終了年月（日付）を確認してください。');
+ const inRange=r=>r.date>=fromDate&&r.date<=toDate;
  const monthIndex=m=>Number(m.slice(0,4))*12+Number(m.slice(5))-1,first=monthIndex(from),last=monthIndex(to);
  if(last-first>=12)throw Error('一度に選択できる期間は12か月以内です。');
  const incomeMap=new Map(),expenseMap=new Map(),flows=[],monthlyComparison=[];let orders=0,held=0;
  for(let i=first;i<=last;i++){
   const m=String(Math.floor(i/12)).padStart(4,'0')+'-'+String(i%12+1).padStart(2,'0'),a=accounting(s,m,true);
-  for(const [source,map] of [[a.totals.income,incomeMap],[a.totals.expense,expenseMap]])for(const [name,amount] of source)map.set(name,(map.get(name)||0)+amount);
-  flows.push(...a.flowRows);orders+=amazonOrderTotal(s,m);held+=a.pp.held.size;
-  const inc=[...a.totals.income.values()].reduce((n,v)=>n+v,0),exp=[...a.totals.expense.values()].reduce((n,v)=>n+v,0),scheduled=(s.supportPlans||[]).filter(p=>p.date.startsWith(m+'-'));
-  monthlyComparison.push({month:m,income:inc,expense:exp,net:inc-exp,life:scheduled.reduce((n,p)=>n+p.life,0),count:scheduled.length});
+  const accepted=a.flowRows.filter(inRange),monthTotals={income:0,expense:0};
+  for(const e of accepted){const map=e.kind==='income'?incomeMap:expenseMap;const add=(name,amount)=>{map.set(name,(map.get(name)||0)+amount);monthTotals[e.kind]+=amount};if(e.kind==='expense'){for(const g of ledgerItemGroups(e))for(const r of g.items)if(r.amount!==null)add(g.category,r.amount)}else add(e.category,e.amount)}
+  flows.push(...accepted);orders+=amazonOrders(s,m).filter(inRange).reduce((n,g)=>n+g.amount,0);
+  held+=dayMode?(s.paypayTransactions||[]).filter(r=>inRange(r)&&a.pp.held.has(r.id)).length:a.pp.held.size;
+  const {income:inc,expense:exp}=monthTotals,scheduled=(s.supportPlans||[]).filter(p=>p.date.startsWith(m+'-')&&inRange(p)),recorded=scheduled.filter(p=>p.actualCashNet!==undefined);
+  monthlyComparison.push({month:m,income:inc,expense:exp,net:inc-exp,life:scheduled.reduce((n,p)=>n+p.life,0),count:scheduled.length,actual:recorded.reduce((n,p)=>n+p.actualCashNet,0),actualCount:recorded.length});
  }
  const incomeRows=statementRows(incomeMap),expenseRows=statementRows(expenseMap),total=rows=>rows.reduce((n,r)=>n+r.amount,0),income=total(incomeRows),expense=total(expenseRows);
- const support=supportSettings(s),plans=(s.supportPlans||[]).filter(p=>p.date.slice(0,7)>=from&&p.date.slice(0,7)<=to);
- const plan={weekly:support.weekly,weeks:support.weeks,total:plans.reduce((n,p)=>n+p.total,0),life:plans.reduce((n,p)=>n+p.life,0),hair:plans.reduce((n,p)=>n+p.hair,0),count:plans.length,rows:plans};
- const bankEnd=accountingEnd(to),balances=bankBalances(s,bankEnd),bankRows=(s.bankAccounts||[]).map(a=>({kind:'balance',values:[a.name,yen(balances.get(a.id)||0)]}));
+ const support=supportSettings(s),plans=(s.supportPlans||[]).filter(inRange),byCategory=new Map();for(const p of plans)for(const r of supportItems(p))byCategory.set(r.category,(byCategory.get(r.category)||0)+r.amount);
+ const plan={weekly:support.weekly,weeks:support.weeks,total:plans.reduce((n,p)=>n+p.total,0),life:plans.reduce((n,p)=>n+p.life,0),hair:plans.reduce((n,p)=>n+p.hair,0),count:plans.length,rows:plans,items:[...byCategory].map(([category,amount])=>({category,amount})),actual:monthlyComparison.reduce((n,r)=>n+r.actual,0),actualCount:monthlyComparison.reduce((n,r)=>n+r.actualCount,0)};
+ const bankEnd=toDate,balances=bankBalances(s,bankEnd),bankRows=(s.bankAccounts||[]).map(a=>({kind:'balance',values:[a.name,yen(balances.get(a.id)||0)]}));
  const balanceBook={title:'預金残高',headers:['口座','金額'],note:bankEnd+' 時点（確認済み通帳残高を優先）',rows:bankRows};
  // The same accepted rows and item groups used to calculate the summary;
  // reference orders, transfers and paired settlements are not counted twice.
@@ -1946,7 +1980,7 @@ function statementRangeRead(s,from,to){
  for(const e of chronological(flows)){
   const source=e.account==='現金'&&paymentOf(e)?paymentOf(e):e.account;
   const section=sections[e.accountId?2:source==='現金'?0:1];
-  const make=(category,memo,amount)=>{section[e.kind]+=amount;return {kind:e.kind,editRef:e.editRef||ledgerEditRef(e),values:[ledgerDate(e.date,e.time),source,category,reviewText(generalLedgerMemo(memo)),e.kind==='income'?yen(amount):'',e.kind==='expense'?yen(amount):'']}};
+  const make=(category,memo,amount)=>{section[e.kind]+=amount;return {kind:e.kind,date:e.date,editRef:e.editRef||ledgerEditRef(e),values:[(dayMode?e.date.replaceAll('-','/')+(e.time?'\n'+e.time:''):ledgerDate(e.date,e.time)),source,category,reviewText(generalLedgerMemo(memo)),e.kind==='income'?yen(amount):'',e.kind==='expense'?yen(amount):'']}};
   if(e.kind==='expense'){for(const g of ledgerItemGroups(e))for(const r of g.items)if(r.amount!==null)section.rows.push(make(e.reviewPending||e.bankImportUnclassified?pendingBankLabel:g.category,e.store?groupedProductMemo([r.name],e.store):r.name,r.amount))}
   else section.rows.push(make(e.reviewPending||e.bankImportUnclassified?pendingBankLabel:e.category,accountingMemo(e),e.amount));
  }
@@ -1956,7 +1990,8 @@ function statementRangeRead(s,from,to){
   return {title,rows,headers,note};
  });
  const label=m=>m.slice(0,4)+'年'+Number(m.slice(5))+'月';
- return {layout:'compact-v105',monthlyComparison,month:from,endMonth:to,period:label(from)+(from===to?'':' ～ '+label(to)),income,expense,net:income-expense,incomeRows,expenseRows,spending:statementSlices(expenseRows,6),orders,held,plan,books:[balanceBook,...transactionBooks],logos:logoCache()};
+ const dateLabel=d=>label(d.slice(0,7))+Number(d.slice(8))+'日';
+ return {layout:'compact-v105',monthlyComparison,month:from,endMonth:to,...(dayMode?{fromDate,toDate}:{}),period:dayMode?dateLabel(fromDate)+' ～ '+dateLabel(toDate):label(from)+(from===to?'':' ～ '+label(to)),income,expense,net:income-expense,incomeRows,expenseRows,spending:statementSlices(expenseRows,6),orders,held,plan,books:[balanceBook,...transactionBooks],logos:logoCache()};
 }
 function statementPie(title,rows,amount,label,compactSpending=false){
  const block=el('div',undefined,'statement-chart'+(compactSpending?' spending-legend-grid':''));if(title)block.append(el('h3',title));
@@ -1964,7 +1999,7 @@ function statementPie(title,rows,amount,label,compactSpending=false){
  const slices=rows.filter(r=>r.amount>0).map(r=>{let end=start+r.amount/total*360,seg=r.color+' '+start+'deg '+end+'deg';start=end;return seg});
  pie.style.background=total?'conic-gradient('+slices.join(',')+')':'#e7dfcf';pie.setAttribute('role','img');pie.setAttribute('aria-label',(title||label)+'：'+rows.map(r=>r.name+' '+yen(r.amount)).join('、'));
  const center=el('div',undefined,'statement-pie-center');center.append(el('span',label,'muted'),el('strong',yen(amount)));pie.append(center);block.append(pie);
- const legend=el('div',undefined,'statement-legend');for(const r of rows){let line=el('div',undefined,'statement-legend-row'),swatch=el('span',undefined,'statement-swatch');swatch.style.background=r.color;line.append(swatch,el('span',displayPaymentLabel(r.name)),el('strong',yen(r.amount)),el('span',total?(100*r.amount/total).toFixed(1)+'%':'0%','muted'));legend.append(line)}
+ const legend=el('div',undefined,'statement-legend');for(const r of rows){let line=el('div',undefined,'statement-legend-row'),swatch=el('span',undefined,'statement-swatch');swatch.style.background=r.color;const name=el('div',undefined,'statement-legend-label');name.append(swatch,el('span',displayPaymentLabel(r.name)));line.append(name,el('strong',yen(r.amount)),el('span',total?(100*r.amount/total).toFixed(1)+'%':'0%','muted'));legend.append(line)}
  if(!rows.length)legend.append(el('p','対象期間の支出はありません。','muted'));block.append(legend);return block;
 }
 function statementTable(data){
@@ -2002,7 +2037,7 @@ function supportRegistrationForm(data){
  const plans=(state.supportPlans||[]).filter(p=>p.date.startsWith(currentMonth+'-')).sort((a,b)=>a.date.localeCompare(b.date));
  const form=el('div',undefined,'support-inline-form'),date=el('input'),life=el('input'),actual=el('input');
  date.type='date';date.id='supportInlineDate';date.setAttribute('aria-label','支援日');
- life.type=actual.type='number';life.id='supportInlineLife';actual.id='supportInlineActual';life.min='1';life.max='999999999';actual.min='-999999999';actual.max='999999999';life.step=actual.step='1';
+ life.type=actual.type='number';life.id='supportInlineLife';actual.id='supportInlineActual';life.min='0';life.max='999999999';actual.min='-999999999';actual.max='999999999';life.step=actual.step='1';
  life.setAttribute('aria-label','設定生活費');actual.setAttribute('aria-label','実際の収支（現金・実店舗のみ）');actual.placeholder='未登録';
  function selectDate(value){date.value=value;supportEditorDate=value;const previous=(state.supportPlans||[]).find(p=>p.date===value);life.value=String(previous?.life??settings.weekly*settings.weeks);actual.value=previous?.actualCashNet===undefined?'':String(previous.actualCashNet)}
  for(const p of plans){const b=button(Number(p.date.slice(8))+'日',()=>selectDate(p.date));b.setAttribute('aria-label',p.date+'の支援予定を編集');dates.append(b)}
@@ -2012,7 +2047,7 @@ function supportRegistrationForm(data){
  const fields=[['支援日',date],['設定生活費',life],['実際の収支',actual]];
  for(const [name,input] of fields){const label=el('label',name);label.htmlFor=input.id;form.append(label,input)}
  form.append(el('p','現金・実店舗での支払いのみ（電子決済は除外）','support-cash-note'));
- const register=button('支援日の登録',()=>{const previous=(state.supportPlans||[]).find(p=>p.date===date.value),l=Number(life.value),h=previous?.hair??0,a=actual.value.trim()===''?undefined:Number(actual.value);const next={...previous,date:date.value,life:l,hair:h,total:l+h,actualCashNet:a};if(!life.value||!validSupportPlan(next)){alert('支援日・金額を確認してください。');return}supportEditorDate=date.value;if(saveSupportPlan(next)){if(reportEndMonth!==date.value.slice(0,7)){reportMonth=reportEndMonth=date.value.slice(0,7);renderReport()}}});
+ const register=button('支援日の登録',()=>{const previous=(state.supportPlans||[]).find(p=>p.date===date.value),l=Number(life.value),a=actual.value.trim()===''?undefined:Number(actual.value);const next=supportFromItems({...previous,date:date.value,actualCashNet:a},[{category:'生活費',amount:l},...(previous?supportItems(previous).filter(r=>r.category!=='生活費'):[])]);if(!life.value||!validSupportPlan(next)){alert('支援日・金額を確認してください。');return}supportEditorDate=date.value;if(saveSupportPlan(next)){if(reportEndMonth!==date.value.slice(0,7)){reportMonth=reportEndMonth=date.value.slice(0,7);reportStartDay=reportEndDay='';renderReport()}}});
  register.id='supportInlineRegister';register.className='primary';form.append(register);root.append(top,form);return root;
 }
 function supportComparisonPanel(data){
@@ -2020,27 +2055,28 @@ function supportComparisonPanel(data){
  root.append(el('h3','生活費・支援予定'),supportRegistrationForm(data));
  const summary=el('div',undefined,'report-plan');
  summary.append(el('strong','登録済み支援予定：'+(data.plan.count?yen(data.plan.total)+'（'+data.plan.count+'件）':'未登録')));
- if(data.plan.count)summary.append(el('p','生活費 '+yen(data.plan.life)+' ／ 散髪代 '+yen(data.plan.hair)));
+ if(data.plan.count)summary.append(el('p',supportSummary(data.plan.items)));
  const actions=el('div',undefined,'support-register-actions import-actions');
  const register=button('支援日・生活費を登録',()=>supportPaperPanel()),registered=button('登録済み支援予定',supportPlanList);
  register.className='primary';register.id='supportRegisterVisible';registered.id='supportListVisible';
  actions.append(register,registered);root.append(summary,actions);
- function extent(rows){const lo=Math.min(0,...rows.map(r=>r.net)),hi=Math.max(0,...rows.flatMap(r=>[r.net,r.life]));return {lo,span:hi-lo||1}}
+ function extent(rows){const lo=Math.min(0,...rows.map(r=>r.actual)),hi=Math.max(0,...rows.flatMap(r=>[r.actual,r.life]));return {lo,span:hi-lo||1}}
  function bars(row,domain,title){
-  const block=el('div',undefined,'support-chart-block'),stats=el('p','収入 '+yen(row.income)+' ／ 支出 '+yen(row.expense),'support-chart-stats');
-  if(title)block.append(el('h4',title));block.append(stats);
-  for(const [label,value,cls,unregistered] of [['生活費予定',row.life,'planned',!row.count],['実際の収支',row.net,row.net<0?'negative':'positive',false]]){
+  const block=el('div',undefined,'support-chart-block');
+  if(title)block.append(el('h4',title));
+  for(const [label,value,cls,unregistered] of [['設定生活費',row.life,'planned',!row.count],['実際の収支',row.actual,row.actual<0?'negative':'positive',!row.actualCount]]){
    const line=el('div',undefined,'support-bar-row'),caption=el('div',undefined,'support-bar-caption'),track=el('div',undefined,'support-bar-track');
    caption.append(el('span',label),el('strong',unregistered?'未登録':label==='実際の収支'?netYen(value):yen(value)));
-   track.setAttribute('role','img');track.setAttribute('aria-label',label+' '+(unregistered?'未登録':yen(value)));
+   track.setAttribute('role','img');track.setAttribute('aria-label',label+' '+(unregistered?'未登録':netYen(value)));
    const zero=(-domain.lo/domain.span)*100,marker=el('span',undefined,'support-bar-zero');marker.style.left=zero+'%';track.append(marker);
    if(!unregistered&&value!==0){const fill=el('span',undefined,'support-bar-fill '+cls);fill.style.left=((Math.min(0,value)-domain.lo)/domain.span*100)+'%';fill.style.width=(Math.abs(value)/domain.span*100)+'%';track.append(fill)}
    line.append(caption,track);block.append(line);
   }
+  if(row.actualCount<row.count)block.append(el('p','実際の収支：'+row.actualCount+'/'+row.count+'件登録済み','muted'));
   return block;
  }
- const all={income:data.income,expense:data.expense,net:data.net,life:data.plan.life,count:data.plan.count};
- const comparison=el('details',undefined,'support-months');comparison.append(el('summary','全取引の収支比較'),bars(all,extent([all]),data.period));root.append(comparison);
+ const all=data.plan;
+ root.append(bars(all,extent([all]),'設定生活費と実際の収支'),el('p','現金・実店舗での支払いのみ（電子決済は除外）','support-cash-note'));
  if(data.monthlyComparison.length>1){
   const details=el('details',undefined,'support-months');details.append(el('summary','月別内訳'));
   const domain=extent(data.monthlyComparison);for(const r of data.monthlyComparison)details.append(bars(r,domain,r.month.slice(0,4)+'年'+Number(r.month.slice(5))+'月'));root.append(details);
@@ -2050,22 +2086,21 @@ function supportComparisonPanel(data){
 function renderReport(){return withLedgerReadScope(()=>renderReportRead())}
 function renderReportRead(){
  const root=$('report'),controls=el('div',undefined,'statement-head'),month=el('input'),end=el('input');
- month.type=end.type='month';month.id='statementMonth';end.id='statementEndMonth';month.value=reportMonth;end.value=reportEndMonth;month.setAttribute('aria-label','開始年月');end.setAttribute('aria-label','終了年月');
- month.onchange=()=>{if(validStatementMonth(month.value)){reportMonth=month.value;if(reportEndMonth<reportMonth)reportEndMonth=reportMonth;renderReport()}else month.value=reportMonth};
- end.onchange=()=>{if(validStatementMonth(end.value)){reportEndMonth=end.value;if(reportMonth>reportEndMonth)reportMonth=reportEndMonth;renderReport()}else end.value=reportEndMonth};
+ const from=reportStartDay.startsWith(reportMonth+'-')?reportStartDay:reportMonth+'-01',to=reportEndDay.startsWith(reportEndMonth+'-')?reportEndDay:accountingEnd(reportEndMonth);
+ month.type=end.type='date';month.id='statementMonth';end.id='statementEndMonth';month.value=from;end.value=to;month.setAttribute('aria-label','開始日');end.setAttribute('aria-label','終了日');
+ month.onchange=()=>{if(validDate(month.value)){reportStartDay=month.value;reportMonth=month.value.slice(0,7);if(to<month.value){reportEndDay=month.value;reportEndMonth=reportMonth}renderReport()}else month.value=from};
+ end.onchange=()=>{if(validDate(end.value)){reportEndDay=end.value;reportEndMonth=end.value.slice(0,7);if(from>end.value){reportStartDay=end.value;reportMonth=reportEndMonth}renderReport()}else end.value=to};
  controls.append(el('label','対象期間'),month,el('span','～'),end);root.replaceChildren(controls);
- let data;try{data=statementRange(state,reportMonth,reportEndMonth)}catch(e){root.append(el('p',e.message,'muted'));return}
+ let data;try{data=statementRange(state,from,to)}catch(e){root.append(el('p',e.message,'muted'));return}
  root.append(el('h3',data.period,'statement-title'));
  const overview=el('div',undefined,'report-compact card report-overview'),kpis=el('div',undefined,'report-kpis');overview.id='reportOverview';
  for(const [label,value,cls] of [['収入',yen(data.income),'income'],['支出',yen(data.expense),'expense'],['最終収支',netYen(data.net),data.net<0?'expense':'income']]){
   const k=el('div',undefined,'report-kpi-line');k.append(el('span',label),el('strong',value,cls));kpis.append(k);
  }
  const balanceRows=[{name:'収入',amount:data.income,color:'#103f98'},{name:'支出',amount:data.expense,color:'#a20c26'}],balanceTotal=data.income+data.expense;
- const mini=statementPie('',balanceRows,balanceTotal,'収支合計');mini.classList.add('overview-balance');
+ const mini=statementPie('収支のバランス',balanceRows,balanceTotal,'収支合計');mini.classList.add('overview-balance');
  overview.append(kpis,mini);
- const balance=el('section',undefined,'report-compact card report-balance');balance.id='reportBalance';
- balance.append(statementPie('収支のバランス',balanceRows,balanceTotal,'収支合計'));
- root.append(overview,balance);
+ root.append(overview);
  if(data.held>0)root.append(el('p','PayPayの重複候補・計上保留：'+data.held+'件','statement-note'));
  root.append(supportComparisonPanel(data));
  const spending=el('section',undefined,'report-compact card report-spending');spending.id='reportSpending';spending.append(statementPie('支出の内訳',data.spending,data.expense,'支出',true));root.append(spending);

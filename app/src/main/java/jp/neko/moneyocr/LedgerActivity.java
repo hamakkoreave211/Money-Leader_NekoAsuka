@@ -377,7 +377,7 @@ public final class LedgerActivity extends Activity {
         catch (JSONException|RuntimeException e){error(reply,id,"収支レポートの準備に失敗しました。");return;}
         pdfId=id;pdfReply=reply;
         Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"Aurelia_Ledger_"+pdfReport.month+(pdfReport.month.equals(pdfReport.endMonth)?"":"_to_"+pdfReport.endMonth)+"_"+new java.text.SimpleDateFormat("yyyyMMdd_HHmmss",java.util.Locale.ROOT).format(new java.util.Date())+".pdf");
+            .setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"Aurelia_Ledger_"+(pdfReport.fromDate.isEmpty()?pdfReport.month+(pdfReport.month.equals(pdfReport.endMonth)?"":"_to_"+pdfReport.endMonth):pdfReport.fromDate+"_to_"+pdfReport.toDate)+"_"+new java.text.SimpleDateFormat("yyyyMMdd_HHmmss",java.util.Locale.ROOT).format(new java.util.Date())+".pdf");
         try{startActivityForResult(save,SAVE_PDF);}
         catch(RuntimeException e){clearPdf();error(reply,id,"PDF保存先を開けませんでした。");}
     }

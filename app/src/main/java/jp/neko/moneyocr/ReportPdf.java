@@ -166,13 +166,14 @@ final class ReportPdf {
         final String label; final long amount; final boolean income;
         Row(String l,long a,boolean i){label=l;amount=a;income=i;}
     }
-    final String month, endMonth, period;
+    final String month, endMonth, period, fromDate, toDate;
     final long income, expense, orderAmount, held;
     final boolean compact;
-    final long planWeekly,planWeeks,planTotal,planLife,planHair,planCount;
+    final long planWeekly,planWeeks,planTotal,planLife,planHair,planCount,planActual,planActualCount;
+    final String planSummary;
     static final class SupportMonth {
-        final String month;final long income,expense,life,count;
-        SupportMonth(String m,long i,long e,long l,long n){month=m;income=i;expense=e;life=l;count=n;}
+        final String month;final long income,expense,life,count,actual,actualCount;
+        SupportMonth(String m,long i,long e,long l,long n,long a,long ac){month=m;income=i;expense=e;life=l;count=n;actual=a;actualCount=ac;}
         long net(){return income-expense;}
     }
     final List<SupportMonth> supportMonths=new ArrayList<>();
@@ -187,7 +188,13 @@ final class ReportPdf {
         if(!endMonth.matches("[0-9]{4}-(0[1-9]|1[0-2])")||endMonth.compareTo(month)<0)throw new JSONException("endMonth");
         int span=(Integer.parseInt(endMonth.substring(0,4))-Integer.parseInt(month.substring(0,4)))*12+Integer.parseInt(endMonth.substring(5))-Integer.parseInt(month.substring(5));
         if(span>=12)throw new JSONException("period");
-        period=month.substring(0,4)+"年"+Integer.parseInt(month.substring(5))+"月"+(month.equals(endMonth)?"":" ～ "+endMonth.substring(0,4)+"年"+Integer.parseInt(endMonth.substring(5))+"月");
+        fromDate=data.optString("fromDate","");toDate=data.optString("toDate","");
+        if(!fromDate.isEmpty()||!toDate.isEmpty()){
+            try{java.time.LocalDate a=java.time.LocalDate.parse(fromDate),b=java.time.LocalDate.parse(toDate);
+                if(a.isAfter(b)||!fromDate.startsWith(month+"-")||!toDate.startsWith(endMonth+"-"))throw new JSONException("date range");
+                period=dateLabel(a)+" ～ "+dateLabel(b);
+            }catch(java.time.DateTimeException e){throw new JSONException("date range");}
+        }else period=month.substring(0,4)+"年"+Integer.parseInt(month.substring(5))+"月"+(month.equals(endMonth)?"":" ～ "+endMonth.substring(0,4)+"年"+Integer.parseInt(endMonth.substring(5))+"月");
         incomeRows=rows(data.getJSONArray("incomeRows"),true);expenseRows=rows(data.getJSONArray("expenseRows"),false);
         income=sum(incomeRows);expense=sum(expenseRows);
         if(income!=amount(data,"income")||expense!=amount(data,"expense"))throw new JSONException("totals");
@@ -196,25 +203,33 @@ final class ReportPdf {
         JSONObject plan=compact?data.getJSONObject("plan"):null;
         planWeekly=compact?amount(plan,"weekly"):0;planWeeks=compact?amount(plan,"weeks"):0;
         planTotal=compact?amount(plan,"total"):0;planLife=compact?amount(plan,"life"):0;planHair=compact?amount(plan,"hair"):0;planCount=compact?amount(plan,"count"):0;
-        if(compact&&(planWeekly<1||planWeeks<1||planWeeks>52||planTotal!=Math.addExact(planLife,planHair)))throw new JSONException("support plan");
+        planActual=compact?plan.optLong("actual",0):0;planActualCount=compact?plan.optLong("actualCount",0):0;
+        if(compact&&(planWeekly<1||planWeeks<1||planWeeks>52||planActualCount<0||planActualCount>planCount||Math.abs((double)planActual)>9007199254740991d))throw new JSONException("support plan");
+        JSONArray items=compact?plan.optJSONArray("items"):null;
+        if(items!=null){long total=0,life=0,hair=0;StringBuilder summary=new StringBuilder();
+            for(int i=0;i<items.length();i++){JSONObject item=items.getJSONObject(i);String category=item.getString("category");long value=amount(item,"amount");total=Math.addExact(total,value);if(category.equals("生活費"))life=Math.addExact(life,value);if(category.equals("散髪代"))hair=Math.addExact(hair,value);if(i>0)summary.append(" ／ ");summary.append(category).append(" ").append(currency(value));}
+            if(total!=planTotal||life!=planLife||hair!=planHair)throw new JSONException("support items");planSummary=summary.toString();
+        }else{if(compact&&planTotal!=Math.addExact(planLife,planHair))throw new JSONException("support plan");planSummary="生活費 "+currency(planLife)+" ／ 散髪代 "+currency(planHair);}
+
         if(compact){
             JSONArray list=data.getJSONArray("monthlyComparison");
             if(list.length()!=span+1)throw new JSONException("support months");
-            long inc=0,exp=0,life=0,count=0;int first=Integer.parseInt(month.substring(0,4))*12+Integer.parseInt(month.substring(5))-1;
+            long inc=0,exp=0,life=0,count=0,actual=0,actualCount=0;int first=Integer.parseInt(month.substring(0,4))*12+Integer.parseInt(month.substring(5))-1;
             for(int j=0;j<list.length();j++){
                 JSONObject r=list.getJSONObject(j);String m=r.getString("month");
                 if(!m.matches("[0-9]{4}-(0[1-9]|1[0-2])")||Integer.parseInt(m.substring(0,4))*12+Integer.parseInt(m.substring(5))-1!=first+j)throw new JSONException("support month");
-                SupportMonth row=new SupportMonth(m,amount(r,"income"),amount(r,"expense"),amount(r,"life"),amount(r,"count"));
-                if(row.net()!=r.getLong("net")||(row.count==0&&row.life!=0))throw new JSONException("support values");
-                inc=Math.addExact(inc,row.income);exp=Math.addExact(exp,row.expense);life=Math.addExact(life,row.life);count=Math.addExact(count,row.count);supportMonths.add(row);
+                SupportMonth row=new SupportMonth(m,amount(r,"income"),amount(r,"expense"),amount(r,"life"),amount(r,"count"),r.optLong("actual",0),r.optLong("actualCount",0));
+                if(row.net()!=r.getLong("net")||(row.count==0&&row.life!=0)||row.actualCount<0||row.actualCount>row.count||Math.abs((double)row.actual)>9007199254740991d)throw new JSONException("support values");
+                inc=Math.addExact(inc,row.income);exp=Math.addExact(exp,row.expense);life=Math.addExact(life,row.life);count=Math.addExact(count,row.count);actual=Math.addExact(actual,row.actual);actualCount=Math.addExact(actualCount,row.actualCount);supportMonths.add(row);
             }
-            if(inc!=income||exp!=expense||life!=planLife||count!=planCount)throw new JSONException("support totals");
+            if(inc!=income||exp!=expense||life!=planLife||count!=planCount||actual!=planActual||actualCount!=planActualCount)throw new JSONException("support totals");
         }
         spending=new ArrayList<>();
         int limit=compact&&expenseRows.size()>6?5:Math.min(6,expenseRows.size());
         for(int i=0;i<limit;i++)spending.add(expenseRows.get(i));
         if(expenseRows.size()>limit){long other=0;for(int i=limit;i<expenseRows.size();i++)other=Math.addExact(other,expenseRows.get(i).amount);spending.add(new Row("その他の勘定科目",other,false));}
     }
+    private static String dateLabel(java.time.LocalDate d){return d.getYear()+"年"+d.getMonthValue()+"月"+d.getDayOfMonth()+"日";}
     static ReportPdf parse(String data,AssetManager assets) throws JSONException {
         if(data==null||data.length()>5*1024*1024)throw new JSONException("size");
         return new ReportPdf(new JSONObject(data),assets);
@@ -302,9 +317,12 @@ final class ReportPdf {
         c.drawColor(PAPER);
         title(c,"Aurelia Ledger",W/2f,47,28);
         line(c,M,61,W-M,61,GOLD,1.3f);
-        if(compact&&"Financial Report".equals(title)){title(c,title,W/2f-50,83,22);text(c,"―収支レポート―",W/2f+90,83,13,WINE,true,Paint.Align.CENTER);}
+        if(compact&&"Financial Report".equals(title)){
+            paint.setColor(WINE);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);c.drawRect(M+70,64,W-M-70,88,paint);c.drawRect(M+130,90,W-M-130,108,paint);paint.setStyle(Paint.Style.FILL);
+            title(c,title,W/2f,83,23);text(c,"―収支レポート―",W/2f,103,15,WINE,true,Paint.Align.CENTER);
+        }
         else title(c,title,W/2f,83,18);
-        text(c,period,W/2f,104,14,WINE,false,Paint.Align.CENTER);
+        fitted(c,period,W/2f,compact&&"Financial Report".equals(title)?118:104,12,W-2*M,WINE,false,Paint.Align.CENTER);
         line(c,M,H-42,W-M,H-42,GOLD,.8f);
         text(c,String.valueOf(page),W/2f,H-25,10,INK,false,Paint.Align.CENTER);
     }
@@ -450,9 +468,9 @@ final class ReportPdf {
     private void supportComparison(Canvas c,float top,SupportMonth r,long lo,long hi){
         String m=r.month.isEmpty()?"対象期間合計":r.month.substring(0,4)+"年"+Integer.parseInt(r.month.substring(5))+"月";
         text(c,m,M+8,top+14,13,WINE,true,Paint.Align.LEFT);
-        fitted(c,"収入 "+currency(r.income)+" ／ 支出 "+currency(r.expense),W-M-3,top+14,11,330,INK,false,Paint.Align.RIGHT);
-        comparisonBar(c,top+25,"生活費予定",r.life,r.count==0,lo,hi,0xffae914e);
-        comparisonBar(c,top+47,"実際の収支",r.net(),false,lo,hi,r.net()<0?RED:BLUE);
+        fitted(c,"現金・実店舗： "+r.actualCount+"/"+r.count+"件登録",W-M-3,top+14,11,330,INK,false,Paint.Align.RIGHT);
+        comparisonBar(c,top+25,"設定生活費",r.life,r.count==0,lo,hi,0xffae914e);
+        comparisonBar(c,top+47,"実際の収支",r.actual,r.actualCount==0,lo,hi,r.actual<0?RED:BLUE);
     }
     private void compactCharts(Canvas c){
         float left=M+71,legendX=M+147,legendW=W-M-legendX-10;
@@ -485,9 +503,9 @@ final class ReportPdf {
         panel(c,M,482,W-2*M,171,0xfff8f5ed);
         text(c,"生活費・支援予定（実績とは別集計）",M+8,501,14,WINE,true,Paint.Align.LEFT);
         fitted(c,"生活費設定：週 "+currency(planWeekly)+" × "+planWeeks+"週",M+8,521,11,W-2*M-16,INK,false,Paint.Align.LEFT);
-        fitted(c,"登録済み予定 "+planCount+"件： "+(planCount==0?"未登録":currency(planTotal)+"（生活費 "+currency(planLife)+" ／ 散髪代 "+currency(planHair)+"）"),M+8,540,11,W-2*M-16,INK,false,Paint.Align.LEFT);
-        SupportMonth aggregate=new SupportMonth("",income,expense,planLife,planCount);
-        supportComparison(c,548,aggregate,Math.min(0,aggregate.net()),Math.max(planLife,Math.max(0,aggregate.net())));
+        fitted(c,"登録済み予定 "+planCount+"件： "+(planCount==0?"未登録":currency(planTotal)+"（"+planSummary+"）"),M+8,540,11,W-2*M-16,INK,false,Paint.Align.LEFT);
+        SupportMonth aggregate=new SupportMonth("",income,expense,planLife,planCount,planActual,planActualCount);
+        supportComparison(c,548,aggregate,Math.min(0,aggregate.actual),Math.max(planLife,Math.max(0,aggregate.actual)));
         text(c,"生活費予定は実績に加算しません。",M+8,641,10,INK,false,Paint.Align.LEFT);
         line(c,M,669,W-M,669,RULE,.65f);
         text(c,"振替・重複・参考・予定：集計外",M,690,10,INK,false,Paint.Align.LEFT);
@@ -495,7 +513,7 @@ final class ReportPdf {
     }
     private int writeSupportMonths(PdfDocument pdf,int number){
         if(supportMonths.size()<=1)return number;
-        long lo=0,hi=0;for(SupportMonth r:supportMonths){lo=Math.min(lo,r.net());hi=Math.max(hi,Math.max(r.life,r.net()));}
+        long lo=0,hi=0;for(SupportMonth r:supportMonths){lo=Math.min(lo,r.actual);hi=Math.max(hi,Math.max(r.life,r.actual));}
         for(int i=0;i<supportMonths.size();){
             PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,++number).create());
             Canvas c=page.getCanvas();heading(c,number,"生活費・支援予定（月別）");

@@ -44,6 +44,7 @@ function inspectCompact(report){
  const add=(a,b)=>positive(positive(a)+positive(b));
  const sum=(rows,field='amount')=>rows.reduce((n,r)=>add(n,r[field]),0);
  const money=v=>{expect(typeof v==='string'&&v.startsWith('¥'),'金額形式');return amount(v)};
+ const date=d=>{expect(typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d,'日付形式');return d};
  const month=m=>{expect(typeof m==='string'&&/^\d{4}-(?:0[1-9]|1[0-2])$/.test(m),'年月形式');return Number(m.slice(0,4))*12+Number(m.slice(5))-1};
  check('収支・勘定科目・支出内訳',()=>{
   expect(report.layout==='compact-v105','帳票形式');positive(report.income);positive(report.expense);
@@ -52,10 +53,15 @@ function inspectCompact(report){
  check('月別実績・生活費予定',()=>{
   const first=month(report.month),last=month(report.endMonth),rows=report.monthlyComparison,p=report.plan;
   expect(last>=first&&last-first<12&&rows.length===last-first+1,'対象期間不一致');
-  const scheduled=new Map();for(const r of p.rows){const m=month(r.date.slice(0,7));expect(m>=first&&m<=last,'支援予定の対象期間不一致');expect(add(r.life,r.hair)===r.total);const v=scheduled.get(m)||{life:0,count:0};scheduled.set(m,{life:add(v.life,r.life),count:add(v.count,1)})}
-  rows.forEach((r,i)=>{const v=scheduled.get(first+i)||{life:0,count:0};expect(month(r.month)===first+i&&r.net===positive(r.income)-positive(r.expense)&&r.life===v.life&&r.count===v.count)});
+  if(report.fromDate!==undefined||report.toDate!==undefined)expect(date(report.fromDate)<=date(report.toDate)&&report.fromDate.startsWith(report.month+'-')&&report.toDate.startsWith(report.endMonth+'-'),'指定日付不一致');
+  const scheduled=new Map();for(const r of p.rows){const m=month(date(r.date).slice(0,7));expect(m>=first&&m<=last&&(!report.fromDate||r.date>=report.fromDate&&r.date<=report.toDate),'支援予定の対象期間不一致');
+   if(r.items!==undefined){expect(Array.isArray(r.items)&&r.items.every(x=>typeof x.category==='string'&&x.category.trim()));expect(sum(r.items)===r.total&&sum(r.items.filter(x=>x.category==='生活費'))===r.life&&sum(r.items.filter(x=>x.category==='散髪代'))===r.hair)}else expect(add(r.life,r.hair)===r.total);
+   const v=scheduled.get(m)||{life:0,count:0,actual:0,actualCount:0};if(r.actualCashNet!==undefined){expect(Number.isSafeInteger(r.actualCashNet));v.actual+=r.actualCashNet;v.actualCount++}scheduled.set(m,{...v,life:add(v.life,r.life),count:add(v.count,1)})}
+  rows.forEach((r,i)=>{const v=scheduled.get(first+i)||{life:0,count:0,actual:0,actualCount:0};expect(month(r.month)===first+i&&r.net===positive(r.income)-positive(r.expense)&&r.life===v.life&&r.count===v.count);if(r.actualCount!==undefined)expect(r.actualCount===v.actualCount&&r.actual===v.actual)});
   expect(sum(rows,'income')===report.income&&sum(rows,'expense')===report.expense&&sum(rows,'life')===p.life&&sum(rows,'count')===p.count);
-  expect(sum(p.rows,'life')===p.life&&sum(p.rows,'hair')===p.hair&&sum(p.rows,'total')===p.total&&add(p.life,p.hair)===p.total&&p.rows.length===p.count);
+  expect(sum(p.rows,'life')===p.life&&sum(p.rows,'hair')===p.hair&&sum(p.rows,'total')===p.total&&p.rows.length===p.count);
+  if(p.items!==undefined){expect(sum(p.items)===p.total);const by=new Map();for(const r of p.rows)for(const x of (r.items??[{category:'生活費',amount:r.life},{category:'散髪代',amount:r.hair}]))by.set(x.category,add(by.get(x.category)||0,x.amount));expect(p.items.length===by.size&&p.items.every(x=>by.get(x.category)===x.amount))}else expect(add(p.life,p.hair)===p.total);
+  if(p.actualCount!==undefined)expect(p.actualCount===sum(rows,'actualCount')&&p.actual===rows.reduce((n,r)=>n+r.actual,0));
  });
  check('預金残高',()=>{
   expect([2,4].includes(report.books.length)&&report.books[0].title==='預金残高','帳票構成');
@@ -69,7 +75,7 @@ function inspectCompact(report){
   for(const b of books){
    expect(b.headers.join('|')==='日付|口座|勘定科目|内訳|収入|支出','帳票構成');
    let inc=0,exp=0;const rows=b.rows;expect(rows.length>=2,'合計欄未生成');
-   for(let i=0;i<rows.length-2;i++){const r=rows[i],v=r.values;expect(v.length===6,'列数不一致');
+   for(let i=0;i<rows.length-2;i++){const r=rows[i],v=r.values;expect(v.length===6,'列数不一致');if(report.fromDate)expect(date(r.date)>=report.fromDate&&r.date<=report.toDate&&v[0].startsWith(r.date.replaceAll('-','/')),'指定期間外の取引');
     if(r.kind==='income'){expect(v[5]==='');inc=add(inc,money(v[4]))}
     else if(r.kind==='expense'){expect(v[4]==='');exp=add(exp,money(v[5]))}
     else throw Error('収支外の明細');

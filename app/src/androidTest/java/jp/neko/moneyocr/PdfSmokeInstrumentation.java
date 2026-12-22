@@ -138,9 +138,10 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
             verifyBankPdf();
             try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(file)){check(doc.getNumberOfPages()==count,"second parser page count");}
             JSONObject compact=new JSONObject(data.toString()).put("layout","compact-v105").put("month","2026-11").put("endMonth","2026-12")
-                .put("plan",new JSONObject().put("weekly",7000).put("weeks",2).put("total",8000).put("life",7000).put("hair",1000).put("count",1))
+                .put("fromDate","2026-11-15").put("toDate","2026-12-22")
+                .put("plan",new JSONObject().put("weekly",7000).put("weeks",2).put("total",8500).put("life",7000).put("hair",1000).put("count",1).put("actual",-3200).put("actualCount",1).put("items",new JSONArray().put(new JSONObject().put("category","生活費").put("amount",7000)).put(new JSONObject().put("category","散髪代").put("amount",1000)).put(new JSONObject().put("category","交通費").put("amount",500))))
                 .put("monthlyComparison",new JSONArray().put(new JSONObject().put("month","2026-11").put("income",0).put("expense",50).put("net",-50).put("life",0).put("count",0))
-                    .put(new JSONObject().put("month","2026-12").put("income",1000).put("expense",200).put("net",800).put("life",7000).put("count",1)));
+                    .put(new JSONObject().put("month","2026-12").put("income",1000).put("expense",200).put("net",800).put("life",7000).put("count",1).put("actual",-3200).put("actualCount",1)));
             File compactFile=PdfExport.create(context);
             try{
                 try(FileOutputStream out=new FileOutputStream(compactFile)){ReportPdf.parse(compact.toString(),context.getAssets()).write(out);out.flush();out.getFD().sync();}
