@@ -28,3 +28,17 @@ for(const [name,[fg,bg]] of Object.entries(colors)){
  }
 }
 console.log('PASS: all caption palettes reach 4.5:1; low-contrast artwork correction checked across all palettes');
+
+// PDF has the approved geometry and color palette; only the WebView ink projection
+// is gently reinforced for screen-scale antialiasing. No background or opaque
+// pixels may be introduced and the response must be monotonic.
+for(const slug of [...Object.values(manifest),'katoonline']){
+ const f=c.ledgerLogoArtwork.pdfScreenAlpha;
+ assert.equal(f(0,slug),0,slug);assert.equal(f(255,slug),255,slug);
+ let prev=0;for(let a=0;a<=255;a++){const next=f(a,slug);assert(next>=prev&&next>=a&&next<=255,slug);assert(next-a<=14,slug+' limited correction');prev=next}
+}
+assert(c.ledgerLogoArtwork.pdfScreenAlpha(100,'paidy')>100);
+assert(c.ledgerLogoArtwork.pdfScreenAlpha(100,'kato')<c.ledgerLogoArtwork.pdfScreenAlpha(100,'paidy'));
+assert.match(html,/\.store-badge \.store-badge-caption\{[^}]*-webkit-text-stroke:\.26px currentColor/);
+assert.match(html,/\.detail-store \.store-badge \.store-badge-caption\{[^}]*-webkit-text-stroke:\.12px currentColor/);
+console.log('PASS: restrained PDF-style screen ink on every built-in logo and caption; exact dimensions and colors unchanged');

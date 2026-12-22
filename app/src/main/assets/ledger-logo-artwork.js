@@ -38,6 +38,11 @@ const lightCuts=Object.freeze({icoca:132,quicpay:132,resona:143,merpay:159,rakut
 const thinInk=new Set(['nanaco','googleplay','pasmo','yahoo','yahooflea','mercari','ubereats']),heavyInk=new Set(['kato','katoonline','waon','surugaya','id']);
 function keyedAlpha(slug,mode,r,g,b){const cut=lightCuts[slug];return cut?Math.round(Math.max(0,Math.min(255,(cut-Math.min(r,g,b))*255/45))):inkAlpha(mode,r,g,b)}
 function alphaBalance(a,slug){return Math.round(255*(a/255)**(thinInk.has(slug)?.74:heavyInk.has(slug)?1.15:.92))}
+// At screen scale the WebView's downsampling makes partial coverage look
+// lighter than the PDF's filtered bitmap. Slightly reinforce existing ink
+// only: no new pixels, morphology, palette change, or source-image edits.
+// Heavier artwork is intentionally almost unchanged.
+function pdfScreenAlpha(a,slug){return Math.round(255*(a/255)**(heavyInk.has(slug)?.97:.87))}
 function heightFactor(slug){return ['waon','pasmo','yahoo','yahooflea','mercari','ubereats','googleplay','nanaco'].includes(slug)?1.22:1}
 const cache=new Map();
 function apply(img){
@@ -57,7 +62,7 @@ function apply(img){
     const im=ctx.getImageData(0,0,w,h),d=im.data;let count=0;
     for(let i=0;i<d.length;i+=4){
      const a=keyedAlpha(key,mode,d[i],d[i+1],d[i+2]),[r,g,b]=a?readableInk(inkRgb(mode,d[i],d[i+1],d[i+2]),bg):[0,0,0];
-     d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=Math.round(d[i+3]*alphaBalance(a,key)/255);if(a>150)count++;
+     d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=Math.round(d[i+3]*pdfScreenAlpha(alphaBalance(a,key),key)/255);if(a>150)count++;
     }
     if(count<w*h*.025||count>w*h*.9)throw Error('artwork coverage');
     ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -71,5 +76,5 @@ function apply(img){
  });
  cache.set(cacheKey,task);task.then(show).catch(()=>{cache.delete(cacheKey)});
 }
-root.ledgerLogoArtwork={apply,profiles,inkAlpha,inkRgb,readableInk,contrast,alphaBalance,keyedAlpha,heightFactor};
+root.ledgerLogoArtwork={apply,profiles,inkAlpha,inkRgb,readableInk,contrast,alphaBalance,pdfScreenAlpha,keyedAlpha,heightFactor};
 })(typeof window==='object'?window:globalThis);

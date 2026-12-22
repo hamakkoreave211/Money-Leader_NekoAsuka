@@ -7,6 +7,15 @@ assert.match(save,/if\(!saved&&staged!=null\)staged\.delete\(\)/);assert.match(s
 assert.match(activity,/case "openPdf": startOpenPdf/);assert.match(activity,/ACTION_OPEN_DOCUMENT\).addCategory\(Intent.CATEGORY_OPENABLE\).setType\("application\/pdf"\)/);assert.match(activity,/total>64L\*1024L\*1024L/);assert.match(activity,/startActivity\(new Intent\(this,PdfPreviewActivity.class\)/);assert.match(pdf,/"%PDF-"/);assert.match(pdf,/endsWith\("%%EOF"\)/);assert.match(pdf,/for\(int i=0;i<count;i\+\+\).*pdf\.openPage\(i\)/);assert.match(pdf,/page\.render\(image,null,null,PdfRenderer\.Page\.RENDER_MODE_FOR_DISPLAY\)/);assert.match(pdf,/3_200_000d/);
 assert.match(preview,/PdfExport\.resolve\(this,getIntent\(\)\.getStringExtra\(FILE_NAME\)\)/);assert.match(preview,/getUriForFile\(this,getPackageName\(\)\+"\.pdf",file\)/);assert.match(preview,/ACTION_VIEW\)\.setDataAndType\(uri,"application\/pdf"\)\.addFlags\(Intent\.FLAG_GRANT_READ_URI_PERMISSION\)/);assert.match(preview,/setClipData\(ClipData\.newRawUri/);assert.match(preview,/revokeUriPermission/);assert.match(preview,/staged\.delete\(\)/);assert.match(preview,/FLAG_SECURE/);
 assert.match(manifest,/android:name="\.PdfPreviewActivity" android:exported="false"/);assert.match(manifest,/android:name="\.LedgerPdfProvider"[\s\S]*?android:exported="false"[\s\S]*?android:grantUriPermissions="true"/);assert.match(paths,/<cache-path name="verified_pdf" path="pdf-preview\/"\s*\/>/);assert(!/<(?:root-path|files-path|external-path|external-files-path)/.test(paths));
+// The viewport must pin all visible pages, defer sharp rendering during zoom,
+ // and never draw a white placeholder over a currently available bitmap.
+assert.match(preview,/cache.setVisible\(first,last\)/);
+assert.match(preview,/PdfPreviewPageCache<PageImage>/);
+assert.match(preview,/if\(image==null\)\{paint.setColor\(Color.WHITE\);c.drawRect\(rect,paint\);\}\s*else c.drawBitmap/);
+assert.match(preview,/if\(missing>=0\)requestPage\(missing,missingWidth\);\s*else if\(upgrade>=0\)/);
+assert.match(preview,/postDelayed\(refineAfterZoom,180\)/);
+assert.match(preview,/if\(!firstImageShown\)\{firstImageShown=true;status.setText/);
+assert.match(preview,/document.cache.clear\(\)/);
 (async()=>{let message;const native={postMessage:m=>message=JSON.parse(m)},window={NekoLedgerFiles:native},src=fs.readFileSync(path.join(root,'assets/ledger-files.js'),'utf8');vm.runInNewContext(src,{window,crypto:{randomUUID:()=>Date.now().toString()},setTimeout,clearTimeout});
 let result=window.ledgerFiles.pdf('{}');assert.equal(message.type,'pdf');native.onmessage({data:JSON.stringify({id:message.id,saved:true,preview:false})});assert.equal((await result).preview,false);
 result=window.ledgerFiles.pdf('{}');native.onmessage({data:JSON.stringify({id:message.id,saved:true,preview:true})});assert.equal((await result).preview,true);

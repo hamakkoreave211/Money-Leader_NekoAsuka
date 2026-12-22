@@ -13,7 +13,6 @@ import android.graphics.Typeface;
 import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
 import android.os.Bundle;
-import android.util.LruCache;
 import android.view.Gravity;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
@@ -74,7 +73,8 @@ public final class PdfPreviewActivity extends Activity {
         int count=document==null?0:document.count(),page=count==0?0:document.current();
         if(pageLabel==null)return;
         int last=count==0?0:document.lastVisible();
-        pageLabel.setText(count==0?"— / —":(page+1)+(last>page?"〜"+(last+1):"")+" / "+count);
+        String label=count==0?"— / —":(page+1)+(last>page?"〜"+(last+1):"")+" / "+count;
+        if(!label.contentEquals(pageLabel.getText()))pageLabel.setText(label);
         previous.setEnabled(count>0&&page>0);next.setEnabled(count>0&&page+1<count);
         smaller.setEnabled(count>0&&document.zoom>ContinuousPages.MIN_ZOOM);larger.setEnabled(count>0&&document.zoom<ContinuousPages.MAX_ZOOM);external.setEnabled(count>0);
     }
@@ -89,9 +89,12 @@ public final class PdfPreviewActivity extends Activity {
         final OverScroller fling=new OverScroller(PdfPreviewActivity.this);
         final GestureDetector gestures;
         ScaleGestureDetector scale;
-        final LruCache<Integer,PageImage> cache=new LruCache<Integer,PageImage>(24*1024*1024){
-            @Override protected int sizeOf(Integer key,PageImage value){return value.bitmap.getAllocationByteCount();}
-        };
+        final PdfPreviewPageCache<PageImage> cache=new PdfPreviewPageCache<>(16L*1024*1024,value->value.bitmap.getAllocationByteCount());
+        boolean refine=true,firstImageShown=false;
+        final Runnable refineAfterZoom=()->{refine=true;if(!destroyed)postInvalidateOnAnimation();};
+        void deferRefinement(){
+            refine=false;removeCallbacks(refineAfterZoom);postDelayed(refineAfterZoom,180);
+        }
         int[] widths=new int[0],heights=new int[0];
         float[] starts=new float[0];float widest=1,total=0,base=1,zoom=1,x=0,y=0;
         boolean pending=false,failed=false,multiTouch=false;
@@ -107,9 +110,9 @@ public final class PdfPreviewActivity extends Activity {
                 @Override public boolean onDoubleTap(MotionEvent e){zoomAt(zoom>1.05f?1:2,e.getX(),e.getY());return true;}
             });
             scale=new ScaleGestureDetector(PdfPreviewActivity.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
-                @Override public boolean onScaleBegin(ScaleGestureDetector d){fling.forceFinished(true);return true;}
+                @Override public boolean onScaleBegin(ScaleGestureDetector d){fling.forceFinished(true);deferRefinement();return true;}
                 @Override public boolean onScale(ScaleGestureDetector d){zoomAt(zoom*d.getScaleFactor(),d.getFocusX(),d.getFocusY());return true;}
-                @Override public void onScaleEnd(ScaleGestureDetector d){invalidate();}
+                @Override public void onScaleEnd(ScaleGestureDetector d){deferRefinement();postInvalidateOnAnimation();}
             });
             scale.setQuickScaleEnabled(false);
         }
@@ -141,14 +144,14 @@ public final class PdfPreviewActivity extends Activity {
             if(count()==0)return;
             fling.forceFinished(true);float old=factor(),ax=(x+focusX-leftOffset())/old,ay=(y+focusY)/old;
             zoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,target));
-            x=ax*factor()-focusX+leftOffset();y=ay*factor()-focusY;changed();
+            x=ax*factor()-focusX+leftOffset();y=ay*factor()-focusY;deferRefinement();changed();
         }
-        void changed(){x=Math.max(0,Math.min(maxX(),x));y=Math.max(0,Math.min(maxY(),y));updateControls();invalidate();}
+        void changed(){x=Math.max(0,Math.min(maxX(),x));y=Math.max(0,Math.min(maxY(),y));updateControls();postInvalidateOnAnimation();}
         @Override public boolean onTouchEvent(MotionEvent event){
             if(event.getActionMasked()==MotionEvent.ACTION_DOWN)multiTouch=false;
             if(event.getPointerCount()>1)multiTouch=true;
             scale.onTouchEvent(event);gestures.onTouchEvent(event);
-            if(event.getActionMasked()==MotionEvent.ACTION_UP||event.getActionMasked()==MotionEvent.ACTION_CANCEL){multiTouch=false;invalidate();}
+            if(event.getActionMasked()==MotionEvent.ACTION_UP||event.getActionMasked()==MotionEvent.ACTION_CANCEL){if(multiTouch)deferRefinement();multiTouch=false;postInvalidateOnAnimation();}
             return true;
         }
         @Override public void computeScroll(){
@@ -156,17 +159,25 @@ public final class PdfPreviewActivity extends Activity {
         }
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);if(destroyed||count()==0)return;
-            float f=factor();int first=current(),last=lastVisible(),needed=-1,target=0;
+            float f=factor();int first=current(),last=lastVisible(),missing=-1,missingWidth=0,upgrade=-1,upgradeWidth=0;
+            cache.setVisible(first,last);
+            boolean canRefine=refine&&!multiTouch&&!scale.isInProgress()&&fling.isFinished();
             for(int i=first;i<=last;i++){
                 float left=leftOffset()+(widest-widths[i])*f/2-x,top=starts[i]*f-y;
                 rect.set(left,top,left+widths[i]*f,top+heights[i]*f);
-                paint.setColor(Color.WHITE);c.drawRect(rect,paint);
-                PageImage image=cache.get(i);
-                if(image!=null)c.drawBitmap(image.bitmap,null,rect,paint);
-                int desired=Math.max(320,Math.min(2400,Math.round(rect.width())));
-                if(needed<0&&(image==null||(!multiTouch&&desired>image.requestWidth*1.3f))){needed=i;target=desired;}
+                PageImage image=cache.getVisible(i);
+                if(image==null){paint.setColor(Color.WHITE);c.drawRect(rect,paint);}
+                else c.drawBitmap(image.bitmap,null,rect,paint);
+                int desired=PdfPreviewPageCache.targetWidth(rect.width(),widths[i],heights[i],last-first+1,canRefine);
+                // Fill missing pages before sharpening any existing page. Keep
+                // the old image on screen until a new render is complete.
+                if(image==null&&missing<0){missing=i;missingWidth=desired;}
+                else if(image!=null&&canRefine&&upgrade<0&&desired>image.requestWidth*1.25f){upgrade=i;upgradeWidth=desired;}
             }
-            if(!pending&&!failed&&needed>=0)requestPage(needed,target);
+            if(!pending&&!failed){
+                if(missing>=0)requestPage(missing,missingWidth);
+                else if(upgrade>=0)requestPage(upgrade,upgradeWidth);
+            }
         }
         void requestPage(int index,int width){
             pending=true;
@@ -178,8 +189,11 @@ public final class PdfPreviewActivity extends Activity {
                 runOnUiThread(()->{
                     pending=false;if(destroyed){if(result!=null)result.recycle();return;}
                     if(result==null){failed=true;status.setText("PDFページを表示できません。保存ファイルを再確認してください。");}
-                    else {cache.put(index,new PageImage(result,width));status.setText("保存済みPDF • ピンチで拡大・縮小");}
-                    invalidate();
+                    else {
+                        cache.put(index,new PageImage(result,width));
+                        if(!firstImageShown){firstImageShown=true;status.setText("保存済みPDF • ピンチで拡大・縮小");}
+                    }
+                    postInvalidateOnAnimation();
                 });
             });
         }
@@ -196,7 +210,7 @@ public final class PdfPreviewActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);if(document!=null){out.putInt("page",document.current());out.putFloat("zoom115",document.zoom);}}
     @Override protected void onDestroy(){
         destroyed=true;
-        if(document!=null)document.cache.evictAll();
+        if(document!=null){document.removeCallbacks(document.refineAfterZoom);document.cache.clear();}
         File staged=file;
         if(isFinishing()&&staged!=null){
             try{worker.execute(()->{
