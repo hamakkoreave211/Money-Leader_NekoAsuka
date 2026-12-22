@@ -1240,6 +1240,42 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.match(nodes.get('chatChannelStatus').textContent,/チャットから戻った後の確認/);
  await run('reviewChatReturn()');assert.equal(handoffs,1);assert.equal(run('JSON.stringify(state)'),stable102);
  console.log('PASS: unified link review, off/held/error/ok independently, one-shot safe return, no duplicate handoff or finance change');
+
+ // v103: automatic review on ANY page, delta before inbox to protect exact backup
+ // basis; one save/ack per row, no competing review and no chat handoff.
+ const sequence=[],freshNotice={...yahoo,id:hash('v103-notice')};
+ const before103=run('JSON.stringify(state)'),rev103=run('dataRevision(state)'),cash103=run('cashBalance()');
+ const packet103={schema:c.LedgerAutoDelta.SCHEMA,kind:'delta',streamId:c.autoStream,revision:2,baseRevision:rev103,baseHash:await c.LedgerAutoDelta.digest(run('state'),require('node:crypto').webcrypto),packet:{schema:'neko-money-delta-v1',batchId:'v103_auto',rows:[{...autoCash,id:'newcash103',amount:123,date:'2026-12-22'}]},evidence:[{id:'newcash103',eventHash:hash('auto-cash103'),status:'settled',funding:'cash',category:'review',channels:['receipt','handwritten-note']}]};
+ c.yahooQueue=[freshNotice];c.window.ledgerFiles.autoDeltaStatus=async()=>{sequence.push('status');return {linked:true,streamId:c.autoStream}};
+ c.window.ledgerFiles.autoDeltaRead=async()=>{sequence.push('delta');return {linked:true,streamId:c.autoStream,raw:JSON.stringify(packet103)}};
+ c.window.ledgerFiles.receiptPoll=async()=>{sequence.push('notification');return {allowed:true,connected:true,rows:c.yahooQueue.slice(),full:false}};
+ c.window.ledgerFiles.receiptAck=async ids=>{sequence.push('ack');c.yahooQueue=saveAck(c.yahooQueue,c.yahooAcked,ids)};
+ c.window.ledgerFiles.gmailStatus=async()=>{sequence.push('gmail');return {...gmailSnapshot(),rows:[]}};
+ run('switchTab("home");automaticDeltaAt=0;automaticReviewDue=0');
+ assert.equal(await run('automaticReviewTick(true)'),true);
+ assert(sequence.indexOf('delta')<sequence.indexOf('notification'));
+ assert(sequence.indexOf('delta')<sequence.indexOf('gmail'));
+ assert.equal(run('dataRevision(state)'),rev103+1);assert.equal(run('cashBalance()'),cash103-123);
+ assert.equal(run('state.autoDeltaHistory.revision'),2);assert.equal(c.yahooQueue.length,0);
+ assert.match(nodes.get('automaticReviewStatus').textContent,/自動連携.*新規 1件.*最終取得.*1件反映.*帳簿内形式：確認済み/);
+ assert.match(nodes.get('serviceCoverage').textContent,/0件は履歴なしの証明ではありません/);assert.match(nodes.get('serviceCoverage').textContent,/Google Play.*公式注文参照 1件/);
+ assert.equal(handoffs,1);const after103=run('JSON.stringify(state)');
+ assert.equal(await run('automaticReviewTick(true)'),true);
+ assert.equal(run('JSON.stringify(state)'),after103);assert.equal(handoffs,1);
+ run('statementReviewPending=true');const calls103=sequence.length;
+ assert.equal(await run('automaticReviewTick(true)'),false);assert.equal(sequence.length,calls103);
+ run('statementReviewPending=false;document.hidden=true');
+ assert.equal(await run('automaticReviewTick(true)'),false);assert.equal(sequence.length,calls103);
+ run('document.hidden=false');
+ // Delayed read cannot cause a second cycle, even on an arrival wake-up.
+ let release103,entered103;const e103=new Promise(resolve=>entered103=resolve);
+ c.window.ledgerFiles.autoDeltaRead=()=>new Promise(resolve=>{release103=resolve;entered103()});
+ const active103=run('automaticReviewTick(true)');await e103;
+ assert.equal(await run('automaticReviewTick(true)'),false);
+ release103({linked:true,streamId:c.autoStream,raw:JSON.stringify(packet103)});await active103;
+ assert.equal(run('JSON.stringify(state)'),after103);assert.equal(handoffs,1);assert.notEqual(after103,before103);
+ console.log('PASS: unified foreground cycle delta first, independent queue acknowledgement, all-page projection audit, replay, edit/hidden/busy guards, no automatic chat launch');
+
  console.log('PASS: persisted official export reference UI, duplicate prevention, old data and balance preserved');
  console.log('PASS: automatic delta actual atomic commit, cash/accounting/report projection, review memo, durable checkpoint and replay');
  console.log('PASS: Gmail and Yahoo independent queues, before-ack persistence, failure/replay, stop epoch, malformed origin isolation, no duplicate financial posting');

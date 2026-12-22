@@ -244,6 +244,13 @@ public final class LedgerActivity extends Activity {
                 case "openPdf": startOpenPdf(id,reply);break;
                 case "logo": startLogo(id,reply);break;
                 case "statement": startStatement(id,msg.optString("data"),reply);break;
+                case "syncKick":
+                    // A foreground handoff requests only previously granted retrieval.
+                    // Respect stop, minimum interval, and Google account pin; never prompt.
+                    if(msg.has("data")||!receiptForeground){error(reply,id,"前面で実行してください。");break;}
+                    AutoSyncCoordinator.checkNotification(this,false);
+                    boolean started=GmailConnector.silent(this,false,null);
+                    send(reply,new JSONObject().put("id",id).put("gmailStarted",started).toString());break;
                 case "gmailStatus":
                     GmailConnector.continueIfMore(this);
                     send(reply,GmailConnector.snapshot(this).put("id",id).toString());break;

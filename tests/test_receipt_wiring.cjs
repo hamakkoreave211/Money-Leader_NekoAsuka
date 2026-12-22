@@ -24,12 +24,12 @@ assert(!store.includes('put("body"')&&!store.includes('put("text"')&&!store.incl
 assert(candidate.includes('BLOCK')&&candidate.includes('matches(BLOCK,text)')&&!candidate.includes('fromText('));
 assert(![host,service,store,candidate].some(x=>x.includes('ACTION_NOTIFICATION_LISTENER_SETTINGS')||x.includes('HttpURLConnection')));
 assert(html.indexOf('!commit(plan.next,false,false)')<html.indexOf('await window.ledgerFiles.receiptAck(plan.ids)'));
-assert(html.includes('setInterval(syncReceipts,3000)')&&html.includes("document.addEventListener('visibilitychange'"));
+assert(html.includes('else automaticReviewTick()},3000)')&&html.includes("document.addEventListener('visibilitychange'"));
 console.log('PASS: consent status, no settings/manual/review screen, opt-in all-app recognition, durable handoff, save before acknowledge, retry and no network');
 
 assert(store.indexOf("if(!p.edit().putString(ITEMS,items.toString()).commit())return Result.ERROR;")<store.indexOf("notifySaved();"));
 assert(host.includes("ReceiptInbox.setWakeup(receiptListener)")&&host.includes("ReceiptInbox.clearWakeup(receiptListener)")&&host.includes("receiptForeground&&!closed&&web!=null&&PAGE.equals(web.getUrl())"));
-assert(html.includes("window.ledgerReceiptSignal=()=>syncReceipts()")&&html.includes("setInterval(syncReceipts,3000)"));
+assert(html.includes("window.ledgerReceiptSignal=()=>automaticReviewTick()")&&html.includes("else automaticReviewTick()},3000)"));
 
 assert(html.includes("receiptSyncPromise=Promise.all([syncNotificationInbox(),syncGmail().catch"));
 assert(html.includes("await receiptSyncPromise;"));

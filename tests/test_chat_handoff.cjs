@@ -15,12 +15,15 @@ const reply=v=>native.onmessage({data:JSON.stringify({id:outgoing.id,...v})});
  for(const mode of ['target_clipboard','target_copied_only']){
   const p=w.ledgerFiles.chatHandoff(target);assert.equal(outgoing.data,target);reply({mode});assert.equal(await p,mode);
  }
+ const kick=w.ledgerFiles.syncKick();assert.equal(outgoing.type,'syncKick');assert.equal(Object.hasOwn(outgoing,'data'),false);reply({gmailStarted:true});assert.equal((await kick).gmailStarted,true);
+ const badKick=w.ledgerFiles.syncKick();reply({gmailStarted:'true'});await assert.rejects(badKick);
  const archive=w.ledgerFiles.statement('googlezip');assert.equal(outgoing.type,'statement');assert.equal(outgoing.data,'googlezip');reply({kind:'batch',files:[{kind:'googlezip',jsons:['e30=']}]});assert.equal((await archive)[0].kind,'googlezip');
  const malformed=w.ledgerFiles.statement('googlezip');reply({kind:'batch',files:[{kind:'googlezip',jsons:['a','b','c']}]});await assert.rejects(malformed);
  const html=fs.readFileSync(root+'assets/index.html','utf8'),java=fs.readFileSync(root+'java/jp/neko/moneyocr/LedgerActivity.java','utf8'),brief=fs.readFileSync(root+'java/jp/neko/moneyocr/ChatHandoff.java','utf8');
  assert.match(html,/id="chatHandoff"[^>]*>Chat GPT連携/);
  assert.match(html,/入力欄を確認し、空の場合だけ貼り付けて送信してください/);
  assert.match(html,/依頼文をコピーしました。ChatGPTに貼り付けて送信してください/);
+ assert.match(java,/case "syncKick":[\s\S]*?GmailConnector.silent\(this,false,null\)/);
  assert.match(java,/case "chatHandoff":[\s\S]{0,240}msg.has\("data"\)/);
  const code=java.slice(java.indexOf('private void openChatHandoff('),java.indexOf('private void startStatement('));
  assert.match(code,/Intent.ACTION_SEND/);assert(code.indexOf("setPrimaryClip")<code.indexOf("Intent.ACTION_SEND"));assert.match(code,/setClipData\(clip\)/);assert.match(code,/setPackage\(ChatHandoff.PACKAGE\)/);

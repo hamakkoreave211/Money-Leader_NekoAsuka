@@ -114,7 +114,7 @@ final class GmailConnector {
     static void stopJob(Context c){synchronized(GmailConnector.class){if(running&&jobGeneration==generation){generation++;running=false;jobGeneration=-1;completion=null;prefs(c).edit().putString("status","retry").putString("diagnostic",GmailDiagnostics.failure("schedule","job")).apply();}}}
     static boolean silent(Context context,boolean force,Runnable done){
         Context c=context.getApplicationContext();SharedPreferences p=prefs(c);
-        if(!p.getBoolean("enabled",false)||AutoSyncCoordinator.minutes(c)==0||blocked(p.getString("status","off"))||(!force&&p.getInt("queryVersion",0)==GmailReceipt.QUERY_VERSION&&System.currentTimeMillis()-p.getLong("lastAttempt",0)<5*60000L))return false;
+        if(!p.getBoolean("enabled",false)||AutoSyncCoordinator.minutes(c)==0||blocked(p.getString("status","off"))||(!force&&p.getInt("queryVersion",0)==GmailReceipt.QUERY_VERSION&&System.currentTimeMillis()>=p.getLong("lastAttempt",0)&&System.currentTimeMillis()-p.getLong("lastAttempt",0)<5*60000L))return false;
         long g=begin();if(g<0)return false;
         synchronized(GmailConnector.class){if(!current(g))return false;if(done!=null){jobGeneration=g;completion=done;}}
         p.edit().putLong("lastAttempt",System.currentTimeMillis()).apply();progress(c,g,"auth");
@@ -131,7 +131,7 @@ final class GmailConnector {
     // No consent prompt or repeated fetch while the pending queue remains full.
     static void continueIfMore(Context c){
         SharedPreferences p=prefs(c);String status=p.getString("status","");
-        if(!p.getBoolean("enabled",false)||AutoSyncCoordinator.minutes(c)==0||System.currentTimeMillis()-p.getLong("lastAttempt",0)<3000L)return;
+        if(!p.getBoolean("enabled",false)||AutoSyncCoordinator.minutes(c)==0||(System.currentTimeMillis()>=p.getLong("lastAttempt",0)&&System.currentTimeMillis()-p.getLong("lastAttempt",0)<3000L))return;
         if("more".equals(status)){silent(c,true,null);return;}
         if("full".equals(status)){
             try{if(ReceiptInbox.gmailList(c).length()<ReceiptInbox.LIMIT)silent(c,true,null);}
