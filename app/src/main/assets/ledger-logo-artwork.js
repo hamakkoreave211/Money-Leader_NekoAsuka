@@ -1,7 +1,7 @@
 (function(root){
 'use strict';
 // The original WebP files are never rewritten. Only the display projection is cropped/keyed.
-const profiles=Object.freeze({"abcmart":[12,12,500,148,"yellow"],"amazon":[70,9,454,113,"yellow"],"au":[16,14,496,130,"red"],"bookoff":[14,13,500,145,"yellow"],"dpay":[17,12,496,132,"red"],"edy":[12,10,500,113,"light"],"evangelion":[13,11,500,147,"purple"],"famipay":[16,10,496,113,"light"],"googleplay":[12,8,500,87,"light"],"icoca":[13,10,499,112,"light"],"id":[30,10,482,112,"dark"],"joshin":[13,12,499,146,"red"],"kato":[22,12,490,116,"kato"],"katoonline":[30,8,483,115,"kato"],"kfc":[98,8,427,152,"light"],"mcdonalds":[12,11,500,149,"red"],"mercari":[17,8,496,80,"red"],"merpay":[16,11,496,122,"light"],"monotaro":[15,13,497,147,"light"],"nanaco":[52,9,460,101,"dark"],"other":[15,12,499,146,"yellow"],"paidy":[16,13,496,120,"light"],"pasmo":[70,11,470,74,"light"],"paypay":[16,10,496,102,"red"],"quicpay":[14,10,498,112,"light"],"rakuten":[14,12,498,132,"light"],"resona":[12,9,500,113,"light"],"seveneleven":[15,13,497,147,"light"],"suica":[35,9,477,108,"suica"],"surugaya":[14,12,498,146,"light"],"tagarts":[17,14,495,144,"tag"],"tohoseiko":[17,14,495,144,"blue"],"ubereats":[15,8,497,79,"dark"],"waon":[45,10,467,65,"light"],"yahoo":[14,12,498,148,"yahoo"],"yahooflea":[14,12,498,148,"yahoo"],"yucho":[15,9,497,106,"green"]});
+const profiles=Object.freeze({"abcmart":[12,12,500,148,"yellow"],"amazon":[70,9,454,113,"yellow"],"au":[16,14,496,130,"red"],"bookoff":[14,13,500,145,"yellow"],"dpay":[17,12,496,132,"red"],"edy":[12,10,500,113,"light"],"evangelion":[13,11,500,147,"purple"],"famipay":[16,10,496,113,"light"],"googleplay":[12,8,500,87,"light"],"icoca":[13,10,499,112,"light"],"id":[30,10,482,112,"dark"],"joshin":[13,12,499,146,"red"],"kato":[25,10,489,151,"kato"],"katoonline":[25,8,489,151,"kato"],"kfc":[98,8,427,152,"light"],"mcdonalds":[12,11,500,149,"red"],"mercari":[17,8,496,80,"red"],"merpay":[16,11,496,122,"light"],"monotaro":[15,13,497,147,"light"],"nanaco":[52,9,460,101,"dark"],"other":[15,12,499,146,"yellow"],"paidy":[16,13,496,120,"light"],"pasmo":[70,11,470,74,"light"],"paypay":[16,10,496,102,"red"],"quicpay":[14,10,498,112,"light"],"rakuten":[14,12,498,132,"light"],"resona":[12,9,500,113,"light"],"seveneleven":[15,13,497,147,"light"],"suica":[35,9,477,108,"suica"],"surugaya":[14,12,498,146,"light"],"tagarts":[17,14,495,144,"tag"],"tohoseiko":[17,14,495,144,"blue"],"ubereats":[15,8,497,79,"dark"],"waon":[45,10,467,65,"light"],"yahoo":[14,12,498,148,"yahoo"],"yahooflea":[14,12,498,148,"yahoo"],"yucho":[15,9,497,106,"green"]});
 function inkAlpha(mode,r,g,b){
  const min=Math.min(r,g,b),max=Math.max(r,g,b);
  let v=0;
@@ -36,7 +36,7 @@ function apply(img){
    try{
     const [x,y,right,bottom,mode]=p,w=Math.min(right,src.naturalWidth)-x,h=Math.min(bottom,src.naturalHeight)-y;
     if(w<1||h<1)throw Error('artwork');
-    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+    const canvas=document.createElement('canvas');canvas.width=src.naturalWidth;canvas.height=src.naturalHeight;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(src,x,y,w,h,0,0,w,h);
     const im=ctx.getImageData(0,0,w,h),d=im.data;let count=0;
     for(let i=0;i<d.length;i+=4){
@@ -44,7 +44,7 @@ function apply(img){
      d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=Math.round(d[i+3]*a/255);if(a>150)count++;
     }
     if(count<w*h*.025||count>w*h*.9)throw Error('artwork coverage');
-    ctx.putImageData(im,0,0);resolve(canvas.toDataURL('image/png'));
+    ctx.clearRect(0,0,canvas.width,canvas.height);ctx.putImageData(im,x,y);resolve(canvas.toDataURL('image/png'));
    }catch(e){reject(e)}
   };
   if(src.complete&&src.naturalWidth)project();else{src.onload=project;src.onerror=reject}

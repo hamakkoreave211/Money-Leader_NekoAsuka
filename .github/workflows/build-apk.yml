@@ -1,8 +1,8 @@
-name: Build Ver.1.0.101 chat target and logo APK
+name: Build Ver.1.0.102 link review and logo APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-v101-chat-target-logo-candidate]
+    branches: [ledger-v102-link-review-logo-candidate]
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.101-kato-preview
+          name: ledger-v1.0.102-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
       - name: Install pinned Rust compiler
@@ -86,13 +86,13 @@ jobs:
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.101-gmail-unsigned
+          name: ledger-v1.0.102-gmail-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.101-offline-apksigner
+          name: ledger-v1.0.102-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
       - name: Compile native PDF smoke test

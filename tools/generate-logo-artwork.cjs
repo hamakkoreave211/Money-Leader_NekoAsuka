@@ -7,7 +7,7 @@ const profile={
  evangelion:[13,11,500,147,'purple'],famipay:[16,10,496,113,'light'],
  googleplay:[12,8,500,87,'light'],icoca:[13,10,499,112,'light'],
  id:[30,10,482,112,'dark'],joshin:[13,12,499,146,'red'],
- kato:[22,12,490,116,'kato'],katoonline:[30,8,483,115,'kato'],
+ kato:[25,10,489,151,'kato'],katoonline:[25,8,489,151,'kato'],
  kfc:[98,8,427,152,'light'],mcdonalds:[12,11,500,149,'red'],
  mercari:[17,8,496,80,'red'],merpay:[16,11,496,122,'light'],
  monotaro:[15,13,497,147,'light'],nanaco:[52,9,460,101,'dark'],
@@ -60,7 +60,7 @@ function apply(img){
    try{
     const [x,y,right,bottom,mode]=p,w=Math.min(right,src.naturalWidth)-x,h=Math.min(bottom,src.naturalHeight)-y;
     if(w<1||h<1)throw Error('artwork');
-    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+    const canvas=document.createElement('canvas');canvas.width=src.naturalWidth;canvas.height=src.naturalHeight;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(src,x,y,w,h,0,0,w,h);
     const im=ctx.getImageData(0,0,w,h),d=im.data;let count=0;
     for(let i=0;i<d.length;i+=4){
@@ -68,7 +68,7 @@ function apply(img){
      d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=Math.round(d[i+3]*a/255);if(a>150)count++;
     }
     if(count<w*h*.025||count>w*h*.9)throw Error('artwork coverage');
-    ctx.putImageData(im,0,0);resolve(canvas.toDataURL('image/png'));
+    ctx.clearRect(0,0,canvas.width,canvas.height);ctx.putImageData(im,x,y);resolve(canvas.toDataURL('image/png'));
    }catch(e){reject(e)}
   };
   if(src.complete&&src.naturalWidth)project();else{src.onload=project;src.onerror=reject}

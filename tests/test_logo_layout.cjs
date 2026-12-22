@@ -35,11 +35,13 @@ try {
  const out=JSON.parse(Buffer.from(payload,'base64').toString('utf8'));
  assert.equal(out.length,45);
  for(const row of out){
-   assert(row.im.width>110&&row.im.width<=128,row.name);assert.equal(row.objectFit,'contain',row.name);assert(row.flat,'original artwork projection '+row.name);
+   assert(row.im.width>=125&&row.im.width<=128,row.name);assert.equal(row.objectFit,'fill',row.name);assert(row.flat,'original artwork projection '+row.name);
    if(row.online){
      assert.equal(row.online.width,128);assert.equal(row.online.height,32);
      if(!row.caption){assert(Math.abs(row.im.cy-row.cell.cy)<1.1,row.name);continue;}
      assert.match(row.captionText,/^【.+】$/);
+     assert(row.im.height>=20&&row.im.height<=23,row.name+' original upper-logo display size');
+     if(row.captionText==='【オンライン】')assert(row.caption.width>=108,row.name+' wide caption');
      assert.equal(row.captionWeight,'900');assert(row.captionFont.includes('Ledger Kato Badge'));assert(row.captionFont.includes('Ledger Japanese'));assert(parseFloat(row.captionSize)>=9.5);assert(parseFloat(row.captionSpacing)>0);
      assert(!row.branch);assert(Math.abs(row.caption.cx-row.online.cx)<1);assert(row.caption.cy>row.im.cy);assert(Math.abs(row.online.cy-row.cell.cy)<1.1);
      assert(row.caption.cy+row.caption.height/2<=row.online.cy+row.online.height/2+.1);assert(row.caption.width<=row.online.width+.5,row.captionText+' clips');

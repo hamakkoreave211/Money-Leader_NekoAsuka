@@ -13,7 +13,7 @@ assert.match(c,/blocked\(p.getString\("status","off"\)\)/);
 assert.match(c,/gmail\.readonly/);
 assert.match(bridge,/typeof v\.diagnostic==='string'&&v\.diagnostic\.length<=180/);
 assert.match(page,/updateReceiptText\(detail,\(v\.diagnostic\|\|''\)/);
-assert.match(page,/if\(\(plan\.added\|\|plan\.enriched\)&&!commit\(plan.next,false,false\)\)\{renderGmailStatus\(v,[^;]+;return\}\s*if\(plan.ids.length\)\{try\{await window\.ledgerFiles\.gmailAck/);
+assert.match(page,/if\(\(plan\.added\|\|plan\.enriched\)&&!commit\(plan.next,false,false\)\)\{renderGmailStatus\(v,[^;]+;return linkResult\('error','台帳保存失敗'\)\}\s*if\(plan.ids.length\)\{try\{await window\.ledgerFiles\.gmailAck/);
 assert.match(page,/gmailControlBusy\|\|epoch!==gmailControlEpoch/);
 assert.match(page,/r\?\.origin==='Gmail API（取引メール）'&&!invalidIds\.has\(r.id\)/);
 assert.match(c,/if\(rows==null\)\{if\(list.has\("messages"\)\)throw new JSONException/);

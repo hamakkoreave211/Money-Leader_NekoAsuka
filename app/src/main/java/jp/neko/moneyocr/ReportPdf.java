@@ -111,7 +111,8 @@ final class ReportPdf {
         int[] pixels=new int[w*h];source.getPixels(pixels,0,w,p.left,p.top,w,h);int count=0;
         for(int i=0;i<pixels.length;i++){pixels[i]=LogoArtwork.foreground(p.mode,pixels[i]);if((pixels[i]>>>24)>150)count++;}
         if(count<w*h*.025||count>w*h*.9)return source;
-        Bitmap result=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);source.recycle();return result;
+        Bitmap result=Bitmap.createBitmap(source.getWidth(),source.getHeight(),Bitmap.Config.ARGB_8888);
+        result.setPixels(pixels,0,w,p.left,p.top,w,h);source.recycle();return result;
     }
     private void storeBadgeAt(Canvas c,String name,String branch,float x,float cy,float width){
         Bitmap im=logos.get(name);
@@ -122,17 +123,18 @@ final class ReportPdf {
         paint.setColor(colors[1]);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,h*.1f,h*.1f,paint);
         c.save();Path border=new Path();border.addRoundRect(bounds,h*.1f,h*.1f,Path.Direction.CW);c.clipPath(border);
         paint.setColor(Color.WHITE);paint.setFilterBitmap(true);
-        float imgW=w*.92f,imgH=h*(branch.isEmpty()?.88f:.60f);
-        float scale=Math.min(imgW/im.getWidth(),imgH/im.getHeight());imgW=im.getWidth()*scale;imgH=im.getHeight()*scale;
-        float imgY=branch.isEmpty()?cy:top+h*.34f;
+        float imgW=w*.98f,imgH=h*(branch.isEmpty()?.96f:.675f);
+        if(customLogos.contains(name)){float scale=Math.min(imgW/im.getWidth(),imgH/im.getHeight());imgW=im.getWidth()*scale;imgH=im.getHeight()*scale;}
+        float imgY=branch.isEmpty()?cy:top+h*.35f;
         c.drawBitmap(im,null,new RectF(cx-imgW/2,imgY-imgH/2,cx+imgW/2,imgY+imgH/2),paint);
         if(!branch.isEmpty()){
             String label=LogoBranchStyle.caption(branch);float size=h*.30f;
             Typeface bold=KATO_LABEL;
-            float base=inkBaseline(label,top+h*.80f,size,bold);
+            float base=inkBaseline(label,top+h*.84f,size,bold);
             paint.setTypeface(bold);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);
-            paint.setFakeBoldText(true);paint.setTextScaleX(Math.min(1.26f,w*.90f/Math.max(.1f,paint.measureText(label))));paint.setColor(colors[0]);
-            c.drawText(label,cx,base,paint);paint.setFakeBoldText(false);paint.setTextScaleX(1f);
+            paint.setFakeBoldText(true);paint.setTextScaleX(Math.min(2.15f,w*.93f/Math.max(.1f,paint.measureText(label))));paint.setColor(colors[0]);
+            paint.setStyle(Paint.Style.FILL_AND_STROKE);paint.setStrokeWidth(size*.028f);
+            c.drawText(label,cx,base,paint);paint.setStyle(Paint.Style.FILL);paint.setFakeBoldText(false);paint.setTextScaleX(1f);
         }
         c.restore();paint.setColor(colors[0]);paint.setStrokeWidth(Math.min(.4f,h*.04f));paint.setStyle(Paint.Style.STROKE);c.drawRoundRect(bounds,h*.1f,h*.1f,paint);paint.setStyle(Paint.Style.FILL);
     }

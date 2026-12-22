@@ -1111,7 +1111,7 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
    gmailAck:async ids=>{c.gmailQueue=saveAck(c.gmailQueue,c.gmailAcked,ids)},
    receiptPoll:async()=>({allowed:false,connected:false,rows:c.yahooQueue.slice(),full:false}),
    receiptAck:async ids=>{c.yahooQueue=saveAck(c.yahooQueue,c.yahooAcked,ids)}};
- await run('syncReceipts()');
+ const firstStage=await run('syncReceipts()');assert.equal(firstStage[0].code,'off');assert.equal(firstStage[1].code,'ok');
  assert.deepEqual(c.gmailAcked,[productRef.id]);assert.equal(c.gmailQueue.length,0);
  assert.equal(run('state.notificationRecords.length'),1);
  assert.equal(run('accounting(state,"2026-12").totals.expense.get("食料品")'),800);
@@ -1124,14 +1124,14 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  const second={...productRef,id:hash('gmail-save-retry')};c.gmailQueue=[second];
  const priorSaved=store.get('neko_money_master_v1'),write=c.localStorage.setItem;
  c.localStorage.setItem=()=>{throw Error('synthetic storage error')};
- await run('syncReceipts()');assert.equal(store.get('neko_money_master_v1'),priorSaved);
+ const failStage=await run('syncReceipts()');assert.equal(failStage[1].code,'error');assert.equal(store.get('neko_money_master_v1'),priorSaved);
  assert.equal(c.gmailAcked.length,1);assert.equal(c.gmailQueue.length,1);
  assert.match(nodes.get('gmailDiagnostic').textContent,/保存に失敗/);
  c.localStorage.setItem=write;
  // An acknowledgement error after a successful save must not duplicate a receipt.
  const ackGmail=c.window.ledgerFiles.gmailAck;
  c.window.ledgerFiles.gmailAck=async()=>{throw Error('synthetic ack failure')};
- await run('syncReceipts()');assert.equal(run('state.notificationRecords.length'),2);
+ const ackStage=await run('syncReceipts()');assert.equal(ackStage[1].code,'held');assert.equal(run('state.notificationRecords.length'),2);
  assert.equal(c.gmailQueue.length,1);assert.match(nodes.get('gmailDiagnostic').textContent,/再試行/);
  c.window.ledgerFiles.gmailAck=ackGmail;
  await run('syncReceipts()');assert.equal(run('state.notificationRecords.length'),2);
@@ -1139,7 +1139,7 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  // A status response delivered after explicit stop/re-auth is discarded.
  const stale={...productRef,id:hash('gmail-stale')};c.gmailQueue=[stale];
  let finishStatus;c.window.ledgerFiles.gmailStatus=()=>new Promise(resolve=>finishStatus=resolve);
- const staleSync=run('syncGmail()');run('gmailControlEpoch++');finishStatus(gmailSnapshot());await staleSync;
+ const staleSync=run('syncGmail()');run('gmailControlEpoch++');finishStatus(gmailSnapshot());assert.equal((await staleSync).code,'held');
  assert.equal(run('state.notificationRecords.length'),2);assert.equal(c.gmailAcked.length,2);
  c.window.ledgerFiles.gmailStatus=async()=>({...gmailSnapshot(),enabled:false,status:'off',scheduled:false});
  await run('syncReceipts()');assert.equal(c.gmailQueue.length,1);assert.equal(c.gmailAcked.length,2);
@@ -1153,7 +1153,7 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  // Yahoo notices continue independently when Gmail is disconnected or unavailable.
  c.yahooQueue=[{...yahoo,id:hash('yahoo-notice')}];c.window.ledgerFiles.gmailStatus=async()=>{throw Error('synthetic API unavailable')};
  c.window.ledgerFiles.receiptPoll=async()=>({allowed:true,connected:true,rows:c.yahooQueue.slice(),full:false});
- await run('syncReceipts()');assert.equal(run('state.notificationRecords.length'),4);
+ const independent=await run('syncReceipts()');assert.equal(independent[0].code,'ok');assert.equal(independent[1].code,'error');assert.equal(run('state.notificationRecords.length'),4);
  assert.equal(run('mailReceiptCounts(state).gmail'),3);assert.equal(run('mailReceiptCounts(state).yahoo'),1);
  assert.match(nodes.get('yahooMailStatus').textContent,/許可済み・接続中.*台帳保存済み 1件.*未反映 0件/);
  assert.equal(c.yahooAcked.length,1);assert.equal(c.yahooQueue.length,0);
@@ -1181,7 +1181,7 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  const autoCash={id:'newcash',type:'cash',date:'2026-12-21',kind:'expense',category:'日用品',memo:'自動反映テスト',amount:1777};
  const autoPacket={schema:c.LedgerAutoDelta.SCHEMA,kind:'delta',streamId:c.autoStream,revision:1,baseRevision:beforeAuto,baseHash:await c.LedgerAutoDelta.digest(run('state'),require('node:crypto').webcrypto),packet:{schema:'neko-money-delta-v1',batchId:'autotest',rows:[autoCash]},evidence:[{id:autoCash.id,eventHash:hash('auto-cash'),status:'settled',funding:'cash',category:'review',channels:['receipt','handwritten-note']}]};
  c.window.ledgerFiles.autoDeltaRead=async()=>({linked:true,streamId:c.autoStream,raw:JSON.stringify(autoPacket)});
- await run('pollAutoDelta()');
+ const appliedStage=await run('pollAutoDelta()');assert.equal(appliedStage.code,'ok');
  assert.match(nodes.get('autoDeltaStatus').textContent,/自動反映完了/);
  assert.equal(run('dataRevision(state)'),beforeAuto+1);assert.equal(run('cashBalance()'),beforeCash-1777);
  assert.equal(run('statementData(state,"2026-12").expense'),beforeExpense+1777);
@@ -1222,6 +1222,24 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  const withoutRefs=run('purchaseHistoryBook({...state,officialExportReferences:[]},"2026-12")');
  assert.equal(JSON.stringify(purchaseVisible.rows.at(-1)),JSON.stringify(withoutRefs.rows.at(-1)));
  assert.equal(run('cashBalance()'),originalCash);assert.equal(run('JSON.stringify(state.entries)'),originalEntries);
+ // v102: unified link review reports actual independent outcomes, and return review cannot reopen ChatGPT.
+ c.window.ledgerFiles.gmailStatus=async()=>({...gmailSnapshot(),enabled:false,status:'off',rows:[]});
+ c.window.ledgerFiles.receiptPoll=async()=>({allowed:false,connected:false,rows:[],full:false});
+ c.window.ledgerFiles.autoDeltaStatus=async()=>({linked:false,streamId:''});
+ let handoffs=0;
+ c.window.ledgerFiles.chatHandoff=async url=>{assert.equal(url,'https://chatgpt.com/c/11111111-2222-3333-4444-555555555555');handoffs++;return 'target_clipboard'};
+ const stable102=run('JSON.stringify(state)');
+ run("switchTab('data');$('chatTargetUrl').value='https://chatgpt.com/c/11111111-2222-3333-4444-555555555555';");
+ await nodes.get('chatHandoff').onclick();assert.equal(handoffs,1);
+ const channel=nodes.get('chatChannelStatus').textContent;
+ assert.match(channel,/連携前の確認.*通知：通知アクセス未許可.*Gmail：未連携・停止.*自動反映：未接続.*公式サイトの取得・照合完了は別途確認/);
+ assert.equal(run('chatReturnPending'),true);
+ await run('reviewChatReturn()');assert.equal(run('chatReturnPending'),true);
+ run('chatReturnSeen=true;nativeBackupBusy=true');await run('reviewChatReturn()');assert.equal(run('chatReturnPending'),true);
+ run('nativeBackupBusy=false');await run('reviewChatReturn()');assert.equal(run('chatReturnPending'),false);
+ assert.match(nodes.get('chatChannelStatus').textContent,/チャットから戻った後の確認/);
+ await run('reviewChatReturn()');assert.equal(handoffs,1);assert.equal(run('JSON.stringify(state)'),stable102);
+ console.log('PASS: unified link review, off/held/error/ok independently, one-shot safe return, no duplicate handoff or finance change');
  console.log('PASS: persisted official export reference UI, duplicate prevention, old data and balance preserved');
  console.log('PASS: automatic delta actual atomic commit, cash/accounting/report projection, review memo, durable checkpoint and replay');
  console.log('PASS: Gmail and Yahoo independent queues, before-ack persistence, failure/replay, stop epoch, malformed origin isolation, no duplicate financial posting');

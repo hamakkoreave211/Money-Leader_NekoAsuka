@@ -21,8 +21,8 @@ final class LogoArtwork {
             case "icoca":return new Profile(13,10,499,112,"light");
             case "id":return new Profile(30,10,482,112,"dark");
             case "joshin":return new Profile(13,12,499,146,"red");
-            case "kato":return new Profile(22,12,490,116,"kato");
-            case "katoonline":return new Profile(30,8,483,115,"kato");
+            case "kato":return new Profile(25,10,489,151,"kato");
+            case "katoonline":return new Profile(25,8,489,151,"kato");
             case "kfc":return new Profile(98,8,427,152,"light");
             case "mcdonalds":return new Profile(12,11,500,149,"red");
             case "mercari":return new Profile(17,8,496,80,"red");
