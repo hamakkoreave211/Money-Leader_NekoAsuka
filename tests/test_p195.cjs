@@ -1118,6 +1118,14 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('statementData(state,"2026-12").expense'),800);
  assert.equal(run('cashBalance()'),2000);assert.equal(run('dataP(state)'),'P201');
  assert.match(nodes.get('gmailConnectionStatus').textContent,/定期取得 予約済み/);
+ assert.equal(nodes.get('gmailAuthComplete').hidden,false);
+ c.authFixture=gmailSnapshot();
+ for(const failure of [{enabled:false},{linked:false},{lastSuccess:0},{status:'syncing'},{status:'reauth'},{status:'cancelled'},{status:'account_mismatch'},{status:'api_error'},{status:'storage_error'},{status:'retry'}]){
+   c.authFailure=failure;run('renderGmailAuth({...authFixture,...authFailure})');
+   assert.equal(nodes.get('gmailAuthComplete').hidden,true,JSON.stringify(failure));
+ }
+ run('renderGmailAuth(authFixture)');assert.equal(nodes.get('gmailAuthComplete').hidden,false);
+
  assert.match(nodes.get('gmailDiagnostic').textContent,/台帳保存済み 1件.*受信キュー 0件/);
  assert.match(nodes.get('yahooMailStatus').textContent,/未許可/);
  // The ledger must save before acknowledgement, even during a storage failure.
@@ -1153,7 +1161,7 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  // Yahoo notices continue independently when Gmail is disconnected or unavailable.
  c.yahooQueue=[{...yahoo,id:hash('yahoo-notice')}];c.window.ledgerFiles.gmailStatus=async()=>{throw Error('synthetic API unavailable')};
  c.window.ledgerFiles.receiptPoll=async()=>({allowed:true,connected:true,rows:c.yahooQueue.slice(),full:false});
- const independent=await run('syncReceipts()');assert.equal(independent[0].code,'ok');assert.equal(independent[1].code,'error');assert.equal(run('state.notificationRecords.length'),4);
+ const independent=await run('syncReceipts()');assert.equal(independent[0].code,'ok');assert.equal(independent[1].code,'error');assert.equal(nodes.get('gmailAuthComplete').hidden,true);assert.equal(run('state.notificationRecords.length'),4);
  assert.equal(run('mailReceiptCounts(state).gmail'),3);assert.equal(run('mailReceiptCounts(state).yahoo'),1);
  assert.match(nodes.get('yahooMailStatus').textContent,/許可済み・接続中.*台帳保存済み 1件.*未反映 0件/);
  assert.equal(c.yahooAcked.length,1);assert.equal(c.yahooQueue.length,0);
@@ -1258,7 +1266,7 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('dataRevision(state)'),rev103+1);assert.equal(run('cashBalance()'),cash103-123);
  assert.equal(run('state.autoDeltaHistory.revision'),2);assert.equal(c.yahooQueue.length,0);
  assert.match(nodes.get('automaticReviewStatus').textContent,/自動連携.*新規 1件.*最終取得.*1件反映.*帳簿内形式：確認済み/);
- assert.match(nodes.get('serviceCoverage').textContent,/0件は履歴なしの証明ではありません/);assert.match(nodes.get('serviceCoverage').textContent,/Google Play.*公式注文参照 1件/);
+ assert.match(nodes.get('serviceCoverage').textContent,/0件＝履歴なしとは限らない/);assert.match(nodes.get('serviceCoverage').textContent,/Google Play.*公式注文参照 1件/);
  assert.equal(handoffs,1);const after103=run('JSON.stringify(state)');
  assert.equal(await run('automaticReviewTick(true)'),true);
  assert.equal(run('JSON.stringify(state)'),after103);assert.equal(handoffs,1);

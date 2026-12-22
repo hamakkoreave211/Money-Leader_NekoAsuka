@@ -49,6 +49,14 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    await $('bankRecognitionPanel').querySelector('button').onclick();check(window.lastOfficialSite==='resona','bank route');
    connection.value='gmail';connection.onchange();
    check(!$('gmailRecognitionPanel').hidden&&$('yahooRecognitionPanel').hidden,'switch back to Gmail');
+   $('importConnect').querySelector('details').open=true;
+   renderGmailAuth({enabled:true,linked:true,lastSuccess:1000,status:'ready'});
+   const auth=$('gmailAuthComplete'),authStyle=getComputedStyle(auth),authBox=auth.getBoundingClientRect(),panelBox=$('gmailRecognitionPanel').getBoundingClientRect();
+   check(!auth.hidden&&auth.textContent==='認証完了！'&&authStyle.color==='rgb(21, 91, 50)'&&Number(authStyle.fontWeight)>=700&&parseFloat(authStyle.borderTopWidth)>=3,'verified green bold framed auth label');
+   check(Math.abs((authBox.left+authBox.right-panelBox.left-panelBox.right)/2)<2&&authBox.width>0&&auth.previousElementSibling.classList.contains('import-actions'),'centered after authentication controls');
+   renderGmailAuth({enabled:true,linked:true,lastSuccess:1000,status:'reauth'});
+   check(auth.hidden&&getComputedStyle(auth).display==='none','reauth hides previous badge');
+
    check(JSON.stringify(state)===before,'connection display is read-only');
    check([...$('data').children].map(x=>x.id).join(',')==='importChat,importConnect,importNotifications,importBackup','three integration cards and bottom backup');
    check($('importBackup').contains($('export'))&&$('importBackup').contains($('restore'))&&$('importBackup').contains($('pasteRestore')),'all backup controls at bottom');

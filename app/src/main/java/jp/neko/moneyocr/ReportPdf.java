@@ -478,7 +478,7 @@ final class ReportPdf {
         supportComparison(c,548,aggregate,Math.min(0,aggregate.net()),Math.max(planLife,Math.max(0,aggregate.net())));
         text(c,"生活費予定は実績に加算しません。",M+8,641,10,INK,false,Paint.Align.LEFT);
         line(c,M,669,W-M,669,RULE,.65f);
-        text(c,"振替・重複・参考注文・支援予定は収支集計外。Paidyは購入時に計上。",M,690,10,INK,false,Paint.Align.LEFT);
+        text(c,"振替・重複・参考・予定：集計外",M,690,10,INK,false,Paint.Align.LEFT);
         if(held>0)fitted(c,"PayPay重複候補・計上保留： "+held+"件",M,709,10,W-2*M,INK,false,Paint.Align.LEFT);
     }
     private int writeSupportMonths(PdfDocument pdf,int number){
