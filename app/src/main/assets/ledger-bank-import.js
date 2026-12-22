@@ -41,46 +41,85 @@ function yucho(text){
  });
  return finish('yucho',records,Number(count[1]));
 }
-// PDFBox supplies text glyphs in normalized A4 coordinates, only in memory.
-// Group by fixed columns and date-row baselines; do not parse header account data.
+// Bank CSV and positioned PDF converge on the same running-balance validator.
+// Match explicit columns, never guess the amount or its direction.
+const csvHeader=v=>norm(v).replace(/\s/g,'').replace(/\(円\)$/,'');
+const csvDate=v=>{
+ const s=norm(v),m=s.match(/^(\d{4})[./-](\d{1,2})[./-](\d{1,2})$/)||s.match(/^(\d{4})(\d{2})(\d{2})$/)||s.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/);
+ return m?m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'):'';
+};
+function resonaCsv(text){
+ const rows=I.csv(text),aliases={
+  day:['日付','取引日','お取引日','年月日','取引年月日','取引日付'],
+  memo:['摘要','お取引内容','取引内容','取引名','内容','摘要1','摘要2','備考','メモ'],
+  inc:['入金','入金額','入金金額','お預り金額','お預かり金額','お預入金額','お預入れ金額','お預入れ','お預り','預入金額','受入金額'],
+  out:['出金','出金額','出金金額','お支払金額','お支払い金額','お支払','お支払い','払出金額','引出金額','お引出し金額'],
+  amount:['入出金','入出金額','入出金金額','取引金額','お取引金額'],
+  balance:['残高','取引後残高','お取引後残高','差引残高','現在残高','お取引残高','お預り残高']
+ };
+ const match=(r,k)=>r.map(csvHeader).map((x,i)=>aliases[k].includes(x)?i:-1).filter(i=>i>=0);
+ const header=rows.slice(0,30).map((r,h)=>({h,...Object.fromEntries(Object.keys(aliases).map(k=>[k,match(r,k)]))})).find(c=>c.day.length===1&&c.balance.length===1&&c.memo.length&&((c.inc.length===1&&c.out.length===1&&!c.amount.length)||(c.amount.length===1&&!c.inc.length&&!c.out.length)));
+ if(!header)fail('りそなCSVの取引日・入出金額・残高・摘要の見出しを特定できません。公式明細の列名を確認してください。');
+ const c=header,idx=k=>c[k][0],size=rows[c.h].length,records=[];
+ const blank=v=>['','-','−','―'].includes(norm(v));
+ for(const [i,r] of rows.slice(c.h+1).entries()){
+  try{
+   if(r.length!==size&&!(r.length<size&&rows[c.h].slice(r.length).every(x=>!norm(x))))fail('列数が一致しません。');
+   let change;
+   if(c.amount.length){
+    const a=norm(r[idx('amount')]);
+    if(!/^[+\-−]/.test(a))fail('入出金額の符号が確認できません。');
+    change=integer(a,false,true);
+   }else{
+    const inc=blank(r[idx('inc')])?0:integer(r[idx('inc')]),out=blank(r[idx('out')])?0:integer(r[idx('out')]);
+    if((inc>0)===(out>0))fail('入金と出金の区分が不正です。');
+    change=inc-out;
+   }
+   records.push(row(csvDate(r[idx('day')]),change,integer(r[idx('balance')],false,true),c.memo.map(j=>description(r[j])).filter(Boolean).join(' ／ ')));
+  }catch(e){fail('りそなCSV '+(i+1)+'件目：'+e.message)}
+ }
+ return finish('resona',records);
+}
+// PDFBox supplies normalized A4 text coordinates. Identify the header by its
+// column labels, tolerate glyph spacing/overprinting, validate every dated row.
 function resona(pages){
  if(!Array.isArray(pages)||!pages.length||pages.length>60)fail('りそなPDFのページ数が不正です。');
- const records=[];
+ const records=[],compact=s=>norm(s).replace(/[\s\u200b\ufeff]/g,'').replace(/[−－]/g,'-');
  function lines(glyphs){
   const arr=[];
   for(const g of [...glyphs].sort((a,b)=>a[1]-b[1]||a[0]-b[0])){
-   let l=arr.at(-1);if(!l||Math.abs(l.y-g[1])>3){l={y:g[1],gs:[]};arr.push(l)}l.gs.push(g);
+   let l=arr.at(-1);if(!l||Math.abs(l.y-g[1])>3){l={y:g[1],gs:[]};arr.push(l)}
+   // Faked bold and overprinted PDF glyphs may share the same location.
+   if(!l.gs.some(v=>Math.abs(v[0]-g[0])<0.7&&Math.abs(v[1]-g[1])<0.7&&v[2]===g[2]))l.gs.push(g);
   }
   return arr.map(l=>({y:l.y,t:description(l.gs.sort((a,b)=>a[0]-b[0]).map(g=>g[2]).join(''))}));
  }
- let header=false,summaryIncome=null,summaryExpense=null;
+ let summaryIncome=null,summaryExpense=null;
  for(const [p,all] of pages.entries()){
   if(!Array.isArray(all)||all.length>18000||all.some(g=>!Array.isArray(g)||g.length!==3||!Number.isFinite(g[0])||!Number.isFinite(g[1])||typeof g[2]!=='string'||g[2].length>16))fail('PDFの文字情報が不正です。');
   const col=(min,max,lo=0,hi=841)=>lines(all.filter(g=>g[0]>=min&&g[0]<max&&g[1]>=lo&&g[1]<hi));
+  const header=col(30,105,30,790).find(l=>compact(l.t)==='日付'&&col(230,350,l.y-5,l.y+5).some(x=>compact(x.t)==='入出金')&&col(350,460,l.y-5,l.y+5).some(x=>compact(x.t)==='残高'));
   if(p===0){
-   const h=col(35,100,470,505).find(l=>l.t==='日付');
-   header=!!h&&col(240,320,470,505).some(l=>l.t==='入出金')&&col(360,445,470,505).some(l=>l.t==='残高')&&col(180,420,100,150).some(l=>l.t==='入出金明細');
-   if(!header)fail('りそなマイゲートの確認済みPDF形式ではありません。');
-   const totals=col(240,350,405,465).map(l=>l.t).filter(t=>/^[+\-−](?:\d+|\d{1,3}(?:,\d{3})+)円$/.test(t));
-   const inc=totals.filter(t=>t.startsWith('+')),out=totals.filter(t=>/^[\-−]/.test(t));
+   if(!header||!col(150,445,40,header.y).some(l=>compact(l.t)==='入出金明細'))fail('りそなマイゲートの入出金明細の見出しを特定できません。文字入りの公式PDFを選択してください。');
+   const totals=col(240,350,header.y-100,header.y-10).map(l=>compact(l.t)).filter(t=>/^[+-](?:\d+|\d{1,3}(?:,\d{3})+)円$/.test(t));
+   const inc=totals.filter(t=>t.startsWith('+')),out=totals.filter(t=>t.startsWith('-'));
    if(inc.length===1&&out.length===1){summaryIncome=integer(inc[0],false,true);summaryExpense=-integer(out[0],false,true);}
   }
-  const minY=p===0?505:20,dates=col(35,103,minY,810),amounts=col(240,345,minY,810),balances=col(350,450,minY,810);
-  const isDay=l=>/^\d{4}\.\d{2}\.\d{2}$/.test(l.t);
-  const days=dates.filter(isDay);
-  const moneyLine=l=>/^[+\-−]?(?:\d+|\d{1,3}(?:,\d{3})+)円$/.test(l.t);
-  // Reject partial or unmatched transaction rows rather than omit them.
-  const aa=amounts.filter(l=>moneyLine(l)&&/^[+\-−]/.test(l.t)),bb=balances.filter(moneyLine);
-  if(!days.length||days.length!==aa.length||days.length!==bb.length)fail('PDFの取引日・金額・残高の件数が一致しません。');
+  const minY=header?header.y+8:15,dates=col(30,103,minY,818),amounts=col(235,345,minY,818),balances=col(350,455,minY,818);
+  const days=dates.map(l=>({...l,t:compact(l.t)})).filter(l=>csvDate(l.t));
+  const normalMoney=l=>({...l,t:compact(l.t)});
+  const moneyLine=l=>/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)円$/.test(l.t);
+  const aa=amounts.map(normalMoney).filter(l=>moneyLine(l)&&/^[+-]/.test(l.t)),bb=balances.map(normalMoney).filter(moneyLine);
+  if(!days.length||days.length!==aa.length||days.length!==bb.length)fail('PDFの取引日・金額・残高の件数が一致しません。（'+(p+1)+'ページ目）');
   for(const d of days){
    const a=aa.filter(l=>Math.abs(l.y-d.y)<8),b=bb.filter(l=>Math.abs(l.y-d.y)<8);
    if(a.length!==1||b.length!==1)fail('PDFの金額と日付の対応を確定できません。');
-   const memo=col(103,240,d.y-20,d.y+20).map(l=>l.t).join(' ');
-   records.push(row(d.t.replaceAll('.','-'),integer(a[0].t,false,true),integer(b[0].t,false,true),memo));
+   const memo=col(103,235,d.y-20,d.y+20).map(l=>l.t).join(' ');
+   records.push(row(csvDate(d.t),integer(a[0].t,false,true),integer(b[0].t,false,true),memo));
   }
  }
  const result=finish('resona',records);
- return {...result,summaryIncome,summaryExpense,summaryMatches:summaryIncome===null||summaryExpense===null?null:summaryIncome===result.income&&summaryExpense===result.expense};
+ return {...result,format:'pdf',summaryIncome,summaryExpense,summaryMatches:summaryIncome===null||summaryExpense===null?null:summaryIncome===result.income&&summaryExpense===result.expense};
 }
 function compare(result,state,accountId){
  const bank=(state.bankEntries||[]).filter(r=>r.accountId===accountId),cash=state.entries||[],paypay=state.paypayTransactions||[];
@@ -247,6 +286,6 @@ function prepareBulk(combined,state,accountId,categories,makeId,normalizeMemo=x=
  return {...plan,next:final,changes:plan.changes+observedCount,held,already,pending:plan.added.filter(e=>e.bankImportUnclassified).length,observedCount,referenceConflicts,latest:officialBalances.at(-1)||null};
 }
 
-return {yucho,resona,compare,combine,candidates,suggestions,sameMemoGroup,prepareRegistration,prepareBulk,pendingCategory};
+return {yucho,resona,resonaCsv,compare,combine,candidates,suggestions,sameMemoGroup,prepareRegistration,prepareBulk,pendingCategory};
 
 });

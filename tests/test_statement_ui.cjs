@@ -9,6 +9,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
  const packet=await I.packet(pp,crypto);
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'ledger-statement-chrome-'));
  const bank=Buffer.from('日付,摘要,金額\n'+Array.from({length:40},(_,i)=>'2026/12/20,テスト'+i+',100').join('\n')).toString('base64');
+ const resonaCsv=Buffer.from('日付,取引名,入出金,残高,メモ\n2026.12.01,テスト,+1000,11000,\n2026.12.02,テスト,-500,10500,').toString('base64');
  const yucho=Buffer.from('お客さま口座情報\n現在高：,10000\nお客さま口座番号：,非公開\n明細件数：2\n取引日,入出金明細ＩＤ,受入金額（円）,払出金額（円）,詳細１,詳細２,現在（貸付）高,\n20261201,123456,1000,,テスト,,11000,\n20261202,123457,,500,テスト,,10500,').toString('base64');
  const glyph=(x,y,s)=>[...s].map((t,i)=>[x+i*4,y,t]);
  const page=[...glyph(248,130,'入出金明細'),...glyph(51,490,'日付'),...glyph(250,490,'入出金'),...glyph(375,490,'残高'),...glyph(290,422,'+1000円'),...glyph(290,449,'-500円'),...glyph(43,527,'2026.12.01'),...glyph(106,527,'入金'),...glyph(272,525,'+1,000円'),...glyph(390,525,'11,000円')];
@@ -136,9 +137,9 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check([...$('data').children].map(x=>x.id).join(',')==='importChat,importConnect,importNotifications,importBackup','three integration cards and bottom backup');
    check($('importBackup').contains($('export'))&&$('importBackup').contains($('restore'))&&$('importBackup').contains($('pasteRestore')),'all backup controls at bottom');
    check($('reconcileCoreTest').closest('[hidden]'),'internal engine controls hidden');
-   const select=$('statementSource');select.value='resona';select.onchange();
+   const select=$('statementSource');select.value='paidy';select.onchange();
    await chooseStatement('csv');
-   check($('statementPreview').querySelectorAll('tr').length===30,'bank page length');
+   check($('statementPreview').querySelectorAll('tr').length===30,'generic page length');
    check($('statementPreview').textContent.includes('読み取り専用'),'bank readonly');
    const next=[...$('statementPreview').querySelectorAll('button')].find(x=>x.textContent==='次の30行');next.click();
    check($('statementPreview').querySelectorAll('tr').length===11,'bank remainder');
@@ -158,6 +159,13 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check($('statementPreview').textContent.includes('取引後残高の連続性：一致'),'Resona balance check');
    check($('statementPreview').querySelectorAll('select').length===1,'only registration account select');
    check(JSON.stringify(state)===before,'Resona preview mutated state');
+   window.ledgerFiles.statement=async kind=>{check(kind==='csv','Resona CSV route');return {kind:'csv',data:${JSON.stringify(resonaCsv)}}};
+   await chooseStatement('csv');
+   check($('statementPreview').textContent.includes('りそな銀行 公式明細'),'Resona CSV dedicated preview');
+   check($('statementPreview').textContent.includes('取引後残高の連続性：一致'),'Resona CSV balance');
+   check([...$('statementPreview').querySelectorAll('button')].some(b=>b.textContent==='一括取り込み'),'Resona CSV registration');
+   check(!$('statementPreview').textContent.includes('PDF全体'),'CSV has no PDF warning');
+   check(JSON.stringify(state)===before,'Resona CSV preview mutated state');
    check([...select.options].map(o=>o.value).join(',')==='resona,yucho,paidy,amazon,paypay,googleplay,merpay,ubereats','one eight-service statement menu');
    check(JSON.stringify(state)===before,'source migration did not alter historical data');
    select.value='yucho';select.onchange();window.ledgerFiles.statement=async()=>[{kind:'csv',data:${JSON.stringify(yucho)}},{kind:'csv',data:${JSON.stringify(yucho)}}];

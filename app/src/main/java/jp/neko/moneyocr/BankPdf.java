@@ -5,6 +5,7 @@ import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.text.PDFTextStripper;
 import com.tom_roush.pdfbox.text.TextPosition;
 import java.io.IOException;
+import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -22,7 +23,11 @@ final class BankPdf extends PDFTextStripper {
         if(width<=0 || height<=0 || p.getRotation()!=0) throw new IOException("layout");
         page=new JSONArray();pages.put(page);
     }
-    @Override protected void processTextPosition(TextPosition p) {
+    // Let PDFBox resolve overprinted glyphs and layout before collecting text.
+    @Override protected void writeString(String text, List<TextPosition> positions) throws IOException {
+        for (TextPosition p : positions) appendPosition(p);
+    }
+    private void appendPosition(TextPosition p) {
         if(page==null || page.length()>=18000){overflow=true;return;}
         String t=p.getUnicode();
         if(t==null||t.isEmpty()||t.length()>16) return;
