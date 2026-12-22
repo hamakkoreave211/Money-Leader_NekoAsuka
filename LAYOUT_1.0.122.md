@@ -1,0 +1,7 @@
+# Ver.1.0.122 — Support-date cash actuals
+- Each registered support date starts a period ending the day before the next registered support date, inclusive calendar days, including weekends (normally 14 days, occasionally 21). Periods can cross months and years. If the next date is unknown, show the running total through today; for report export apply the earlier of today and the report end date.
+- Calculate income minus expense directly from the existing actual-cash ledger. Exclude linked duplicates, electronic/online-service payments, cash settlement of electronic-service liabilities, wallet activity, transfers and rewards. A started period with no eligible records is zero; future periods have no actual.
+- Actual values are read-only; legacy manually entered actualCashNet values are ignored by computation and can be individually deleted (including reconciled support plans). Report-only derived values are never persisted in state or backups.
+- Remove a support date from the inline form or registered plan list. Confirm removal and recalculate adjacent periods. Retain all real entries, confirmed bank classifications, evidence, balances, backup compatibility and data revision. New plan registration does not duplicate existing posting or reconciliation.
+- PDF and on-screen comparison share the same projection; use the original signed income-minus-expense ratio and existing layout.
+- User's Android device needs final display/installation confirmation.

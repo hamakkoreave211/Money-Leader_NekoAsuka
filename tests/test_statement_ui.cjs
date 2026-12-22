@@ -226,6 +226,11 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    [...supportDialog.querySelectorAll('button')].find(b=>b.textContent==='支援予定を保存').click();
    check(state.supportPlans.some(p=>p.date==='2026-12-20'&&p.total===7500&&p.items.some(x=>x.category==='交通費'&&x.amount===500)),'support categories and amount saved');
    check(JSON.stringify(state.bankEntries)===JSON.stringify(JSON.parse(oldSupportState).bankEntries)&&JSON.stringify(state.entries)===JSON.stringify(JSON.parse(oldSupportState).entries),'support plans do not post actual flows');
+   $('supportInlineDate').value='2026-12-20';$('supportInlineDate').dispatchEvent(new Event('change'));
+   check($('supportInlineActual').tagName==='OUTPUT'&&$('supportInlineDelete').getBoundingClientRect().width>0,'automatic cash output and visible support deletion');
+   $('supportInlineDelete').click();
+   check(!state.supportPlans.some(p=>p.date==='2026-12-20'),'support date deleted directly');
+   check(JSON.stringify(state.bankEntries)===JSON.stringify(JSON.parse(oldSupportState).bankEntries)&&JSON.stringify(state.entries)===JSON.stringify(JSON.parse(oldSupportState).entries),'deletion preserves real transactions');
    state=JSON.parse(oldSupportState);localStorage.setItem(KEY,JSON.stringify(state));switchTab('settings');
 
 

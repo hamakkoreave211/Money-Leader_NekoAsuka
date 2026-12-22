@@ -520,7 +520,7 @@ final class ReportPdf {
     private void supportComparison(Canvas c,float top,SupportMonth r,long lo,long hi){
         String m=r.month.isEmpty()?"対象期間合計":r.month.substring(0,4)+"年"+Integer.parseInt(r.month.substring(5))+"月";
         text(c,m,M+8,top+14,13,WINE,true,Paint.Align.LEFT);
-        fitted(c,"現金・実店舗： "+r.actualCount+"/"+r.count+"件登録",W-M-3,top+14,11,330,INK,false,Paint.Align.RIGHT);
+        fitted(c,"現金・実店舗： "+r.actualCount+"/"+r.count+"件自動集計",W-M-3,top+14,11,330,INK,false,Paint.Align.RIGHT);
         comparisonBar(c,top+25,"設定生活費",r.life,r.count==0,lo,hi,REPORT_BLUE);
         comparisonBar(c,top+47,"実際の収支",r.actual,r.actualCount==0,lo,hi,REPORT_RED);
         String ratio="収支割合  "+supportRatioText(r);
