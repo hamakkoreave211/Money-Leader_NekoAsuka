@@ -167,6 +167,8 @@ final class ReportPdf {
     }
     final String month, endMonth, period;
     final long income, expense, orderAmount, held;
+    final boolean compact;
+    final long planWeekly,planWeeks,planTotal,planLife,planHair,planCount;
     final List<Row> incomeRows, expenseRows, spending;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private ReportPdf(JSONObject data,AssetManager assets) throws JSONException {
@@ -183,6 +185,11 @@ final class ReportPdf {
         income=sum(incomeRows);expense=sum(expenseRows);
         if(income!=amount(data,"income")||expense!=amount(data,"expense"))throw new JSONException("totals");
         orderAmount=amount(data,"orders");held=amount(data,"held");
+        compact="compact-v105".equals(data.optString("layout"));
+        JSONObject plan=compact?data.getJSONObject("plan"):null;
+        planWeekly=compact?amount(plan,"weekly"):0;planWeeks=compact?amount(plan,"weeks"):0;
+        planTotal=compact?amount(plan,"total"):0;planLife=compact?amount(plan,"life"):0;planHair=compact?amount(plan,"hair"):0;planCount=compact?amount(plan,"count"):0;
+        if(compact&&(planWeekly<1||planWeeks<1||planWeeks>52||planTotal!=Math.addExact(planLife,planHair)))throw new JSONException("support plan");
         spending=new ArrayList<>();
         for(int i=0;i<Math.min(6,expenseRows.size());i++)spending.add(expenseRows.get(i));
         if(expenseRows.size()>6){long other=0;for(int i=6;i<expenseRows.size();i++)other=Math.addExact(other,expenseRows.get(i).amount);spending.add(new Row("その他の勘定科目",other,false));}
@@ -408,6 +415,31 @@ final class ReportPdf {
         line(c,M,468,W-M,468,GOLD,1);
         text(c,"振替・還元は収支対象外。Paidyは購入時に計上。",M,484,10,INK,false,Paint.Align.LEFT);
         text(c,"Amazon注文額は決済済み支出と別集計。",M,498,10,INK,false,Paint.Align.LEFT);
+    }
+    private void compactCharts(Canvas c){
+        float left=M+78,legendX=M+157,legendW=W-M-legendX-10;
+        panel(c,M,195,W-2*M,82,0xfff8f5ed);
+        text(c,"生活費・支援予定（実績とは別集計）",M+10,215,13,WINE,true,Paint.Align.LEFT);
+        fitted(c,"生活費設定：週 "+currency(planWeekly)+" × "+planWeeks+"週",M+10,235,11,W-2*M-20,INK,false,Paint.Align.LEFT);
+        fitted(c,"登録済み予定 "+planCount+"件： "+currency(planTotal)+"  （生活費 "+currency(planLife)+" ／ 散髪代 "+currency(planHair)+"）",M+10,257,11,W-2*M-20,INK,false,Paint.Align.LEFT);
+        line(c,M,291,W-M,291,RULE,.65f);
+        text(c,"収支のバランス",M+10,314,15,WINE,true,Paint.Align.LEFT);
+        circle(c,left,382,55,new long[]{income,expense},new int[]{BLUE,RED});
+        text(c,"収支合計",left,380,10,INK,false,Paint.Align.CENTER);
+        fitted(c,currency(income+expense),left,393,9.5f,56,INK,true,Paint.Align.CENTER);
+        legend(c,legendX,365,legendW,"収入",income,income+expense,BLUE);
+        legend(c,legendX,389,legendW,"支出",expense,income+expense,RED);
+        line(c,M,453,W-M,453,RULE,.65f);
+        text(c,"支出の内訳",M+10,479,15,WINE,true,Paint.Align.LEFT);
+        long[] values=new long[spending.size()];for(int j=0;j<values.length;j++)values[j]=spending.get(j).amount;
+        circle(c,left,565,59,values,PALETTE);
+        text(c,"支出",left,563,10,INK,false,Paint.Align.CENTER);
+        fitted(c,currency(expense),left,576,9.5f,62,INK,true,Paint.Align.CENTER);
+        if(spending.isEmpty())text(c,"対象期間の支出はありません。",legendX,520,10,INK,false,Paint.Align.LEFT);
+        for(int j=0;j<spending.size();j++){Row r=spending.get(j);legend(c,legendX,508+j*19,legendW,r.label,r.amount,expense,PALETTE[j]);}
+        line(c,M,652,W-M,652,RULE,.65f);
+        text(c,"振替・重複・参考注文・支援予定は収支集計外。Paidyは購入時に計上。",M,674,10,INK,false,Paint.Align.LEFT);
+        if(held>0)fitted(c,"PayPay重複候補・計上保留： "+held+"件",M,693,10,W-2*M,INK,false,Paint.Align.LEFT);
     }
     private static final float SUMMARY_COL1=M+295, SUMMARY_COL2=M+405;
     private void summaryGrid(Canvas c,float top,float bottom,boolean mergeLabel){
@@ -688,7 +720,9 @@ final class ReportPdf {
         try{
             int number=1;
             PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,number).create());
-            Canvas c=page.getCanvas();heading(c,number,"Financial Report");kpi(c,40,"収入",income,BLUE);kpi(c,215,"支出",expense,RED);kpi(c,390,"最終収支",income-expense,income<expense?RED:BLUE);charts(c);
+            Canvas c=page.getCanvas();heading(c,number,"Financial Report");kpi(c,40,"収入",income,BLUE);kpi(c,215,"支出",expense,RED);kpi(c,390,"最終収支",income-expense,income<expense?RED:BLUE);
+            if(compact){compactCharts(c);pdf.finishPage(page);for(int i=0;i<books.length();i++)number=writeBook(pdf,books.getJSONObject(i),number);pdf.writeTo(out);return;}
+            charts(c);
             tableHead(c,522);float y=558;
             for(Row r:rows){
                 List<String> labels=wrap(r.label,295);float height=labels.size()*14+7;

@@ -106,8 +106,8 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(accounting(state,'2026-12').totals.income.get('その他')===1000,'confirmed other income unchanged');
    bankIncome();pickCategory('給与');
    check(accounting(state,'2026-12').totals.income.get('給与')===1000,'bank cell classification propagated');
-   switchTab('accounts');accountingMonth='2026-12';renderAccounts();
-   const row=[...$('accounts').querySelectorAll('.general-ledger tr[aria-label="取引を編集"]')].find(x=>x.textContent.includes('¥500'));
+   reportMonth=reportEndMonth='2026-12';switchTab('settings');
+   const row=[...$('report').querySelectorAll('tr[aria-label="取引を編集"]')].find(x=>x.textContent.includes('¥500'));
    check(!!row,'general ledger row');row.querySelector('td').click();
    d=document.querySelector('dialog[open]');check(!!d,'general ledger cell editor');
    check(d.querySelectorAll('select')[2].value==='その他（要確認）','general ledger unconfirmed');
