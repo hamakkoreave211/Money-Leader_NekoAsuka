@@ -1,8 +1,8 @@
-name: Build Ver.1.0.119 unified logo captions and readability APK
+name: Build Ver.1.0.120 PDF badge parity APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-v119-logo-readability]
+    branches: [ledger-v120-pdf-logo-parity]
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.119-kato-preview
+          name: ledger-v1.0.120-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
       - name: Install pinned Rust compiler
@@ -79,7 +79,7 @@ jobs:
       - name: Test merchant badge rules (Java)
         run: |
           mkdir -p "$RUNNER_TEMP/logo-branch-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/logo-branch-tests" app/src/main/java/jp/neko/moneyocr/LogoBranchStyle.java app/src/main/java/jp/neko/moneyocr/LogoArtwork.java app/src/main/java/jp/neko/moneyocr/ChatHandoff.java tests/LogoBranchStyleTest.java tests/ChatTargetTest.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/logo-branch-tests" app/src/main/java/jp/neko/moneyocr/LogoBranchStyle.java app/src/main/java/jp/neko/moneyocr/PdfBadgeLayout.java app/src/main/java/jp/neko/moneyocr/LogoArtwork.java app/src/main/java/jp/neko/moneyocr/ChatHandoff.java tests/LogoBranchStyleTest.java tests/ChatTargetTest.java
           java -cp "$RUNNER_TEMP/logo-branch-tests" jp.neko.moneyocr.LogoBranchStyleTest
           java -cp "$RUNNER_TEMP/logo-branch-tests" jp.neko.moneyocr.ChatTargetTest
       - name: Test ledger pagination
@@ -100,13 +100,13 @@ jobs:
           python3 tools/verify_unused_pqc.py app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/mapping/release/mapping.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.119-gmail-unsigned
+          name: ledger-v1.0.120-gmail-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.119-offline-apksigner
+          name: ledger-v1.0.120-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
       - name: Compile native PDF smoke test

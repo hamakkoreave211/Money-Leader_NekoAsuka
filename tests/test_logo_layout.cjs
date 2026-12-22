@@ -61,7 +61,7 @@ try {
    assert(Math.abs(row.im.cx-row.cell.cx)<1.1,row.name+' image x');
    if(row.branch)assert(Math.abs(row.branch.cx-row.cell.cx)<1.1,row.name+' branch x');
  }
- const pdf=fs.readFileSync(path.resolve(__dirname,'../app/src/main/java/jp/neko/moneyocr/ReportPdf.java'),'utf8');assert.match(pdf,/LogoBranchStyle.colors/);assert.match(pdf,/logos\/katoonline\.webp/);assert.match(pdf,/setFakeBoldText\(true\)/);
+ const pdf=fs.readFileSync(path.resolve(__dirname,'../app/src/main/java/jp/neko/moneyocr/ReportPdf.java'),'utf8');assert.match(pdf,/LogoBranchStyle.colors/);assert.match(pdf,/logos\/katoonline\.webp/);assert.match(pdf,/setFakeBoldText\(false\)/);
  if(process.env.KATO_PREVIEW_PATH){
   const preview=source.replace(/<\/body>/i,`<script>(async()=>{const defs=document.querySelector('svg[aria-hidden="true"]')?.cloneNode(true);document.body.replaceChildren();if(defs)document.body.append(defs);document.body.style.cssText='margin:0;background:#fff;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);align-items:center;justify-items:center;height:480px';for(const name of ['KATO','マクドナルド 北野田駅東口店','モノタロウ','Google Play','Yahoo!ショッピング','Yahoo!フリマ']){const badge=merchantPlate(name);badge.style.transform='scale(2.65)';badge.style.transformOrigin='center';document.body.append(badge)}await document.fonts.ready;})()</script></body>`);
   fs.writeFileSync(tmp,preview);

@@ -797,10 +797,10 @@ assert.match(html,/\.merchant-plate\{display:flex;width:max-content;max-width:no
 assert.match(html,/\.ledger-table td\.merchant-cell,[^}]*text-align:center!important;vertical-align:middle!important/);
 assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img')")['data-builtin'],'true');
 assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'【オンライン】');
-assert.match(brandsNative,/LOGO_WIDTH=52f, LOGO_HEIGHT=13f/);
-assert.match(brandsNative,/artH=w\*LOGO_HEIGHT\/LOGO_WIDTH/);
-assert.match(brandsNative,/storeBadgeAt\(c,value,LogoBranchStyle.online\(value\)/);
-assert.match(brandsNative,/firstCenter=y\+height\/2-\(lines.size\(\)-1\)\*lineHeight\/2/);
+assert.match(brandsNative,/LOGO_WIDTH=PdfBadgeLayout.TABLE_WIDTH/);
+assert.match(brandsNative,/new PdfBadgeLayout\(w,!branch.isEmpty\(\),detail\)/);
+assert.match(brandsNative,/storeBadgeAt\(c,value,retailerBranch\(value,value\)/);
+assert.match(brandsNative,/float cursor=y\+\(height-cellContentHeight\(/);
 assert.match(brandsNative,/l.add\(b.name\);l.addAll\(wrap\(suffix.trim\(\),width,BOOK_SIZE\)\)/);
 // 1.0.98: fixed centered captions, online/physical distinction and shared revised palette.
 for(const [merchant,expected] of [['KATO','【オンライン】'],['KATO【オンライン】','【オンライン】'],['Google Play','【オンライン】'],['モノタロウ','【オンライン】'],['Yahoo!ショッピング','【オンライン】'],['Yahoo！フリマ','【オンライン】'],['マクドナルド【北野田駅東口店】','【北野田駅東口店】'],['マクドナルド','【マクドナルド】'],['ABC-MART オンラインストア','【オンライン】'],['東豊精工Yahoo!ショップ','【オンライン】']]){

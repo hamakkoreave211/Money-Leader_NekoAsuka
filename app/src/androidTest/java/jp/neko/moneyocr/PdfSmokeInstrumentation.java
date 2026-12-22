@@ -63,8 +63,8 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
                       ['マクドナルド 北野田駅東口店','【北野田駅東口店】','rgb(255, 203, 5)',null],
                       ['モノタロウ','【オンライン】',null,'rgb(255, 242, 199)'],
                       ['Google Play','【オンライン】','rgb(37, 37, 37)',null],
-                      ['Yahoo!ショッピング','【オンライン】','rgb(239, 22, 48)',null],
-                      ['Yahoo!フリマ','【オンライン】','rgb(239, 22, 48)',null]];
+                      ['Yahoo!ショッピング','【オンライン】','rgb(201, 8, 35)',null],
+                      ['Yahoo!フリマ','【オンライン】','rgb(201, 8, 35)',null]];
                     let table=document.getElementById('native-badge-test');
                     if(!table){
                       table=document.createElement('table');table.id='native-badge-test';table.className='ledger-table';
@@ -78,10 +78,10 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
                       const [name,label,ink,bg]=examples[i],td=rows[i].cells[0],badge=td.querySelector('.store-badge'),caption=badge?.querySelector('.store-badge-caption'),im=badge?.querySelector('img');
                       if(!im?.naturalWidth||caption?.textContent!==label)return 'FAIL label/image '+name;
                       const a=td.getBoundingClientRect(),b=badge.getBoundingClientRect(),c=caption.getBoundingClientRect(),m=im.getBoundingClientRect();
-                      if(Math.abs(b.width-128)>.5||Math.abs(b.height-32)>.5||Math.abs((a.left+a.right)-(b.left+b.right))>2||Math.abs((a.top+a.bottom)-(b.top+b.bottom))>2||
+                      if(Math.abs(b.width-128)>.5||Math.abs(b.height-46)>.5||Math.abs((a.left+a.right)-(b.left+b.right))>2||Math.abs((a.top+a.bottom)-(b.top+b.bottom))>2||
                          c.left<b.left-1||c.right>b.right+1||c.bottom>b.bottom+1||c.top<m.top)return 'FAIL geometry '+name;
                       const style=getComputedStyle(caption);
-                      if(style.fontWeight!=='900'||ink&&style.color!==ink||bg&&getComputedStyle(badge).backgroundColor!==bg)return 'FAIL palette '+name;
+                      if(style.fontWeight!=='700'||ink&&style.color!==ink||bg&&getComputedStyle(badge).backgroundColor!==bg)return 'FAIL palette '+name;
                       if(!im.getAttribute('data-flat-artwork'))return 'WAIT';
                       if(getComputedStyle(im).filter!=='none')return 'FAIL decorated filter '+name;
                     }
@@ -93,6 +93,35 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
             for(int i=0;i<75&&status.startsWith("WAIT");i++){status=eval(web[0],js);if(status.startsWith("WAIT"))SystemClock.sleep(200);}
             check("PASS".equals(status),"Android WebView merchant badges: "+status);
         }finally{runOnMainSync(ledger::finish);}
+    }
+    private void verifyPdfBadgeParity(Context context) throws Exception {
+        JSONObject report=new JSONObject().put("month","2026-12").put("income",0).put("expense",250).put("orders",0).put("held",0)
+            .put("incomeRows",new JSONArray()).put("expenseRows",new JSONArray().put(new JSONObject().put("name","Paidy").put("amount",250)))
+            .put("logoCaptions",new JSONArray().put(new JSONObject().put("ref","test:1").put("slot","category:Paidy").put("name","Paidy").put("original","").put("caption","補足テスト")));
+        JSONArray rows=new JSONArray().put(new JSONObject().put("kind","expense").put("editRef","test:1").put("categoryLogo","Paidy")
+            .put("values",new JSONArray().put("12月22日").put("Paidy").put("Paidy").put("検証用").put("").put("¥250")));
+        report.put("books",new JSONArray().put(new JSONObject().put("title","表示検証").put("headers",new JSONArray().put("日付").put("口座").put("勘定科目").put("内訳").put("収入").put("支出")).put("rows",rows)));
+        File file=PdfExport.create(context);
+        try{
+            try(FileOutputStream out=new FileOutputStream(file)){ReportPdf.parse(report.toString(),context.getAssets()).write(out);}
+            try(PdfRenderer pdf=PdfExport.open(file);PdfRenderer.Page page=pdf.openPage(pdf.getPageCount()-1)){
+                Bitmap bitmap=PdfExport.render(page,1600);
+                try{
+                    // Solid Paidy background is unique to the paired cells; measure
+                    // each horizontal run in the union of all rows, ignoring glyph holes.
+                    boolean[] seen=new boolean[bitmap.getWidth()];int minY=bitmap.getHeight(),maxY=-1;
+                    for(int y=0;y<bitmap.getHeight();y++)for(int x=0;x<seen.length;x++){
+                        int c=bitmap.getPixel(x,y);
+                        if(Math.abs((c>>16&255)-252)<=3&&Math.abs((c>>8&255)-224)<=3&&Math.abs((c&255)-232)<=3){seen[x]=true;minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+                    }
+                    java.util.ArrayList<Integer> widths=new java.util.ArrayList<>();
+                    for(int x=0;x<seen.length;){if(!seen[x]){x++;continue;}int l=x;while(x<seen.length&&seen[x])x++;if(x-l>20)widths.add(x-l);}
+                    check(widths.size()==2,"two Paidy PDF badges");
+                    check(Math.abs(widths.get(0)-widths.get(1))<=2,"same Paidy PDF width across columns");
+                    check(maxY-minY>25,"caption contributes separate height");
+                }finally{bitmap.recycle();}
+            }
+        }finally{file.delete();}
     }
     private void verifyBankPdf() throws Exception {
         for(boolean encrypted:new boolean[]{false,true}) {
@@ -136,6 +165,7 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
             int count;try(PdfRenderer pdf=PdfExport.open(file)){count=pdf.getPageCount();check(count>=2,"multi page");try(PdfRenderer.Page p=pdf.openPage(count-1)){Bitmap bitmap=PdfExport.render(p,1200);check(bitmap.getWidth()>0&&bitmap.getHeight()>0,"render");bitmap.recycle();}}
             com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context);
             verifyBankPdf();
+            verifyPdfBadgeParity(context);
             try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(file)){check(doc.getNumberOfPages()==count,"second parser page count");}
             JSONObject compact=new JSONObject(data.toString()).put("layout","compact-v105").put("month","2026-11").put("endMonth","2026-12")
                 .put("fromDate","2026-11-15").put("toDate","2026-12-22")

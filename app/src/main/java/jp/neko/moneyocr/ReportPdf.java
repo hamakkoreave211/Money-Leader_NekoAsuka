@@ -31,8 +31,8 @@ final class ReportPdf {
     private static final int INK=0xff352622, WINE=0xff520f1b, GOLD=0xffb99658, PAPER=0xfffffdfa;
     private static final int BLUE=0xff1759b5, RED=0xffb91c1c, GRAY=0xffe7dfcf, RULE=0xffbcab8b;
     private static final float BOOK_SIZE=10.5f, BOOK_LINE=12.6f, CELL_PAD=4f;
-    // 4:1 shared outer badge geometry; independent of source bitmap aspect.
-    private static final float LOGO_WIDTH=52f, LOGO_HEIGHT=13f;
+    // The table logo scale is fixed across account, category and store columns.
+    private static final float LOGO_WIDTH=PdfBadgeLayout.TABLE_WIDTH;
     private static final int FOOT_FILL=0xfff2ede3;
     private static final float FOOT_RULE=.65f, FOOT_DOUBLE_GAP=1.8f, FOOT_GOLD_RULE=.8f;
     // Lightweight vector identifiers, matching the app's locally drawn brand-inspired badges.
@@ -103,14 +103,14 @@ final class ReportPdf {
             }catch(IllegalArgumentException ignored){}
         }
     }
-    private String retailerName(String value){return LogoBranchStyle.name(value);}
+    private String retailerName(String value){String canonical=LogoBranchStyle.canonical(value);return logos.containsKey(canonical)?canonical:LogoBranchStyle.name(value);}
     private String retailerBranch(String value,String name){return LogoBranchStyle.branch(value,name);}
     private Bitmap flatArtwork(Bitmap source,String slug,int bg){
         LogoArtwork.Profile p=LogoArtwork.profile(slug);if(p==null)return source;
         int w=Math.min(p.right,source.getWidth())-p.left,h=Math.min(p.bottom,source.getHeight())-p.top;
         if(w<1||h<1)return source;
         int[] pixels=new int[w*h];source.getPixels(pixels,0,w,p.left,p.top,w,h);int count=0;
-        for(int i=0;i<pixels.length;i++){pixels[i]=LogoArtwork.foreground(slug,p.mode,pixels[i],bg);if((pixels[i]>>>24)>150)count++;}
+        for(int i=0;i<pixels.length;i++){int original=pixels[i];pixels[i]=LogoArtwork.foreground(slug,p.mode,pixels[i],bg);if(LogoArtwork.keyedAlpha(slug,p.mode,(original>>>16)&255,(original>>>8)&255,original&255)>150)count++;}
         if(count<w*h*.025||count>w*h*.9)return source;
         Bitmap result=Bitmap.createBitmap(source.getWidth(),source.getHeight(),Bitmap.Config.ARGB_8888);
         int newH=Math.min(source.getHeight()-12,Math.round(h*LogoArtwork.heightFactor(slug)));
@@ -137,29 +137,38 @@ final class ReportPdf {
         return captionRef.isEmpty()?fallback:logoCaptions.getOrDefault(captionKey(captionRef,captionSlot,name,original),fallback);
     }
     private void storeBadgeAt(Canvas c,String name,String branch,float x,float cy,float width){
+        storeBadgeAt(c,name,branch,x,cy,width,LOGO_WIDTH,false);
+    }
+    private void storeBadgeAt(Canvas c,String name,String branch,float x,float cy,float width,float maxWidth,boolean detail){
         Bitmap im=logos.get(name);
         if(name.equals("ホビーセンターカトー")&&branch.equals("オンライン")&&!customLogos.contains(name)&&logos.containsKey("KATO-online"))im=logos.get("KATO-online");
         branch=captionFor(name,branch);
         if(im==null){fittedAt(c,name+(branch.isEmpty()?"":LogoBranchStyle.caption(branch)),x+width/2,cy,BOOK_SIZE,width,INK,true,Paint.Align.CENTER);return;}
-        float w=Math.min(LOGO_WIDTH,Math.max(.5f,width-4)),artH=w*LOGO_HEIGHT/LOGO_WIDTH,h=artH*(branch.isEmpty()?1f:1.44f),cx=x+width/2,top=cy-h/2;
-        RectF bounds=new RectF(cx-w/2,top,cx+w/2,top+h);int[] colors=LogoBranchStyle.colors(name);
-        paint.setColor(colors[1]);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,h*.1f,h*.1f,paint);
-        c.save();Path border=new Path();border.addRoundRect(bounds,h*.1f,h*.1f,Path.Direction.CW);c.clipPath(border);
+        float w=Math.min(maxWidth,Math.max(.5f,width-PdfBadgeLayout.GUTTER)),cx=x+width/2;
+        PdfBadgeLayout g=new PdfBadgeLayout(w,!branch.isEmpty(),detail);
+        float top=cy-g.height/2;
+        RectF bounds=new RectF(cx-w/2,top,cx+w/2,top+g.height);int[] colors=LogoBranchStyle.colors(name);
+        paint.setColor(colors[1]);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(bounds,g.radius,g.radius,paint);
+        c.save();Path border=new Path();border.addRoundRect(bounds,g.radius,g.radius,Path.Direction.CW);c.clipPath(border);
         paint.setColor(Color.WHITE);paint.setFilterBitmap(true);
-        float imgW=w*.98f,imgH=artH*.94f;
+        float imgW=g.artWidth,imgH=g.artHeight;
         if(customLogos.contains(name)){float scale=Math.min(imgW/im.getWidth(),imgH/im.getHeight());imgW=im.getWidth()*scale;imgH=im.getHeight()*scale;}
-        float imgY=top+artH/2;
+        float imgY=top+g.border+g.artHeight/2;
         c.drawBitmap(im,null,new RectF(cx-imgW/2,imgY-imgH/2,cx+imgW/2,imgY+imgH/2),paint);
         if(!branch.isEmpty()){
-            String label=LogoBranchStyle.caption(branch);float size=artH*.36f;
-            Typeface bold=BOLD;
-            float base=inkBaseline(label,top+artH+(h-artH)/2,size,bold);
-            paint.setTypeface(bold);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);
-            paint.setFakeBoldText(true);paint.setTextScaleX(Math.min(1.08f,w*.91f/Math.max(.1f,paint.measureText(label))));paint.setColor(colors[0]);
-            paint.setStyle(Paint.Style.FILL_AND_STROKE);paint.setStrokeWidth(size*.012f);
-            c.drawText(label,cx,base,paint);paint.setStyle(Paint.Style.FILL);paint.setFakeBoldText(false);paint.setTextScaleX(1f);
+            String label=LogoBranchStyle.caption(branch);
+            // Same bundled Japanese font, nominal 700 weight and tiny CSS stroke.
+            // Do not synthesize a second bold pass over the already semibold face.
+            paint.setFakeBoldText(false);paint.setTextScaleX(1f);
+            float base=inkBaseline(label,top+g.border+g.artHeight+g.captionHeight/2,g.fontSize,BOLD);
+            paint.setTypeface(BOLD);paint.setTextSize(g.fontSize);paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextScaleX(g.scaleX(paint.measureText(label)));paint.setColor(colors[0]);
+            paint.setStyle(g.stroke>0?Paint.Style.FILL_AND_STROKE:Paint.Style.FILL);paint.setStrokeWidth(g.stroke);
+            c.drawText(label,cx,base,paint);paint.setStyle(Paint.Style.FILL);paint.setTextScaleX(1f);
         }
-        c.restore();paint.setColor(colors[0]);paint.setStrokeWidth(Math.min(.4f,h*.04f));paint.setStyle(Paint.Style.STROKE);c.drawRoundRect(bounds,h*.1f,h*.1f,paint);paint.setStyle(Paint.Style.FILL);
+        c.restore();paint.setColor(colors[0]);paint.setStrokeWidth(g.border);paint.setStyle(Paint.Style.STROKE);
+        RectF stroke=new RectF(bounds);stroke.inset(g.border/2,g.border/2);
+        c.drawRoundRect(stroke,g.radius-g.border/2,g.radius-g.border/2,paint);paint.setStyle(Paint.Style.FILL);
     }
     private float imageWidth(Bitmap im,float size){return Math.min(size*8f, size*1.12f*im.getWidth()/im.getHeight());}
     private void imageLabel(Canvas c,Bitmap im,float x,float baseline,float size,float width){
@@ -168,14 +177,14 @@ final class ReportPdf {
         c.drawBitmap(im,null,new RectF(x,baseline-size*.35f-h/2,x+w,baseline-size*.35f+h/2),paint);
     }
     private void plainBadge(Canvas c,String value,float x,float baseline,float size,float width,boolean center){
-        plainBadgeAt(c,value,x,baseline-size*.35f,size,width,center);
+        plainBadgeAt(c,value,x,baseline-size*.35f,size,width,center,LOGO_WIDTH);
     }
     // The rectangle and its ink are centered independently of the font's baseline.
-    private void plainBadgeAt(Canvas c,String value,float x,float cy,float size,float width,boolean center){
-        Bitmap im=logos.get(value);float full=im==null?measure(value,size)+8:LOGO_WIDTH+4;
+    private void plainBadgeAt(Canvas c,String value,float x,float cy,float size,float width,boolean center,float maxWidth){
+        Bitmap im=logos.get(value);float full=im==null?measure(value,size)+8:maxWidth+PdfBadgeLayout.GUTTER;
         float fitted=Math.min(width,full),left=center?x+(width-fitted)/2:x;
         if(im!=null){
-            storeBadgeAt(c,value,LogoBranchStyle.online(value)?"オンライン":"",left,cy,fitted);return;
+            storeBadgeAt(c,value,retailerBranch(value,value),left,cy,fitted,maxWidth,false);return;
         }
         float half=(size+2f)/2;
         RectF bounds=new RectF(left,cy-half,left+fitted,cy+half);
@@ -378,10 +387,10 @@ final class ReportPdf {
     private void fitted(Canvas c,String value,float x,float y,float size,float width,int color,boolean bold,Paint.Align align){
         text(c,value,x,y,fitSize(value,size,width),color,bold,align);
     }
-    private static String displayLabel(String value){return value.replaceAll("PayPay[ 　]*[（(]生計費[）)]","PayPay");}
+    private static String displayLabel(String value){return value.replaceAll("PayPay[ 　]*[（(]生計費[）)]","PayPay").replaceFirst("^Paidy未照合予定（参考）$","Paidy");}
     private Brand brandOf(String value){
         value=displayLabel(value);
-        for(Brand b:BRANDS)if(value.equals(b.name)||value.startsWith(b.name)&&value.substring(b.name.length()).matches("(?:[ 　]*[（(].*[）)]|残高(?:（.*）)?|未照合予定（参考）|[ 　]*／.*)"))return b;
+        for(Brand b:BRANDS)if(value.equals(b.name)||value.startsWith(b.name)&&value.substring(b.name.length()).matches("(?:[ 　]*[（(].*[）)]|残高(?:（.*）)?|未照合予定（参考）|帳簿|注文帳(?:（.*）)?|[ 　]*／.*)"))return b;
         return null;
     }
     private String brandWord(Brand b){return b.name.equals("Amazon")?"amazon":b.name;}
@@ -393,7 +402,7 @@ final class ReportPdf {
     private float labelWidth(String value,float size){
         value=displayLabel(value);
         Brand b=brandOf(value);
-        if(b==null)return measure(value,size);
+        if(b==null)return logos.containsKey(retailerName(value))?LOGO_WIDTH+PdfBadgeLayout.GUTTER:measure(value,size);
         String suffix=value.substring(b.name.length());
         Bitmap im=logos.get(b.name);return (im==null?measure(b.name,size)+8:LOGO_WIDTH+4)+(suffix.isEmpty()?0:measure(suffix,size)+3);
     }
@@ -425,14 +434,24 @@ final class ReportPdf {
         brandLabel(c,value,x,baseline,size,available,color,false);
     }
     private void brandLabel(Canvas c,String value,float x,float baseline,float size,float available,int color,boolean centered){
-        brandLabelAt(c,value,x,baseline-size*.35f,size,available,color,centered);
+        brandLabelAt(c,value,x,baseline-size*.35f,size,available,color,centered,36f);
     }
     private void brandLabelAt(Canvas c,String value,float x,float cy,float size,float available,int color,boolean centered){
+        brandLabelAt(c,value,x,cy,size,available,color,centered,LOGO_WIDTH);
+    }
+    private void brandLabelAt(Canvas c,String value,float x,float cy,float size,float available,int color,boolean centered,float maxWidth){
         value=displayLabel(value);
         Brand b=brandOf(value);
-        if(b==null){fittedAt(c,value,centered?x+available/2:x,cy,size,available,color,true,centered?Paint.Align.CENTER:Paint.Align.LEFT);return;}
+        if(b==null){
+            String n=retailerName(value);
+            if(logos.containsKey(n)){
+                float width=Math.min(available,maxWidth+PdfBadgeLayout.GUTTER);
+                storeBadgeAt(c,n,retailerBranch(value,n),centered?x+(available-width)/2:x,cy,width,maxWidth,false);
+            }else fittedAt(c,value,centered?x+available/2:x,cy,size,available,color,true,centered?Paint.Align.CENTER:Paint.Align.LEFT);
+            return;
+        }
         String suffix=value.substring(b.name.length());
-        Bitmap im=logos.get(b.name);float labelW=im==null?measure(b.name,size)+8:LOGO_WIDTH+4;
+        Bitmap im=logos.get(b.name);float labelW=im==null?measure(b.name,size)+8:maxWidth+PdfBadgeLayout.GUTTER;
         float suffixW=suffix.isEmpty()?0:measure(suffix,size)+3;
         // Reserve the fixed badge before fitting the suffix. Table cells wrap
         // a suffix to its own centered line whenever they lack normal space.
@@ -440,7 +459,7 @@ final class ReportPdf {
         labelW=Math.min(labelW,Math.max(1,available-suffixReserve));
         suffixW=Math.min(suffixW,Math.max(0,available-labelW));
         if(centered)x+=Math.max(0,(available-labelW-suffixW)/2);
-        plainBadgeAt(c,b.name,x,cy,size,labelW,false);
+        plainBadgeAt(c,b.name,x,cy,size,labelW,false,maxWidth);
         if(!suffix.isEmpty())fittedAt(c,suffix,x+labelW+3,cy,size,Math.max(1,suffixW-3),color,true,Paint.Align.LEFT);
     }
 
@@ -455,7 +474,7 @@ final class ReportPdf {
         float pctW=45,moneyW=Math.min(104,Math.max(65,measure(money,12)+5)),labelW=Math.min(width-pctW-moneyW-22,Math.max(36,labelWidth(label,12)+4));
         paint.setColor(color);c.drawRoundRect(new RectF(x,y-9,x+9,y),2,2,paint);
         paint.setFakeBoldText(true);
-        if(brandOf(label)!=null)brandLabel(c,label,x+13,y,11,labelW,INK);
+        if(cellHasBadge("口座",label,null))brandLabel(c,label,x+13,y,11,labelW,INK);
         else fitted(c,label,x+13,y,12,labelW,INK,true,Paint.Align.LEFT);
         fitted(c,money,x+17+labelW,y,12,moneyW,INK,true,Paint.Align.LEFT);
         fitted(c,percentage,x+21+labelW+moneyW,y,11,pctW,INK,true,Paint.Align.LEFT);
@@ -534,7 +553,7 @@ final class ReportPdf {
         for(int j=0;j<spending.size();j++){
             Row r=spending.get(j);float x=legendX+(j%3)*cellW,y=380+(j/3)*43;
             paint.setColor(colors[j]);c.drawRoundRect(new RectF(x,y-8,x+8,y),2,2,paint);
-            if(brandOf(r.label)!=null)brandLabel(c,r.label,x+11,y,9,cellW-15,INK);
+            if(cellHasBadge("口座",r.label,null))brandLabel(c,r.label,x+11,y,9,cellW-15,INK);
             else fitted(c,r.label,x+11,y,9,cellW-15,INK,false,Paint.Align.LEFT);
             fitted(c,currency(r.amount),x+11,y+14,9,cellW-15,INK,true,Paint.Align.LEFT);
             text(c,expense==0?"0%":String.format(Locale.US,"%.1f%%",100d*r.amount/expense),x+11,y+26,8.5f,INK,false,Paint.Align.LEFT);
@@ -603,8 +622,8 @@ final class ReportPdf {
         return lines;
     }
     private void row(Canvas c,Row r,List<String> labels,float y){
-        float height=labels.size()*14+7,cy=y+height/2,first=cy-(labels.size()-1)*7;
-        if(brandOf(r.label)!=null)brandLabelAt(c,r.label,M+5,cy,12,285,INK,true);
+        float height=Math.max(labels.size()*14,cellBadgeHeight("口座",r.label,null))+7,cy=y+height/2,first=cy-(labels.size()-1)*7;
+        if(cellHasBadge("口座",r.label,null))brandLabelAt(c,r.label,M+5,cy,12,285,INK,true);
         else for(int j=0;j<labels.size();j++)fittedAt(c,labels.get(j),(M+SUMMARY_COL1)/2,first+j*14,12,285,INK,false,Paint.Align.CENTER);
         fittedAt(c,currency(r.amount),r.income?SUMMARY_COL2-5:W-M-5,cy,12,100,r.income?BLUE:RED,true,Paint.Align.RIGHT);
         summaryGrid(c,y,y+height,false);line(c,M,y+height,W-M,y+height,RULE,.55f);
@@ -629,7 +648,7 @@ final class ReportPdf {
         if(h.equals("日付"))return 60;
         if(numeric(h))return 36;
         if(h.equals("照合"))return 68;
-        if(serviceHeader(h))return 58;
+        if(serviceHeader(h))return PdfBadgeLayout.tableColumn(CELL_PAD);
         return 70;
     }
     private float preferredCap(String h){
@@ -653,7 +672,7 @@ final class ReportPdf {
                 String v=values.getString(i);if(v.length()>8192)throw new JSONException("book cell");
                 if(i<merged)continue;
                 float want=0;
-                if(categoryHeader(headers[i])&&logos.containsKey(row.optString("categoryLogo")))want=LOGO_WIDTH+4;
+                if(categoryHeader(headers[i])&&logos.containsKey(row.optString("categoryLogo")))want=LOGO_WIDTH+PdfBadgeLayout.GUTTER;
                 else for(String part:v.split("\\r?\\n",-1))want=Math.max(want,serviceHeader(headers[i])?labelWidth(part,BOOK_SIZE):measure(part,BOOK_SIZE));
                 widths[i]=Math.min(preferredCap(headers[i]),Math.max(widths[i],want+2*CELL_PAD+2));
             }
@@ -694,6 +713,46 @@ final class ReportPdf {
     private static String groupKey(String h){return h.equals("日付")||h.equals("店名")?"group":h.equals("勘定科目")?"categoryGroup":"";}
     private boolean sameGroup(JSONObject a,JSONObject b,String key){return !key.isEmpty()&&a.has(key)&&a.optString(key).equals(b.optString(key));}
     private static int footerSpan(String[] headers){for(int i=1;i<headers.length;i++)if(numeric(headers[i]))return i;return 1;}
+    private boolean cellHasBadge(String header,String value,String categoryLogo){
+        if(categoryHeader(header)&&categoryLogo!=null)return logos.containsKey(categoryLogo);
+        if(!serviceHeader(header))return false;
+        Brand b=brandOf(value);
+        return (b!=null&&logos.containsKey(b.name))||logos.containsKey(retailerName(value));
+    }
+    private float cellBadgeHeight(String header,String value,String categoryLogo){
+        if(!cellHasBadge(header,value,categoryLogo))return 0;
+        String name,branch;
+        if(categoryHeader(header)&&categoryLogo!=null){name=categoryLogo;branch=retailerBranch(name,name);}
+        else{
+            Brand b=header.equals("店名")||header.equals("購入サイト")?null:brandOf(value);
+            if(b!=null){name=b.name;branch=retailerBranch(name,name);}
+            else{name=retailerName(value);branch=retailerBranch(value,name);}
+        }
+        return PdfBadgeLayout.tableHeight(!captionFor(name,branch).isEmpty());
+    }
+    private float rowCellHeight(JSONObject row,String header,String value,List<String> lines,String categoryLogo){
+        String oldRef=captionRef,oldSlot=captionSlot;
+        captionRef=row.optString("editRef","");captionSlot=categoryHeader(header)?"category:"+value:header;
+        try{return cellContentHeight(header,value,lines,categoryLogo);}
+        finally{captionRef=oldRef;captionSlot=oldSlot;}
+    }
+    private float cellContentHeight(String header,String value,List<String> lines,String categoryLogo){
+        if(lines.isEmpty())return 0;
+        // Reserve the exact 32px or 46px format after applying the row's
+        // caption override. A wrapped suffix consumes its own text line.
+        float badgeHeight=cellBadgeHeight(header,value,categoryLogo);
+        if(badgeHeight>0)return badgeHeight+(lines.size()-1)*BOOK_LINE;
+        if(header.equals("内訳")&&!customLogos.isEmpty()){
+            float h=0;for(String v:lines)h+=detailLogoName(v).isEmpty()?BOOK_LINE:Math.max(BOOK_LINE,new PdfBadgeLayout(LOGO_WIDTH*72/128,true,true).height);
+            return h;
+        }
+        return lines.size()*BOOK_LINE;
+    }
+    private String detailLogoName(String v){
+        if(!v.endsWith("】")||v.lastIndexOf("【")<0)return "";
+        String shop=v.substring(v.lastIndexOf("【")+1,v.length()-1);int sep=shop.lastIndexOf(" ／ ");if(sep>=0)shop=shop.substring(sep+3);
+        String name=retailerName(shop);return customLogos.contains(name)?name:"";
+    }
     private void drawCell(Canvas c,String header,String original,List<String> lines,float x,float y,float width,float height,int color){
         drawCell(c,header,original,lines,x,y,width,height,color,null);
     }
@@ -711,28 +770,29 @@ final class ReportPdf {
         float tx=num?x+width-CELL_PAD:center?x+width/2:x+CELL_PAD;
         Paint.Align align=num?Paint.Align.RIGHT:center?Paint.Align.CENTER:Paint.Align.LEFT;
         // The badge and all branch-name lines form one vertically centered group.
-        float lineHeight=serviceHeader(header)&&brandOf(original)!=null&&lines.size()>1?BOOK_LINE+5f:BOOK_LINE;
-        float firstCenter=y+height/2-(lines.size()-1)*lineHeight/2;
+        float badgeHeight=cellBadgeHeight(header,original,categoryLogo);
+        float cursor=y+(height-cellContentHeight(header,original,lines,categoryLogo))/2;
         for(int j=0;j<lines.size();j++){
-            String v=lines.get(j);float cy=firstCenter+j*lineHeight;
+            String v=lines.get(j);float lineHeight=j==0&&badgeHeight>0?badgeHeight:header.equals("内訳")&&!detailLogoName(v).isEmpty()?Math.max(BOOK_LINE,new PdfBadgeLayout(LOGO_WIDTH*72/128,true,true).height):BOOK_LINE;
+            float cy=cursor+lineHeight/2;cursor+=lineHeight;
             float yy=inkBaseline(v,cy,BOOK_SIZE,BOLD);
             if(j==0&&(header.equals("店名")||header.equals("購入サイト")||serviceHeader(header)&&brandOf(original)==null)&&!retailerName(original).isEmpty()&&logos.containsKey(retailerName(original))){
                 String name=retailerName(original);
                 String branch=retailerBranch(original,name);
                 storeBadgeAt(c,name,branch,x+CELL_PAD,cy,width-2*CELL_PAD);
             }
-            else if(serviceHeader(header)&&brandOf(v)!=null)brandLabelAt(c,v,x+CELL_PAD,cy,BOOK_SIZE,width-2*CELL_PAD,color,true);
+            else if(j==0&&serviceHeader(header)&&brandOf(v)!=null)brandLabelAt(c,v,x+CELL_PAD,cy,BOOK_SIZE,width-2*CELL_PAD,color,true);
             else if(header.equals("内訳")&&v.endsWith("】")&&v.lastIndexOf("【")>=0){
                 int q=v.lastIndexOf("【");String shop=v.substring(q+1,v.length()-1),name=retailerName(shop);
                 int sep=shop.lastIndexOf(" ／ ");if(sep>=0){q+=sep+3;shop=shop.substring(sep+3);name=retailerName(shop);}
                 Bitmap im=customLogos.contains(name)?logos.get(name):null;
                 if(im!=null){
                     String prefix=v.substring(0,q+1),suffix="】",branch=retailerBranch(shop,name);float available=width-2*CELL_PAD;
-                    float size=BOOK_SIZE,imgW=imageWidth(im,size),full=measure(prefix,size)+imgW+measure(suffix,size)+4;
-                    if(full>available){size*=available/full;imgW=imageWidth(im,size);}
+                    float size=BOOK_SIZE,imgW=LOGO_WIDTH*72/128,full=measure(prefix,size)+imgW+measure(suffix,size)+4;
+                    if(full>available){float factor=available/full;size*=factor;imgW*=factor;}
                     yy=inkBaseline(v,cy,size,BOLD);
                     text(c,prefix,tx,yy,size,color,true,Paint.Align.LEFT);float ix=tx+measure(prefix,size)+1;
-                    if(!branch.isEmpty())storeBadgeAt(c,name,branch,ix-2,cy,imgW+4);else imageLabel(c,im,ix,cy+size*.35f,size,imgW);text(c,suffix,ix+imgW+1,yy,size,color,true,Paint.Align.LEFT);
+                    storeBadgeAt(c,name,branch,ix-2,cy,imgW+4,imgW,true);text(c,suffix,ix+imgW+1,yy,size,color,true,Paint.Align.LEFT);
                 }else fittedAt(c,v,tx,cy,BOOK_SIZE,width-2*CELL_PAD,color,true,align);
             }else fittedAt(c,v,tx,cy,BOOK_SIZE,width-2*CELL_PAD,color,true,align);
         }
@@ -769,7 +829,7 @@ final class ReportPdf {
         float left=tableLeft(widths),right=H-left;
         float y=bookHeading(c,"預金残高",balance.optString("note",""),headers,widths,57);
         for(int r=0;r<rows.length();r++){
-            JSONArray vals=rows.getJSONObject(r).getJSONArray("values");float x=left,h=BOOK_LINE+4;
+            JSONArray vals=rows.getJSONObject(r).getJSONArray("values");float x=left,h=Math.max(BOOK_LINE,cellContentHeight("口座",vals.getString(0),java.util.Collections.singletonList(vals.getString(0)),null))+4;
             for(int i=0;i<2;i++){
                 String value=vals.getString(i);drawCell(c,headers[i],value,java.util.Collections.singletonList(value),x,y,widths[i],h,bookColor("balance",headers[i],value,false));line(c,x,y,x,y+h,RULE,.4f);x+=widths[i];
             }
@@ -794,7 +854,7 @@ final class ReportPdf {
             JSONObject item=rs.getJSONObject(r);JSONArray vals=item.getJSONArray("values");
             List<List<String>> ll=new ArrayList<>();int count=1;
             boolean foot=item.optString("kind").equals("total")||item.optString("kind").equals("net");
-            boolean rowLogo=false;
+            float contentHeight=BOOK_LINE;
             int span=foot?footerSpan(headers):0;
             for(int i=0;i<n;i++){
                 boolean logoField=categoryHeader(headers[i])&&item.has("categoryLogo");
@@ -802,8 +862,13 @@ final class ReportPdf {
                 // Reserve a single line for the badge, not an extra line for a hidden label.
                 List<String> l=badge?java.util.Collections.singletonList(""):logoField?wrap(vals.getString(i),widths[i]-2*CELL_PAD,BOOK_SIZE):cellLines(headers[i],vals.getString(i),widths[i]-2*CELL_PAD);ll.add(l);
                 int lineCount=l.size();
-                if(!foot&&(badge||serviceHeader(headers[i])&&(brandOf(vals.getString(i))!=null||logos.containsKey(retailerName(vals.getString(i))))||(headers[i].equals("店名")||headers[i].equals("購入サイト"))&&logos.containsKey(retailerName(vals.getString(i)))))rowLogo=true;
-                if(i>=span&&(!item.has(groupKey(headers[i]))))count=Math.max(count,lineCount);
+                if(i>=span){
+                    float h=rowCellHeight(item,headers[i],vals.getString(i),l,logoField?item.optString("categoryLogo"):null);
+                    // Keep full badge height even for grouped columns; also reserve a
+                    // badge line on each page when a long merged group is repeated.
+                    if(!item.has(groupKey(headers[i]))||cellHasBadge(headers[i],vals.getString(i),logoField?item.optString("categoryLogo"):null))contentHeight=Math.max(contentHeight,h);
+                    if(!item.has(groupKey(headers[i])))count=Math.max(count,lineCount);
+                }
             }
             // A single exceptionally long detail is split over pages, never truncated.
             if(!foot&&count>23){
@@ -811,16 +876,16 @@ final class ReportPdf {
                     List<List<String>> piece=new ArrayList<>();
                     for(int i=0;i<n;i++){List<String> line=ll.get(i);piece.add(new ArrayList<>(line.subList(Math.min(off,line.size()),Math.min(off+23,line.size()))));}
                     JSONObject copy=new JSONObject(item.toString()).put("group", "long-"+r+"-"+off).put("categoryGroup","long-"+r+"-"+off);if(off>0)copy.remove("categoryLogo");meta.add(copy);
-                    cells.add(piece);heights.add(Math.min(23,count-off)*BOOK_LINE+rowPad);
+                    cells.add(piece);heights.add(Math.max(Math.min(23,count-off)*BOOK_LINE,PdfBadgeLayout.tableHeight(true))+rowPad);
                 }
-            }else{meta.add(item);cells.add(ll);heights.add(count*BOOK_LINE+rowPad+(rowLogo?7f:0f));}
+            }else{meta.add(item);cells.add(ll);heights.add(contentHeight+rowPad);}
         }
         // Ensure a merged store/category has enough height for its own contents.
         for(int r=0;r<meta.size();r++)for(int i=0;i<n;i++){
             String key=groupKey(headers[i]);if(key.isEmpty()||!meta.get(r).has(key)||r>0&&sameGroup(meta.get(r-1),meta.get(r),key))continue;
             int e=r+1;while(e<meta.size()&&sameGroup(meta.get(r),meta.get(e),key))e++;
             float h=0;for(int k=r;k<e;k++)h+=heights.get(k);
-            float extra=cells.get(r).get(i).size()*BOOK_LINE+rowPad-h;if(extra>0)heights.set(r,heights.get(r)+extra);
+            float extra=rowCellHeight(meta.get(r),headers[i],meta.get(r).getJSONArray("values").getString(i),cells.get(r).get(i),categoryHeader(headers[i])&&meta.get(r).has("categoryLogo")?meta.get(r).optString("categoryLogo"):null)+rowPad-h;if(extra>0)heights.set(r,heights.get(r)+extra);
         }
         boolean[] joins=new boolean[meta.size()],footers=new boolean[meta.size()];
         for(int i=0;i<meta.size();i++){footers[i]=meta.get(i).optString("kind").matches("total|net");if(i>0)joins[i]=sameGroup(meta.get(i-1),meta.get(i),"group");}
@@ -903,7 +968,7 @@ final class ReportPdf {
             charts(c);
             tableHead(c,522);float y=558;
             for(Row r:rows){
-                List<String> labels=wrap(r.label,295);float height=labels.size()*14+7;
+                List<String> labels=wrap(r.label,295);float height=Math.max(labels.size()*14,cellBadgeHeight("口座",r.label,null))+7;
                 if(y+height+48>H-54){pdf.finishPage(page);page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,++number).create());c=page.getCanvas();heading(c,number,"Financial Report");tableHead(c,130);y=166;}
                 row(c,r,labels,y);y+=height;
             }
