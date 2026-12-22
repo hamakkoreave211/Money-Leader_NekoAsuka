@@ -180,7 +180,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    const beforeClassify=JSON.stringify(state.bankAccounts),originalFacts=state.bankEntries.map(x=>[x.id,x.date,x.kind,x.amount,x.accountId,x.passbookBalance,x.documentEvidence]);
    const acc=accounting(state,'2026-12');
    check(acc.totals.income.get('その他')===1000&&acc.totals.expense.get('その他')===500,'other income and expense');
-   check(statementData(state,'2026-12').income===1000&&statementData(state,'2026-12').expense===500,'PDF data reflected');
+   check(statementData(state,'2026-12').income===1000&&statementData(state,'2026-12').expense===0,'PDF excludes bank expense');
    switchTab('bank');bankSelected='y';bankMonth='2026-12';renderBank();
    $('bank').querySelector('tr[aria-label="取引を編集"] td').click();
    let d=document.querySelector('dialog[open]');check(!!d,'bank cell editor');
@@ -255,7 +255,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
     check(totals.income.get('給与')===1000&&!totals.income.get('その他'),'income moved once '+period);
     check(totals.expense.get('食料品')===500&&!totals.expense.get('その他'),'expense moved once '+period);
    }
-   const report=statementData(state,'2026-12');check(report.net===500&&report.expenseRows.some(r=>r.name==='食料品'&&r.amount===500),'PDF expense classification and net');
+   const report=statementData(state,'2026-12');check(report.net===1000&&!report.expenseRows.some(r=>r.name==='食料品'),'PDF bank expense excluded from summary');
    check(JSON.stringify(state.bankAccounts)===beforeClassify,'account opening and official balances unchanged');
    check(JSON.stringify(state.bankEntries.map(x=>[x.id,x.date,x.kind,x.amount,x.accountId,x.passbookBalance,x.documentEvidence]))===JSON.stringify(originalFacts),'original bank facts and ids unchanged');
    const legacy={...state,bankEntries:state.bankEntries.map(e=>({...e,category:e.kind==='income'?'未分類（要確認）':'その他（未確認）'}))};

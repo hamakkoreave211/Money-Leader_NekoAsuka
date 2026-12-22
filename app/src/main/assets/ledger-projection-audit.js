@@ -69,7 +69,10 @@ function inspectCompact(report){
   for(const r of b.rows){expect(r.kind==='balance'&&r.values.length===2&&typeof r.values[0]==='string','残高明細形式');const v=r.values[1];money(v.startsWith('−')?v.slice(1):v)}
  });
  check('取引帳・最終収支',()=>{
-  const books=report.books.slice(1),titles=books.length===1?['統合取引帳（現金・預金・電子決済）']:['預金出納帳','現金出納帳','電子決済帳'];
+  const books=report.books.slice(1),cashElectronic=report.expenseScope==='cash-electronic';
+  expect(report.expenseScope===undefined||cashElectronic,'集計範囲不正');
+  if(cashElectronic)expect(books.length===3,'現金・電子決済・預金帳が必要');
+  const titles=books.length===1?['統合取引帳（現金・預金・電子決済）']:['預金出納帳','現金出納帳','電子決済帳'];
   expect(books.map(b=>b.title).sort().join('|')===titles.sort().join('|'),'帳票構成');
   let allIn=0,allOut=0;
   for(const b of books){
@@ -83,9 +86,9 @@ function inspectCompact(report){
    const t=rows.at(-2),n=rows.at(-1),v=n.values,net=inc-exp;
    expect(t.values.length===6&&v.length===6&&t.kind==='total'&&money(t.values[4])===inc&&money(t.values[5])===exp,'明細と表示合計の差異');
    expect(n.kind==='net'&&(net<0?v[4]===''&&v[5].startsWith('▲')&&money(v[5].slice(1))===-net:v[5]===''&&money(v[4])===net),'最終収支の差異');
-   allIn=add(allIn,inc);allOut=add(allOut,exp);
+   allIn=add(allIn,inc);if(!cashElectronic||b.title!=='預金出納帳')allOut=add(allOut,exp);
   }
-  expect(allIn===report.income&&allOut===report.expense,'全帳簿と表示合計の差異');
+  expect(allIn===report.income&&allOut===report.expense,'対象帳簿と表示合計の差異');
  });
  return {checks,failures};
 }

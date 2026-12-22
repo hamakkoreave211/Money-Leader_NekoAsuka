@@ -340,7 +340,7 @@ assert.equal(allBank.children[0].textContent,'入出金合計');
 matchesTotal(allBank,1,2,'¥345','¥1,722');
 run("switchTab('summary')");
 const allSummary=nodes.get('summary').querySelectorAll('tr').find(r=>r.className==='account-total');
-const expectedFlow=run("(()=>{const a=accounting(state,'2026-12');return ['income','expense'].map(k=>yen([...a.totals[k].values()].reduce((a,b)=>a+b,0)))})()");
+const expectedFlow=run("(()=>{const totals=summaryFlowTotals(accounting(state,'2026-12'));return ['income','expense'].map(k=>yen([...totals[k].values()].reduce((a,b)=>a+b,0)))})()");
 assert.equal(allSummary.children[0].textContent,'入出金合計');
 matchesTotal(allSummary,1,2,...expectedFlow);
 run("accountingMode='month';accountingMonth='2026-12';renderAccounts()");
@@ -398,9 +398,9 @@ console.log('PASS: local italic fonts and typography applied without state chang
 
 const reportStateBefore=JSON.stringify(run('state'));
 for(const month of ['2026-10','2026-11','2026-12','1900-01']){
- c.reportTestMonth=month;const data=run('statementData(state,reportTestMonth)'), accounting=run('accounting(state,reportTestMonth)');
- assert.equal(data.income,[...accounting.totals.income.values()].reduce((a,b)=>a+b,0));
- assert.equal(data.expense,[...accounting.totals.expense.values()].reduce((a,b)=>a+b,0));
+ c.reportTestMonth=month;const data=run('statementData(state,reportTestMonth)'), accounting=run('summaryFlowTotals(accounting(state,reportTestMonth))');
+ assert.equal(data.income,[...accounting.income.values()].reduce((a,b)=>a+b,0));
+ assert.equal(data.expense,[...accounting.expense.values()].reduce((a,b)=>a+b,0));
  assert.equal(data.net,data.income-data.expense);
  assert.ok(data.books.some(b=>b.title==='現金出納帳'));
  assert.ok(data.books.some(b=>b.title==='総勘定元帳'));
@@ -635,7 +635,7 @@ const gpRaw=run("({...state,bankAccounts:[{id:'gp-account',name:'テスト銀行
 assert.equal(run("electronicRows(gpRaw,'2026-12','Google Play').payments"),500);
 assert.equal(run("electronicRows(gpRaw,'2026-12','Google Play').rows.length"),1);
 assert.equal(run("statementData(gpRaw,'2026-12').books.find(b=>b.title==='電子決済帳 — Google Play').rows[0].values[4]"),'¥500');
-assert.equal(run("statementData(gpRaw,'2026-12').expense"),500);
+assert.equal(run("statementData(gpRaw,'2026-12').expense"),0);
 assert.equal(run("valid({...gpRaw,entries:[gpReceipt]})"),true);
 assert.equal(run("electronicRows({...gpRaw,entries:[gpReceipt]},'2026-12','Google Play').payments"),500);
 assert.equal(run("directPurchaseCandidate(gpBank,gpReceipt)"),true);
@@ -845,7 +845,7 @@ assert.equal(run('managedAssets(state,"2026-12-19",false).get("自己管理")'),
 assert.equal(run('accounting(state,"2026-12").totals.income.get("その他")'),1000);
 assert.equal(run('accounting(state,"2026-12").totals.expense.get("その他")'),500);
 assert.equal(run('statementData(state,"2026-12").income'),1000);
-assert.equal(run('statementData(state,"2026-12").expense'),500);
+assert.equal(run('statementData(state,"2026-12").expense'),0);
 assert.equal(run('B61.prepareBulk(bulk63batch,state,"a",activeCats(),()=>crypto.randomUUID()).changes'),0);
 run('switchTab("bank");bankSelected="a";bankMonth="2026-12";renderBank()');
 assert(nodes.get('bank').querySelectorAll('tr').some(r=>r['aria-label']==='取引を編集'));
@@ -874,8 +874,8 @@ for(const period of ['2026-12','2026']){
  assert.equal(totals64.income.get('給与'),1000);assert.equal(totals64.income.get('その他'),undefined);
  assert.equal(totals64.expense.get('食料品'),500);assert.equal(totals64.expense.get('その他'),undefined);
 }
-assert.equal(run('statementData(state,"2026-12").net'),500);
-assert.equal(run('statementData(state,"2026-12").expenseRows.find(r=>r.name==="食料品").amount'),500);
+assert.equal(run('statementData(state,"2026-12").net'),1000);
+assert.equal(run('statementData(state,"2026-12").expenseRows.some(r=>r.name==="食料品")'),false);
 assert.equal(run('JSON.stringify(state.bankEntries.map(e=>[e.id,e.date,e.kind,e.amount,e.accountId,e.passbookBalance,e.documentEvidence]))'),facts64);
 assert.equal(run('JSON.stringify(state.bankAccounts)'),accounts64);
 assert.equal(run('dataRevision(state)'),revision64);
@@ -1332,20 +1332,20 @@ assert.equal(run('pageIds.slice(-3).join(",")'),'data,categories,settings');
 assert(!run('pageIds.includes("ledger")||pageIds.includes("summary")||pageIds.includes("report")||pageIds.includes("accounts")'));
 const range=run("statementRange(state,'2026-10','2026-12')");
 assert.deepEqual(require("../app/src/main/assets/ledger-projection-audit.js").inspectCompact(range).failures,[]);
-assert.equal(range.income,2000);assert.equal(range.expense,3900);assert.equal(range.net,-1900);
+assert.equal(range.income,2000);assert.equal(range.expense,400);assert.equal(range.net,1600);
 assert.equal(JSON.stringify(range.books.map(b=>b.title)),JSON.stringify(['預金残高','預金出納帳','現金出納帳','電子決済帳']));
 assert.equal(range.plan.total,8000);assert.equal(range.plan.count,1);assert.equal(range.monthlyComparison.length,3);assert.equal(range.monthlyComparison[1].life,7000);assert.equal(range.monthlyComparison[0].count,0);assert.equal(range.monthlyComparison.reduce((n,m)=>n+m.net,0),range.net);
 assert.throws(()=>run("statementRange(state,'2026-01','2027-01')"),/12か月/);
 assert.throws(()=>run("statementRange(state,'2026-12','2026-10')"),/開始年月/);
 const exact113=run("statementRange(state,'2026-12-07','2026-12-08')");
-assert.equal(exact113.income,0);assert.equal(exact113.expense,1500);assert.equal(exact113.plan.count,0);
+assert.equal(exact113.income,0);assert.equal(exact113.expense,0);assert.equal(exact113.plan.count,0);
 assert.equal(exact113.period,'2026年12月7日 ～ 2026年12月8日');
 assert.deepEqual(JSON.parse(JSON.stringify(exact113.books[1].rows.slice(0,-2).map(r=>r.date))),['2026-12-07','2026-12-08']);
 assert.deepEqual(require("../app/src/main/assets/ledger-projection-audit.js").inspectCompact(exact113).failures,[]);
 const dynamic113=run(`(()=>{const p=supportFromItems({date:'2026-12-08',actualCashNet:0},[{category:'生活費',amount:14000},{category:'交通費',amount:1000},{category:'日用品',amount:200}]);const pack={...state,supportPlans:[p]};if(!valid(pack))throw Error('invalid flexible support');return statementRange(pack,'2026-12-07','2026-12-08')})()`);
 assert.equal(dynamic113.plan.total,15200);assert.equal(dynamic113.plan.actual,0);assert.equal(dynamic113.plan.actualCount,1);
 assert.deepEqual(require("../app/src/main/assets/ledger-projection-audit.js").inspectCompact(dynamic113).failures,[]);
-assert.equal(dynamic113.expense,1500);
+assert.equal(dynamic113.expense,0);
 // v114: signed ratio uses registered actual / configured living costs, never guesses a missing actual.
 assert.equal(run("supportRatioText({life:14000,actual:11200,actualCount:1})"),'0.0%');
 assert.equal(run("supportRatioText({life:14000,actual:-11200,actualCount:1})"),'80.0%');
@@ -1463,7 +1463,8 @@ assert.equal(run("ruleCategory({...state,categoryRules:[{kind:'expense',match:'K
 const numeric105=v=>v?Number(v.replace(/[^0-9]/g,'')):0;
 const reportRows105=range.books.slice(1).flatMap(b=>b.rows.filter(r=>r.kind==='income'||r.kind==='expense'));
 assert.equal(reportRows105.reduce((n,r)=>n+numeric105(r.values[4]),0),range.income);
-assert.equal(reportRows105.reduce((n,r)=>n+numeric105(r.values[5]),0),range.expense);
+assert.equal(range.books.slice(2).flatMap(b=>b.rows.filter(r=>r.kind==='expense')).reduce((n,r)=>n+numeric105(r.values[5]),0),range.expense);
+assert.equal(range.books[1].rows.filter(r=>r.kind==='expense').reduce((n,r)=>n+numeric105(r.values[5]),0),3500);
 c.renamed105=cls.next;const rename105=run("replaceCategory(renamed105,'expense','通信費（携帯代）','携帯電話通信費')");
 assert.equal(rename105.bankEntries[0].category,'携帯電話通信費');
 assert.equal(rename105.bankEntries[0].memo,'KDDI');
@@ -1551,3 +1552,35 @@ assert.match(run("withBadgeContext('entry:sample','口座',()=>payTag('Google Pl
 run("state=withLogoCaption(state,'Google Play','オンライン',null,null)");
 assert.equal(run("merchantPlate('Google Play').textContent"),'【オンライン】');
 console.log('PASS: editable shared and per-cell captions, reset, validation, no transaction mutation');
+
+// v127: one reporting scope across app and PDF; raw bank data is not changed.
+const scope127=run(`(()=>{
+ const pack={version:1,opening:5000,entries:[
+  {id:'c127',date:'2026-11-30',kind:'expense',category:'食料品',memo:'食料品',amount:120},
+  {id:'e127',date:'2026-12-01',kind:'expense',category:'日用品',memo:'商品',payment:'Google Play',walletMode:'balance-payment',amount:230},
+  {id:'o127',date:'2026-12-02',kind:'expense',category:'日用品',memo:'期間外',amount:25}],
+  bankAccounts:[{id:'b127',name:'試験銀行',opening:10000}],
+  bankEntries:[{id:'w127',accountId:'b127',date:'2026-11-30',kind:'expense',category:'その他',memo:'銀行出金',amount:900},
+  {id:'i127',accountId:'b127',date:'2026-12-01',kind:'income',category:'給与',memo:'入金',amount:4000},
+  {id:'f127',accountId:'b127',date:'2026-12-01',kind:'expense',category:'その他',memo:'手数料',amount:110}],
+  orders:[],paypayTransactions:[],purchaseRecords:[],supportPlans:[]};
+ const prior=JSON.stringify(pack),balance=bankBalances(pack,'2026-12-01').get('b127'),report=statementRange(pack,'2026-11-30','2026-12-01');
+ const monthly=statementData(pack,'2026-12'),totals=summaryFlowTotals(accounting(pack,'2026-12')),categories=categoryFlowRows(pack,'2026-12');
+ return {report,monthly:monthly.expense,home:Array.from(totals.expense.values()).reduce((n,v)=>n+v,0),categories:categories.filter(r=>!r.transfer).reduce((n,r)=>n+r.expense,0),balance,unchanged:prior===JSON.stringify(pack)};
+})()`);
+assert.equal(scope127.report.expenseScope,'cash-electronic');
+assert.equal(scope127.report.income,4000);
+assert.equal(scope127.report.expense,350);
+assert.equal(scope127.report.net,3650);
+assert.deepEqual(JSON.parse(JSON.stringify(scope127.report.monthlyComparison.map(r=>r.expense))),[120,230]);
+assert.equal(scope127.report.books[1].rows.at(-2).values[5],'¥1,010');
+assert.equal(scope127.report.books[2].rows.at(-2).values[5],'¥120');
+assert.equal(scope127.report.books[3].rows.at(-2).values[5],'¥230');
+assert.equal(scope127.balance,12990);
+assert.equal(scope127.monthly,255);assert.equal(scope127.home,255);assert.equal(scope127.categories,255);assert(scope127.unchanged);
+const scopeAudit127=require('../app/src/main/assets/ledger-projection-audit.js');
+assert.deepEqual(scopeAudit127.inspectCompact(scope127.report).failures,[]);
+const tampered127=JSON.parse(JSON.stringify(scope127.report));tampered127.books[1].rows.at(-2).values[5]='¥0';
+assert(scopeAudit127.inspectCompact(tampered127).failures.length>0);
+const legacy127=JSON.parse(JSON.stringify(scope127.report));delete legacy127.expenseScope;assert(scopeAudit127.inspectCompact(legacy127).failures.length>0);
+console.log('PASS: v127 cash + electronic total, raw bank income and separate expense/balance, date boundaries, app/PDF/category agreement, audit, no state mutation');
