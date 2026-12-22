@@ -165,7 +165,7 @@ final class ReportPdf {
         final String label; final long amount; final boolean income;
         Row(String l,long a,boolean i){label=l;amount=a;income=i;}
     }
-    final String month, period;
+    final String month, endMonth, period;
     final long income, expense, orderAmount, held;
     final List<Row> incomeRows, expenseRows, spending;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -174,7 +174,11 @@ final class ReportPdf {
         loadBuiltInLogos(assets);loadLogos(data.optJSONObject("logos"));books=data.getJSONArray("books");if(books.length()>128)throw new JSONException("books");
         month=data.getString("month");
         if(!month.matches("[0-9]{4}-(0[1-9]|1[0-2])"))throw new JSONException("month");
-        period=month.substring(0,4)+"年"+Integer.parseInt(month.substring(5))+"月";
+        endMonth=data.optString("endMonth",month);
+        if(!endMonth.matches("[0-9]{4}-(0[1-9]|1[0-2])")||endMonth.compareTo(month)<0)throw new JSONException("endMonth");
+        int span=(Integer.parseInt(endMonth.substring(0,4))-Integer.parseInt(month.substring(0,4)))*12+Integer.parseInt(endMonth.substring(5))-Integer.parseInt(month.substring(5));
+        if(span>=12)throw new JSONException("period");
+        period=month.substring(0,4)+"年"+Integer.parseInt(month.substring(5))+"月"+(month.equals(endMonth)?"":" ～ "+endMonth.substring(0,4)+"年"+Integer.parseInt(endMonth.substring(5))+"月");
         incomeRows=rows(data.getJSONArray("incomeRows"),true);expenseRows=rows(data.getJSONArray("expenseRows"),false);
         income=sum(incomeRows);expense=sum(expenseRows);
         if(income!=amount(data,"income")||expense!=amount(data,"expense"))throw new JSONException("totals");
@@ -563,7 +567,7 @@ final class ReportPdf {
     }
     private float bookHeading(Canvas c,int page,String heading,String note,String[] headers,float[] widths){
         int w=H,h=W;c.drawColor(PAPER);
-        title(c,"Monthly Statement",w/2f,31,22);
+        title(c,"Financial Report",w/2f,31,22);
         text(c,period,w/2f,49,12,WINE,true,Paint.Align.CENTER);
         line(c,M,57,w-M,57,GOLD,1.1f);
         String divider=" — ";int pos=heading.indexOf(divider);
@@ -684,14 +688,14 @@ final class ReportPdf {
         try{
             int number=1;
             PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,number).create());
-            Canvas c=page.getCanvas();heading(c,number,"Monthly Statement");kpi(c,40,"収入",income,BLUE);kpi(c,215,"支出",expense,RED);kpi(c,390,"最終収支",income-expense,income<expense?RED:BLUE);charts(c);
+            Canvas c=page.getCanvas();heading(c,number,"Financial Report");kpi(c,40,"収入",income,BLUE);kpi(c,215,"支出",expense,RED);kpi(c,390,"最終収支",income-expense,income<expense?RED:BLUE);charts(c);
             tableHead(c,522);float y=558;
             for(Row r:rows){
                 List<String> labels=wrap(r.label,295);float height=labels.size()*14+7;
-                if(y+height+48>H-54){pdf.finishPage(page);page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,++number).create());c=page.getCanvas();heading(c,number,"Monthly Statement");tableHead(c,130);y=166;}
+                if(y+height+48>H-54){pdf.finishPage(page);page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,++number).create());c=page.getCanvas();heading(c,number,"Financial Report");tableHead(c,130);y=166;}
                 row(c,r,labels,y);y+=height;
             }
-            if(y+49>H-54){pdf.finishPage(page);page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,++number).create());c=page.getCanvas();heading(c,number,"Monthly Statement");tableHead(c,130);y=166;}
+            if(y+49>H-54){pdf.finishPage(page);page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,++number).create());c=page.getCanvas();heading(c,number,"Financial Report");tableHead(c,130);y=166;}
             // Same section fill and border weight as the detailed ledgers.
             float middle=y+22,bottom=middle+22;
             footerFill(c,M,y,W-M,bottom);

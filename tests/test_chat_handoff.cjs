@@ -24,7 +24,7 @@ const reply=v=>native.onmessage({data:JSON.stringify({id:outgoing.id,...v})});
  assert.match(html,/入力欄を確認し、空の場合だけ貼り付けて送信してください/);
  assert.match(html,/依頼文をコピーしました。ChatGPTに貼り付けて送信してください/);
  assert.match(java,/case "syncKick":[\s\S]*?GmailConnector.silent\(this,false,null\)/);
- assert.match(java,/case "chatHandoff":[\s\S]{0,240}msg.has\("data"\)/);
+ assert.match(java,/case "chatHandoff":[\s\S]{0,330}msg.has\("data"\)/);
  const code=java.slice(java.indexOf('private void openChatHandoff('),java.indexOf('private void startStatement('));
  assert.match(code,/Intent.ACTION_SEND/);assert(code.indexOf("setPrimaryClip")<code.indexOf("Intent.ACTION_SEND"));assert.match(code,/setClipData\(clip\)/);assert.match(code,/setPackage\(ChatHandoff.PACKAGE\)/);
  assert.match(code,/getLaunchIntentForPackage\(ChatHandoff.PACKAGE\)/);

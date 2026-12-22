@@ -230,11 +230,11 @@ public final class LedgerActivity extends Activity {
                     try{send(reply,ChatSyncLink.snapshot(this).put("id",id).toString());}
                     catch(Exception e){error(reply,id,"定期連携状態を確認できませんでした。");}
                     break;
-                case "chatHandoff":
+                case "chatHandoff": case "categoryHandoff": case "logoHandoff":
                     if(busy()){error(reply,id,"別の処理中です。");break;}
                     String target=msg.has("data")?ChatHandoff.normalizeTarget(msg.opt("data")):null;
                     if(msg.has("data")&&target==null){error(reply,id,"連携先URLが不正です。");break;}
-                    openChatHandoff(id,reply,target);break;
+                    openChatHandoff(id,reply,target,"categoryHandoff".equals(type)?ChatHandoff.CATEGORY_PROMPT:"logoHandoff".equals(type)?ChatHandoff.LOGO_PROMPT:ChatHandoff.PROMPT);break;
                 case "chatSyncCheck": case "chatSyncDisconnect":
                     if(busy()){error(reply,id,"別の処理が実行中です。");break;}
                     runChatLink(id,reply,null,"chatSyncDisconnect".equals(type));break;
@@ -377,7 +377,7 @@ public final class LedgerActivity extends Activity {
         catch (JSONException|RuntimeException e){error(reply,id,"収支レポートの準備に失敗しました。");return;}
         pdfId=id;pdfReply=reply;
         Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"Aurelia_Ledger_"+pdfReport.month+"_"+new java.text.SimpleDateFormat("yyyyMMdd_HHmmss",java.util.Locale.ROOT).format(new java.util.Date())+".pdf");
+            .setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"Aurelia_Ledger_"+pdfReport.month+(pdfReport.month.equals(pdfReport.endMonth)?"":"_to_"+pdfReport.endMonth)+"_"+new java.text.SimpleDateFormat("yyyyMMdd_HHmmss",java.util.Locale.ROOT).format(new java.util.Date())+".pdf");
         try{startActivityForResult(save,SAVE_PDF);}
         catch(RuntimeException e){clearPdf();error(reply,id,"PDF保存先を開けませんでした。");}
     }
@@ -419,8 +419,7 @@ public final class LedgerActivity extends Activity {
     }
     // A fixed, non-sensitive brief: no ledger contents, session tokens or account
     // credentials cross the application boundary. ChatGPT must receive a user turn.
-    private void openChatHandoff(String id,JavaScriptReplyProxy reply,String target){
-        final String prompt=ChatHandoff.PROMPT;
+    private void openChatHandoff(String id,JavaScriptReplyProxy reply,String target,String prompt){
         // Explicit user action, fixed nonsensitive request only. Keep a paste
         // fallback ready even if the receiver accepts but ignores EXTRA_TEXT.
         boolean copied=false;
