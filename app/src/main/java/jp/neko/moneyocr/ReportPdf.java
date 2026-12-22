@@ -315,11 +315,11 @@ final class ReportPdf {
     private void panel(Canvas c,float x,float y,float w,float h,int fill){RectF r=new RectF(x,y,x+w,y+h);paint.setStyle(Paint.Style.FILL);paint.setColor(fill);c.drawRoundRect(r,6,6,paint);paint.setColor(RULE);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);c.drawRoundRect(r,6,6,paint);paint.setStyle(Paint.Style.FILL);}
     private void heading(Canvas c,int page,String title){
         c.drawColor(PAPER);
-        title(c,"Aurelia Ledger",W/2f,47,28);
-        line(c,M,61,W-M,61,GOLD,1.3f);
-        if(compact&&"Financial Report".equals(title)){
-            paint.setColor(WINE);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);c.drawRect(M+70,64,W-M-70,88,paint);c.drawRect(M+130,90,W-M-130,108,paint);paint.setStyle(Paint.Style.FILL);
-            title(c,title,W/2f,83,23);text(c,"―収支レポート―",W/2f,103,15,WINE,true,Paint.Align.CENTER);
+        boolean financial=compact&&"Financial Report".equals(title);
+        title(c,"Aurelia Ledger",W/2f,financial?35:47,financial?23:28);
+        line(c,M,financial?46:61,W-M,financial?46:61,GOLD,1.3f);
+        if(financial){
+            title(c,title,W/2f,82,40);text(c,"―収支レポート―",W/2f,102,15,WINE,true,Paint.Align.CENTER);
         }
         else title(c,title,W/2f,83,18);
         fitted(c,period,W/2f,compact&&"Financial Report".equals(title)?118:104,12,W-2*M,WINE,false,Paint.Align.CENTER);
@@ -331,8 +331,9 @@ final class ReportPdf {
         text(c,title,x+82,141,13,INK,false,Paint.Align.CENTER);
         String s=currency(value);float size=21;
         paint.setTypeface(BOLD);paint.setTextSize(size);
-        while(size>11&&paint.measureText(s)>150){size--;paint.setTextSize(size);}
-        text(c,s,x+82,169,size,color,true,Paint.Align.CENTER);
+        while(size>11&&paint.measureText(s)>(compact?140:150)){size--;paint.setTextSize(size);}
+        if(compact){paint.setStyle(Paint.Style.STROKE);paint.setColor(color);paint.setStrokeWidth(2.2f);c.drawRoundRect(new RectF(x+6,147,x+158,177),3,3,paint);paint.setStyle(Paint.Style.FILL);paint.setFakeBoldText(true);}
+        text(c,s,x+82,169,size,color,true,Paint.Align.CENTER);paint.setFakeBoldText(false);
     }
     private void circle(Canvas c,float cx,float cy,float radius,long[] amounts,int[] colors){
         RectF bounds=new RectF(cx-radius,cy-radius,cx+radius,cy+radius);
@@ -465,12 +466,22 @@ final class ReportPdf {
         if(!missing&&value!=0){paint.setColor(color);float end=x+(float)((value-(double)lo)/span)*w;c.drawRect(Math.min(zero,end),y+1,Math.max(zero,end),y+11,paint);}
         line(c,zero,y,zero,y+12,INK,.65f);
     }
+    private static String supportRatioText(SupportMonth r){
+        if(r.actualCount==0)return "未登録";
+        if(r.life==0)return "算出不可";
+        String value=String.format(Locale.US,"%.1f%%",100d*r.actual/r.life);return value.equals("-0.0%")?"0.0%":value;
+    }
     private void supportComparison(Canvas c,float top,SupportMonth r,long lo,long hi){
         String m=r.month.isEmpty()?"対象期間合計":r.month.substring(0,4)+"年"+Integer.parseInt(r.month.substring(5))+"月";
         text(c,m,M+8,top+14,13,WINE,true,Paint.Align.LEFT);
         fitted(c,"現金・実店舗： "+r.actualCount+"/"+r.count+"件登録",W-M-3,top+14,11,330,INK,false,Paint.Align.RIGHT);
-        comparisonBar(c,top+25,"設定生活費",r.life,r.count==0,lo,hi,0xffae914e);
-        comparisonBar(c,top+47,"実際の収支",r.actual,r.actualCount==0,lo,hi,r.actual<0?RED:BLUE);
+        comparisonBar(c,top+25,"設定生活費",r.life,r.count==0,lo,hi,BLUE);
+        comparisonBar(c,top+47,"実際の収支",r.actual,r.actualCount==0,lo,hi,RED);
+        int ratioColor=0xffef233c;paint.setColor(ratioColor);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.2f);
+        c.drawRoundRect(new RectF(M+70,top+66,W-M-70,top+88),3,3,paint);
+        paint.setStyle(Paint.Style.FILL);paint.setFakeBoldText(true);
+        fitted(c,"実際の収支割合  "+supportRatioText(r),W/2f,top+82,15,W-2*M-152,ratioColor,true,Paint.Align.CENTER);
+        paint.setFakeBoldText(false);
     }
     private void compactCharts(Canvas c){
         float left=M+71,legendX=M+147,legendW=W-M-legendX-10;
@@ -500,13 +511,13 @@ final class ReportPdf {
             text(c,expense==0?"0%":String.format(Locale.US,"%.1f%%",100d*r.amount/expense),x+11,y+26,8.5f,INK,false,Paint.Align.LEFT);
         }
         line(c,M,472,W-M,472,RULE,.65f);
-        panel(c,M,482,W-2*M,171,0xfff8f5ed);
+        panel(c,M,482,W-2*M,181,0xfff8f5ed);
         text(c,"生活費・支援予定（実績とは別集計）",M+8,501,14,WINE,true,Paint.Align.LEFT);
         fitted(c,"生活費設定：週 "+currency(planWeekly)+" × "+planWeeks+"週",M+8,521,11,W-2*M-16,INK,false,Paint.Align.LEFT);
         fitted(c,"登録済み予定 "+planCount+"件： "+(planCount==0?"未登録":currency(planTotal)+"（"+planSummary+"）"),M+8,540,11,W-2*M-16,INK,false,Paint.Align.LEFT);
         SupportMonth aggregate=new SupportMonth("",income,expense,planLife,planCount,planActual,planActualCount);
         supportComparison(c,548,aggregate,Math.min(0,aggregate.actual),Math.max(planLife,Math.max(0,aggregate.actual)));
-        text(c,"生活費予定は実績に加算しません。",M+8,641,10,INK,false,Paint.Align.LEFT);
+        text(c,"生活費予定は実績に加算しません。",M+8,651,10,INK,false,Paint.Align.LEFT);
         line(c,M,669,W-M,669,RULE,.65f);
         text(c,"振替・重複・参考・予定：集計外",M,690,10,INK,false,Paint.Align.LEFT);
         if(held>0)fitted(c,"PayPay重複候補・計上保留： "+held+"件",M,709,10,W-2*M,INK,false,Paint.Align.LEFT);
@@ -518,8 +529,8 @@ final class ReportPdf {
             PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,++number).create());
             Canvas c=page.getCanvas();heading(c,number,"生活費・支援予定（月別）");
             float y=127;
-            for(;i<supportMonths.size()&&y+80<H-54;i++,y+=86){
-                supportComparison(c,y,supportMonths.get(i),lo,hi);line(c,M,y+76,W-M,y+76,RULE,.55f);
+            for(;i<supportMonths.size()&&y+104<H-54;i++,y+=108){
+                supportComparison(c,y,supportMonths.get(i),lo,hi);line(c,M,y+98,W-M,y+98,RULE,.55f);
             }
             pdf.finishPage(page);
         }

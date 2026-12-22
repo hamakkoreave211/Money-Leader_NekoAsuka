@@ -1346,6 +1346,14 @@ const dynamic113=run(`(()=>{const p=supportFromItems({date:'2026-12-08',actualCa
 assert.equal(dynamic113.plan.total,15200);assert.equal(dynamic113.plan.actual,0);assert.equal(dynamic113.plan.actualCount,1);
 assert.deepEqual(require("../app/src/main/assets/ledger-projection-audit.js").inspectCompact(dynamic113).failures,[]);
 assert.equal(dynamic113.expense,1500);
+// v114: signed ratio uses registered actual / configured living costs, never guesses a missing actual.
+assert.equal(run("supportRatioText({life:14000,actual:11200,actualCount:1})"),'80.0%');
+assert.equal(run("supportRatioText({life:14000,actual:-11200,actualCount:1})"),'-80.0%');
+assert.equal(run("supportRatioText({life:14000,actual:0,actualCount:1})"),'0.0%');
+assert.equal(run("supportRatioText({life:14000,actual:0,actualCount:0})"),'未登録');
+assert.equal(run("supportRatioText({life:0,actual:500,actualCount:1})"),'算出不可');
+assert.equal(run("supportRatioText({life:14000,actual:21000,actualCount:1})"),'150.0%');
+
 const split113=run(`(()=>{const p=supportFromItems({date:'2026-12-08'},[{category:'生活費',amount:14000},{category:'交通費',amount:1000},{category:'新規科目',amount:200}]);const pack={...state,entries:[],bankAccounts:[{id:'b',name:'テスト口座',manager:'社協管理',opening:20000}],bankEntries:[{id:'withdraw113',accountId:'b',date:p.date,kind:'expense',category:'その他',memo:'出金',amount:p.total}],supportPlans:[p]};const next=supportBankConfirm(p,pack,'withdraw113');if(!next||!valid(next))throw Error('new split failed');return {parts:next.bankEntries,restored:undoBankReconcile(next,'withdraw113').bankEntries,source:pack.bankEntries}})()`);
 assert.equal(split113.parts.length,3);assert.equal(split113.parts.reduce((n,r)=>n+r.amount,0),15200);
 assert.equal(split113.parts[0].category,'現金振替');assert.equal(split113.parts[1].category,'交通費');assert.equal(split113.parts[2].bankImportUnclassified,true);
