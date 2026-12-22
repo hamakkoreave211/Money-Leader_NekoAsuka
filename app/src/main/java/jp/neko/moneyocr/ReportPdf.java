@@ -208,6 +208,7 @@ final class ReportPdf {
         long net(){return income-expense;}
     }
     final List<SupportMonth> supportMonths=new ArrayList<>();
+    final SupportMonth selectedSupport;final String selectedSupportLabel;
     final List<Row> incomeRows, expenseRows, spending;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private ReportPdf(JSONObject data,AssetManager assets) throws JSONException {
@@ -255,6 +256,18 @@ final class ReportPdf {
             }
             if(inc!=income||exp!=expense||life!=planLife||count!=planCount||actual!=planActual||actualCount!=planActualCount)throw new JSONException("support totals");
         }
+        JSONObject selected=compact?data.optJSONObject("selectedSupport"):null;
+        if(selected!=null){
+            long count=amount(selected,"count"),actualCount=amount(selected,"actualCount"),life=amount(selected,"life"),actual=selected.getLong("actual");
+            String start=selected.getString("start"),end=selected.getString("end"),through=selected.getString("through");long days=amount(selected,"days");
+            if(count>1||actualCount>count||Math.abs((double)actual)>9007199254740991d||(count==0&&(life!=0||actual!=0||!start.isEmpty()||!end.isEmpty()||!through.isEmpty()||days!=0))||(actualCount==0&&(actual!=0||!through.isEmpty())))throw new JSONException("selected support");
+            try{if(count==1){
+                java.time.LocalDate a=java.time.LocalDate.parse(start),b=end.isEmpty()?null:java.time.LocalDate.parse(end),t=through.isEmpty()?null:java.time.LocalDate.parse(through);
+                if(b!=null&&(b.isBefore(a)||days!=java.time.temporal.ChronoUnit.DAYS.between(a,b)+1)||b==null&&days!=0||actualCount==1&&(t==null||t.isBefore(a)||b!=null&&t.isAfter(b)))throw new JSONException("selected support period");
+            }}catch(java.time.DateTimeException e){throw new JSONException("selected support period");}
+            selectedSupport=new SupportMonth("",0,0,life,count,actual,actualCount);
+            selectedSupportLabel=count==0?"支援期間：未登録":start+" ～ "+(end.isEmpty()?"未定":end)+(days>0?"（"+days+"日間）":"");
+        }else{selectedSupport=null;selectedSupportLabel="";}
         spending=new ArrayList<>();
         int limit=compact&&expenseRows.size()>6?5:Math.min(6,expenseRows.size());
         for(int i=0;i<limit;i++)spending.add(expenseRows.get(i));
@@ -503,32 +516,33 @@ final class ReportPdf {
         text(c,"振替・還元は収支対象外。Paidyは購入時に計上。",M,484,10,INK,false,Paint.Align.LEFT);
         text(c,"Amazon注文額は決済済み支出と別集計。",M,498,10,INK,false,Paint.Align.LEFT);
     }
-    private void comparisonBar(Canvas c,float y,String label,long value,boolean missing,long lo,long hi,int color){
+    private static long supportSpend(SupportMonth r){return Math.max(0,-r.actual);}
+    private void comparisonBar(Canvas c,float y,String label,long value,long plot,boolean missing,long hi,int color){
         float x=M+145,right=W-M-99,w=right-x;
         text(c,label,M+8,y+10,11,INK,true,Paint.Align.LEFT);
         fitted(c,missing?"未登録":currency(value),W-M-3,y+10,11,92,color,true,Paint.Align.RIGHT);
-        double span=Math.max(1d,(double)hi-lo);float zero=x+(float)(-lo/span)*w;
+        double span=Math.max(1d,hi);
         paint.setStyle(Paint.Style.FILL);paint.setColor(0xffede5d6);c.drawRect(x,y,right,y+12,paint);
-        if(!missing&&value!=0){paint.setColor(color);float end=x+(float)((value-(double)lo)/span)*w;c.drawRect(Math.min(zero,end),y+1,Math.max(zero,end),y+11,paint);}
-        line(c,zero,y,zero,y+12,INK,.65f);
+        if(!missing&&plot>0){paint.setColor(color);c.drawRect(x,y+1,x+(float)(plot/span)*w,y+11,paint);}
     }
     private static String supportRatioText(SupportMonth r){
-        if(r.actualCount==0)return "未登録";
-        if(r.life==0)return "算出不可";
-        String value=String.format(Locale.US,"%.1f%%",100d*r.actual/r.life);return value.equals("-0.0%")?"0.0%":value;
+        if(r.actualCount==0)return "収支割合  未登録";
+        long spend=supportSpend(r);boolean over=spend>r.life;String label=over?"予算超過":"収支割合";
+        if(r.life==0)return label+"  算出不可";
+        return label+"  "+(over?"+":"")+String.format(Locale.US,"%.1f%%",100d*(over?spend-r.life:spend)/r.life);
     }
-    private void supportComparison(Canvas c,float top,SupportMonth r,long lo,long hi){
-        String m=r.month.isEmpty()?"対象期間合計":r.month.substring(0,4)+"年"+Integer.parseInt(r.month.substring(5))+"月";
-        text(c,m,M+8,top+14,13,WINE,true,Paint.Align.LEFT);
-        fitted(c,"現金・実店舗： "+r.actualCount+"/"+r.count+"件自動集計",W-M-3,top+14,11,330,INK,false,Paint.Align.RIGHT);
-        comparisonBar(c,top+25,"設定生活費",r.life,r.count==0,lo,hi,REPORT_BLUE);
-        comparisonBar(c,top+47,"実際の収支",r.actual,r.actualCount==0,lo,hi,REPORT_RED);
-        String ratio="収支割合  "+supportRatioText(r);
+    private void supportComparison(Canvas c,float top,SupportMonth r,long hi,String periodLabel){
+        String m=periodLabel!=null?periodLabel:r.month.isEmpty()?"対象期間合計":r.month.substring(0,4)+"年"+Integer.parseInt(r.month.substring(5))+"月";
+        fitted(c,m,M+8,top+14,12,W-2*M-16,WINE,true,Paint.Align.LEFT);
+        comparisonBar(c,top+25,"設定生活費",r.life,r.life,r.count==0,hi,REPORT_BLUE);
+        comparisonBar(c,top+47,"実際の収支",r.actual,supportSpend(r),r.actualCount==0,hi,REPORT_RED);
+        String ratio=supportRatioText(r);
+        boolean within=r.actualCount>0&&supportSpend(r)<=r.life;
         float ratioW=Math.min(W-2*M-16,measure(ratio,16)+22);
-        paint.setColor(MARKER);paint.setStyle(Paint.Style.FILL);
+        paint.setColor(within?0xffd8f3d5:MARKER);paint.setStyle(Paint.Style.FILL);
         c.drawRect(W/2f-ratioW/2,top+68,W/2f+ratioW/2,top+88,paint);
         paint.setFakeBoldText(true);
-        fitted(c,ratio,W/2f,top+83,16,ratioW-8,RATIO,true,Paint.Align.CENTER);
+        fitted(c,ratio,W/2f,top+83,16,ratioW-8,within?0xff155b32:RATIO,true,Paint.Align.CENTER);
         paint.setFakeBoldText(false);
     }
     private void compactCharts(Canvas c){
@@ -564,21 +578,22 @@ final class ReportPdf {
         fitted(c,"生活費設定：週 "+currency(planWeekly)+" × "+planWeeks+"週",M+8,521,11,W-2*M-16,INK,false,Paint.Align.LEFT);
         fitted(c,"登録済み予定 "+planCount+"件： "+(planCount==0?"未登録":currency(planTotal)+"（"+planSummary+"）"),M+8,540,11,W-2*M-16,INK,false,Paint.Align.LEFT);
         SupportMonth aggregate=new SupportMonth("",income,expense,planLife,planCount,planActual,planActualCount);
-        supportComparison(c,548,aggregate,Math.min(0,aggregate.actual),Math.max(planLife,Math.max(0,aggregate.actual)));
+        SupportMonth chosen=selectedSupport!=null?selectedSupport:aggregate;
+        supportComparison(c,548,chosen,Math.max(chosen.life,supportSpend(chosen)),selectedSupport!=null?selectedSupportLabel:null);
         text(c,"生活費予定は実績に加算しません。",M+8,651,10,INK,false,Paint.Align.LEFT);
         line(c,M,669,W-M,669,RULE,.65f);
         text(c,"振替・重複・参考・予定：集計外",M,690,10,INK,false,Paint.Align.LEFT);
         if(held>0)fitted(c,"PayPay重複候補・計上保留： "+held+"件",M,709,10,W-2*M,INK,false,Paint.Align.LEFT);
     }
     private int writeSupportMonths(PdfDocument pdf,int number){
-        if(supportMonths.size()<=1)return number;
-        long lo=0,hi=0;for(SupportMonth r:supportMonths){lo=Math.min(lo,r.actual);hi=Math.max(hi,Math.max(r.life,r.actual));}
+        if(selectedSupport!=null||supportMonths.size()<=1)return number;
+        long hi=0;for(SupportMonth r:supportMonths){hi=Math.max(hi,Math.max(r.life,supportSpend(r)));}
         for(int i=0;i<supportMonths.size();){
             PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(W,H,++number).create());
             Canvas c=page.getCanvas();heading(c,number,"生活費・支援予定（月別）");
             float y=127;
             for(;i<supportMonths.size()&&y+104<H-54;i++,y+=108){
-                supportComparison(c,y,supportMonths.get(i),lo,hi);line(c,M,y+98,W-M,y+98,RULE,.55f);
+                supportComparison(c,y,supportMonths.get(i),hi,null);line(c,M,y+98,W-M,y+98,RULE,.55f);
             }
             pdf.finishPage(page);
         }

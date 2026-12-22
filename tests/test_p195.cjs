@@ -1347,12 +1347,12 @@ assert.equal(dynamic113.plan.total,15200);assert.equal(dynamic113.plan.actual,0)
 assert.deepEqual(require("../app/src/main/assets/ledger-projection-audit.js").inspectCompact(dynamic113).failures,[]);
 assert.equal(dynamic113.expense,1500);
 // v114: signed ratio uses registered actual / configured living costs, never guesses a missing actual.
-assert.equal(run("supportRatioText({life:14000,actual:11200,actualCount:1})"),'80.0%');
-assert.equal(run("supportRatioText({life:14000,actual:-11200,actualCount:1})"),'-80.0%');
+assert.equal(run("supportRatioText({life:14000,actual:11200,actualCount:1})"),'0.0%');
+assert.equal(run("supportRatioText({life:14000,actual:-11200,actualCount:1})"),'80.0%');
 assert.equal(run("supportRatioText({life:14000,actual:0,actualCount:1})"),'0.0%');
 assert.equal(run("supportRatioText({life:14000,actual:0,actualCount:0})"),'未登録');
 assert.equal(run("supportRatioText({life:0,actual:500,actualCount:1})"),'算出不可');
-assert.equal(run("supportRatioText({life:14000,actual:21000,actualCount:1})"),'150.0%');
+assert.equal(run("supportRatioText({life:14000,actual:-21000,actualCount:1})"),'+50.0%');
 
 const split113=run(`(()=>{const p=supportFromItems({date:'2026-12-08'},[{category:'生活費',amount:14000},{category:'交通費',amount:1000},{category:'新規科目',amount:200}]);const pack={...state,entries:[],bankAccounts:[{id:'b',name:'テスト口座',manager:'社協管理',opening:20000}],bankEntries:[{id:'withdraw113',accountId:'b',date:p.date,kind:'expense',category:'その他',memo:'出金',amount:p.total}],supportPlans:[p]};const next=supportBankConfirm(p,pack,'withdraw113');if(!next||!valid(next))throw Error('new split failed');return {parts:next.bankEntries,restored:undoBankReconcile(next,'withdraw113').bankEntries,source:pack.bankEntries}})()`);
 assert.equal(split113.parts.length,3);assert.equal(split113.parts.reduce((n,r)=>n+r.amount,0),15200);
@@ -1365,16 +1365,16 @@ assert.match(nodes.get('entries').textContent,/2026 現金出納帳/);assert.equ
 run("categoryPeriod={mode:'year',month:'2026-12',year:'2026'};switchTab('categories')");assert.match(nodes.get('summary').textContent,/2026 勘定科目別入出金/);run("switchTab('bank')");assert.match(nodes.get('bank').textContent,/管理主体別資産/);
 run("dailyMode='month';renderDaily();reportMonth='2026-10';reportEndMonth='2026-12';switchTab('settings')");
 assert.match(nodes.get('report').textContent,/2026年10月1日 ～ 2026年12月31日/);
-assert.match(nodes.get('report').textContent,/支援予定/);assert.match(nodes.get('report').textContent,/実際の収支/);assert.match(nodes.get('report').textContent,/設定生活費/);assert.match(nodes.get('report').textContent,/月別内訳/);assert.match(nodes.get('report').textContent,/未登録/);
+assert.match(nodes.get('report').textContent,/支援予定/);assert.match(nodes.get('report').textContent,/実際の収支/);assert.match(nodes.get('report').textContent,/設定生活費/);assert.match(nodes.get('report').textContent,/未登録/);
 assert.match(nodes.get('report').textContent,/PDF保存/);
 assert(nodes.get('report').querySelectorAll('button').some(x=>x.textContent==='支援日・生活費を登録'));
 assert(nodes.get('report').querySelectorAll('button').some(x=>x.textContent==='登録済み支援予定'));
 const supportState111=run('JSON.stringify(state)');
 nodes.get('report').querySelectorAll('button').find(x=>x.textContent==='支援日・生活費を登録').onclick();
 const supportDialog111=doc.body.children.at(-1), supportInputs111=supportDialog111.querySelectorAll('input');
-assert(supportDialog111.open);assert.equal(supportInputs111.length,6);
-supportInputs111[0].value='2026-12-20';supportInputs111[2].value='6000';supportInputs111[4].value='1000';supportInputs111[4].oninput();
-assert.equal(supportInputs111[5].value,'7000');
+assert(supportDialog111.open);assert.equal(supportInputs111.length,7);
+supportInputs111[0].value='2026-12-20';supportInputs111[1].value='2027-01-02';supportInputs111[3].value='6000';supportInputs111[5].value='1000';supportInputs111[5].oninput();
+assert.equal(supportInputs111[6].value,'7000');
 supportDialog111.querySelectorAll('button').find(x=>x.textContent==='支援予定を保存').onclick();
 assert.equal(run("state.supportPlans.find(p=>p.date==='2026-12-20').total"),7000);
 const supportAfter111=JSON.parse(run('JSON.stringify(state)')),supportBefore111=JSON.parse(supportState111);
@@ -1394,6 +1394,7 @@ run("paymentSelection='PayPay';switchTab('paidy')");const purchases112=nodes.get
 run("reportMonth=reportEndMonth='2026-12';switchTab('settings')");
 const form112=nodes.get('report').querySelectorAll('input');const byId112=id=>form112.find(x=>x.id===id);
 byId112('supportInlineDate').value='2026-12-22';byId112('supportInlineDate').onchange();
+byId112('supportInlineEnd').value='2027-01-11';byId112('supportInlineEnd').onchange();
 byId112('supportInlineLife').value='21000';
 assert.equal(nodes.get('report').querySelectorAll('output').find(x=>x.id==='supportInlineActual').textContent,'未登録');
 const beforeInline112=run("JSON.stringify([state.entries,state.bankEntries])");const netInline112=run("statementRange(state,'2026-12','2026-12').net");
@@ -1431,6 +1432,19 @@ assert.equal(run("state.supportPlans.some(x=>x.date==='2026-12-09')"),false);
 assert.equal(run('JSON.stringify([state.entries,state.bankEntries])'),preserved122);
 assert(run('valid(state)'));c.snapshot122=snapshot122;run("state=JSON.parse(snapshot122);localStorage.setItem(KEY,snapshot122);switchTab('settings')");
 console.log('PASS: v122 support 14/21 calendar days, cross-month boundaries, cash-only derived net, future/partial periods, manual value deletion and reconciled-plan deletion without ledger mutation');
+// Explicit support periods survive subsequent registrations and deletion.
+const v123=run(`(()=>{const a={date:'2026-12-09',endDate:'2026-12-22',life:14000,hair:0,total:14000},b={date:'2026-12-23',endDate:'2027-01-12',life:21000,hair:0,total:21000},c={date:'2027-01-15',endDate:'2027-01-28',life:14000,hair:0,total:14000};
+ const exp=(id,date,amount)=>({id,date,kind:'expense',category:'日用品',memo:id,amount});
+ const pack={...state,supportPlans:[a,b,c],entries:[exp('a','2026-12-09',30033),exp('b','2027-01-12',11200),exp('gap','2027-01-13',999),exp('c','2027-01-15',100)],bankEntries:[],bankAccounts:[],orders:[],paypayTransactions:[],purchaseRecords:[]};
+ const snap=JSON.stringify(pack),first=supportSelectedProjection(pack,a.date,'2027-01-28'),second=supportSelectedProjection(pack,b.date,'2027-01-28'),third=supportSelectedProjection(pack,c.date,'2027-01-28');
+ const removed=supportSelectedProjection({...pack,supportPlans:[a,c]},a.date,'2027-01-28');
+ if(snap!==JSON.stringify(pack))throw Error('state mutated');
+ return {first,second,third,removed,valid:valid(pack),overlap:supportPlanChange([a,b],{...b,date:'2026-12-22'}).kind,bad:validSupportPlan({...a,endDate:'2026-12-08'}),over:supportRatio(first),within:supportRatio(second),equal:supportRatio({life:14000,actual:-14000,actualCount:1})};
+})()`);
+assert.equal(v123.first.days,14);assert.equal(v123.second.days,21);assert.equal(v123.first.actual,-30033);assert.equal(v123.second.actual,-11200);assert.equal(v123.third.actual,-100);assert.equal(v123.removed.actual,-30033);assert(v123.valid);assert.equal(v123.overlap,'overlap');assert.equal(v123.bad,false);
+assert.equal(v123.over.label,'予算超過');assert.equal(v123.over.text,'+114.5%');assert.equal(v123.over.within,false);assert.equal(v123.within.label,'収支割合');assert.equal(v123.within.text,'53.3%');assert.equal(v123.within.within,true);assert.equal(v123.equal.text,'100.0%');
+console.log('PASS: v123 explicit inclusive range, selection, no gap counting, overlap prevention, percentage policy and preserved ledger');
+
 assert.match(html,/id="categoryChat"/);assert.match(html,/id="saveCategoryChatTarget"/);
 assert.match(html,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
 assert.match(html,/border:5px solid #155b32/);assert.match(html,/font-weight:1000;-webkit-text-stroke:0.65px currentColor/);
