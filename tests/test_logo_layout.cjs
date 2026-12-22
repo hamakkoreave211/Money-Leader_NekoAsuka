@@ -19,7 +19,13 @@ const script=`<script>
    const tr=document.createElement('tr');const td=merchantCell(name,'store-display-cell');const t=document.createElement('td');t.textContent='銀行・店舗';t.style.height='86px';tr.append(td,t);table.append(tr);
  }
 
- await document.fonts.ready; await Promise.all([...fixture.querySelectorAll("img")].map(i=>i.decode().catch(()=>{}))); await new Promise(r=>setTimeout(r,500));
+ // Data-URL canvas projections can replace src while decode() is pending.
+ // Observe the final loaded images, not an obsolete decode promise.
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms)),images=[...fixture.querySelectorAll("img")];
+ const loaded=()=>document.fonts.status==='loaded'&&images.every(i=>i.complete&&i.naturalWidth>0&&i.hasAttribute('data-flat-artwork'));
+ for(let attempt=0;attempt<80&&!loaded();attempt++)await sleep(100);
+ if(!loaded())throw Error('Logo or font did not finish loading');
+ await sleep(500);
  function rect(el){const r=el.getBoundingClientRect();return {width:r.width,height:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2}}
  const out=[...fixture.querySelectorAll('tr')].map(tr=>{const td=tr.cells[0],im=td.querySelector('img'),group=td.querySelector('.merchant-plate')||td.querySelector('.ledger-service-label')||td.querySelector('.pay-tag'),branch=td.querySelector('.merchant-branch'),online=td.querySelector('.store-badge'),caption=td.querySelector('.store-badge-caption');return {name:im.alt||group.title,im:rect(im),cell:rect(td),group:rect(group),branch:branch?rect(branch):null,online:online?rect(online):null,caption:caption?rect(caption):null,flat:im.getAttribute("data-flat-artwork"),captionText:caption?.textContent,storeName:online?.getAttribute('data-store-name'),filter:getComputedStyle(im).filter,captionColor:caption?getComputedStyle(caption).color:null,captionWeight:caption?getComputedStyle(caption).fontWeight:null,captionSize:caption?getComputedStyle(caption).fontSize:null,captionSpacing:caption?getComputedStyle(caption).letterSpacing:null,captionFont:caption?getComputedStyle(caption).fontFamily:null,onlineColor:online?getComputedStyle(online).backgroundColor:null,onlineTexture:online?getComputedStyle(online).backgroundImage:null,objectFit:getComputedStyle(im).objectFit};});
  result.textContent=btoa(unescape(encodeURIComponent(JSON.stringify(out))));
@@ -28,7 +34,7 @@ const script=`<script>
 </script>`;
 fs.writeFileSync(tmp,source.replace(/<\/body>/i,script+'</body>'));
 try {
- const r=cp.spawnSync(chrome,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--allow-file-access-from-files','--window-size=360,800','--virtual-time-budget=10000','--dump-dom',pathToFileURL(tmp).href],{encoding:'utf8',timeout:60000,maxBuffer:16*1024*1024});
+ const r=cp.spawnSync(chrome,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--allow-file-access-from-files','--window-size=360,800','--virtual-time-budget=30000','--dump-dom',pathToFileURL(tmp).href],{encoding:'utf8',timeout:60000,maxBuffer:16*1024*1024});
  assert.equal(r.status,0,'Chrome failed: '+r.stderr?.slice(-1200));
  const payload=r.stdout.match(/<pre id="logo-test-result">([^<]*)<\/pre>/)?.[1];
  assert(payload&&!payload.startsWith('ERROR:'),'Missing visual geometry result: '+payload+'; DOM tail: '+r.stdout.slice(-700)+'; Chrome: '+r.stderr?.slice(-500));
