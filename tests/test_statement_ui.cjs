@@ -107,6 +107,14 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    bankIncome();pickCategory('給与');
    check(accounting(state,'2026-12').totals.income.get('給与')===1000,'bank cell classification propagated');
    reportMonth=reportEndMonth='2026-12';switchTab('settings');
+   const title=$('pageTitle'),subtitle=title.querySelector('.report-ja-title'),en=title.querySelector('.report-en-title');
+   check(!!subtitle&&!!en&&title.textContent==='Financial Report―収支レポート―','one line bilingual report heading');
+   check(Math.abs(subtitle.getBoundingClientRect().top-en.getBoundingClientRect().top)<16,'heading on one line');
+   check(en.getBoundingClientRect().left>=$('prevPage').getBoundingClientRect().right-1&&subtitle.getBoundingClientRect().right<=$('nextPage').getBoundingClientRect().left+1,'heading fits between controls');
+   const support=$('supportComparison'),savePdf=[...$('report').querySelectorAll('button')].find(x=>x.textContent.startsWith('PDF保存'));
+   check(!!support&&!!savePdf&&support.nextElementSibling===savePdf,'support comparison before PDF save');
+   check(support.querySelectorAll('.support-bar-track').length===2&&support.textContent.includes('実際の収支'),'signed comparison chart');
+
    const row=[...$('report').querySelectorAll('tr[aria-label="取引を編集"]')].find(x=>x.textContent.includes('¥500'));
    check(!!row,'general ledger row');row.querySelector('td').click();
    d=document.querySelector('dialog[open]');check(!!d,'general ledger cell editor');

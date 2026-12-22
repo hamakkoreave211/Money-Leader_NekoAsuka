@@ -378,7 +378,7 @@ nodes.get('prevPage').onclick();
 assert.equal(nodes.get('home').dataset.turn,undefined);
 for(const [id,title] of Object.entries({home:'Home',bank:'Bank Book',daily:'Daily Transactions',paidy:'Payments',purchases:'Purchase History',data:'Import',settings:'Financial Report',categories:'Categories'})){
  nodes.get('nav').children.find(x=>x.dataset.tab===id).onclick();
- assert.equal(nodes.get('pageTitle').textContent,title);
+ assert.equal(nodes.get('pageTitle').textContent,id==='settings'?title+'―収支レポート―':title);
  assert.equal(nodes.get(id).hidden,false);
  assert.equal(nodes.get('nav').children.find(x=>x.dataset.tab===id)['aria-current'],'page');
 }
@@ -407,7 +407,7 @@ for(const month of ['2026-10','2026-11','2026-12','1900-01']){
  assert.equal(data.expenseRows.reduce((a,b)=>a+b.amount,0),data.expense);
 }
 run("reportMonth=reportEndMonth='2026-12';switchTab('report')");
-assert.equal(nodes.get('pageTitle').textContent,'Financial Report');
+assert.equal(nodes.get('pageTitle').textContent,'Financial Report―収支レポート―');
 assert.match(nodes.get('report').textContent,/最終収支/);
 assert.match(nodes.get('report').textContent,/支出の内訳/);
 assert.match(nodes.get('report').textContent,/PDF保存/);
@@ -447,7 +447,7 @@ assert.equal(nodes.get('pageNumber').textContent,'6 / 8');
 assert.equal(nodes.get('data').hidden,false);
 assert.equal(typeof nodes.get('chooseDelta').onclick,'function');
 nodes.get('nextPage').onclick();
-assert.equal(nodes.get('pageTitle').textContent,'Financial Report');
+assert.equal(nodes.get('pageTitle').textContent,'Financial Report―収支レポート―');
 assert.equal(nodes.get('pageNumber').textContent,'7 / 8');
 nodes.get('nextPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Categories');
@@ -1315,7 +1315,7 @@ assert(!run('pageIds.includes("ledger")||pageIds.includes("summary")||pageIds.in
 const range=run("statementRange(state,'2026-10','2026-12')");
 assert.equal(range.income,2000);assert.equal(range.expense,3900);assert.equal(range.net,-1900);
 assert.equal(range.books.length,2);assert.equal(range.books[0].title,'預金残高');assert.match(range.books[1].title,/統合取引帳/);
-assert.equal(range.plan.total,8000);assert.equal(range.plan.count,1);
+assert.equal(range.plan.total,8000);assert.equal(range.plan.count,1);assert.equal(range.monthlyComparison.length,3);assert.equal(range.monthlyComparison[1].life,7000);assert.equal(range.monthlyComparison[0].count,0);assert.equal(range.monthlyComparison.reduce((n,m)=>n+m.net,0),range.net);
 assert.throws(()=>run("statementRange(state,'2026-01','2027-01')"),/12か月/);
 assert.throws(()=>run("statementRange(state,'2026-12','2026-10')"),/開始年月/);
 run("$('month').value='2026-12';dailyMode='year';switchTab('daily')");
@@ -1323,7 +1323,7 @@ assert.match(nodes.get('entries').textContent,/2026 現金出納帳/);
 run("categoryPeriod={mode:'year',month:'2026-12',year:'2026'};switchTab('categories')");assert.match(nodes.get('summary').textContent,/2026 勘定科目別入出金/);assert.match(nodes.get('categoryAssets').textContent,/管理主体別資産/);
 run("dailyMode='month';renderDaily();reportMonth='2026-10';reportEndMonth='2026-12';switchTab('settings')");
 assert.match(nodes.get('report').textContent,/2026年10月 ～ 2026年12月/);
-assert.match(nodes.get('report').textContent,/支援予定/);
+assert.match(nodes.get('report').textContent,/支援予定/);assert.match(nodes.get('report').textContent,/実際の収支/);assert.match(nodes.get('report').textContent,/生活費予定/);assert.match(nodes.get('report').textContent,/月別内訳/);assert.match(nodes.get('report').textContent,/未登録/);
 assert.match(nodes.get('report').textContent,/PDF保存/);
 const cls=run('categorizeRegistered(state)');assert.equal(cls.count,4);
 assert.equal(cls.next.bankEntries[0].category,'通信費（携帯代）');

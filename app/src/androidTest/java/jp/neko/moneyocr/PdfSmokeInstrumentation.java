@@ -108,6 +108,19 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
             int count;try(PdfRenderer pdf=PdfExport.open(file)){count=pdf.getPageCount();check(count>=2,"multi page");try(PdfRenderer.Page p=pdf.openPage(count-1)){Bitmap bitmap=PdfExport.render(p,1200);check(bitmap.getWidth()>0&&bitmap.getHeight()>0,"render");bitmap.recycle();}}
             com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context);
             try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(file)){check(doc.getNumberOfPages()==count,"second parser page count");}
+            JSONObject compact=new JSONObject(data.toString()).put("layout","compact-v105").put("month","2026-11").put("endMonth","2026-12")
+                .put("plan",new JSONObject().put("weekly",7000).put("weeks",2).put("total",8000).put("life",7000).put("hair",1000).put("count",1))
+                .put("monthlyComparison",new JSONArray().put(new JSONObject().put("month","2026-11").put("income",0).put("expense",50).put("net",-50).put("life",0).put("count",0))
+                    .put(new JSONObject().put("month","2026-12").put("income",1000).put("expense",200).put("net",800).put("life",7000).put("count",1)));
+            File compactFile=PdfExport.create(context);
+            try{
+                try(FileOutputStream out=new FileOutputStream(compactFile)){ReportPdf.parse(compact.toString(),context.getAssets()).write(out);out.flush();out.getFD().sync();}
+                PdfExport.verify(compactFile);
+                try(PdfRenderer pdf=PdfExport.open(compactFile)){check(pdf.getPageCount()>=3,"compact aggregate, signed monthly chart and books");}
+                compact.getJSONArray("monthlyComparison").getJSONObject(0).put("net",0);
+                boolean rejectedChart=false;try{ReportPdf.parse(compact.toString(),context.getAssets());}catch(org.json.JSONException expected){rejectedChart=true;}
+                check(rejectedChart,"inconsistent chart rejected");
+            }finally{compactFile.delete();}
             Uri uri=FileProvider.getUriForFile(context,context.getPackageName()+".pdf",file);
             check("application/pdf".equals(context.getContentResolver().getType(uri)),"MIME");
             try(InputStream in=context.getContentResolver().openInputStream(uri);InputStream original=new FileInputStream(file)){check(in!=null&&java.security.MessageDigest.isEqual(PdfExport.digest(in),PdfExport.digest(original)),"provider bytes");}
