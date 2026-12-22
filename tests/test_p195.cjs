@@ -786,7 +786,7 @@ assert.equal(run("merchantPlate('未登録店舗').textContent"),'未登録店�
 assert.match(fs.readFileSync(path.join(__dirname,'../app/src/main/java/jp/neko/moneyocr/LogoBranchStyle.java'),'utf8'),/BOOK\[ 　-\]\*OFF/);
 assert.equal(run("merchantCell('ABC MARTオンラインストア').querySelector('img').src"),'logos/abcmart.webp');
 assert.equal(run("merchantCell('マクドナルド 北野田駅東口店').textContent"),'【北野田駅東口店】');
-assert.match(brandsNative,/plainBadgeAt\(c,name,x\+CELL_PAD/);
+assert.match(brandsNative,/storeBadgeAt\(c,name,branch,x\+CELL_PAD/);
 assert.match(brandsNative,/Bitmap im=logos.get\(value\)/);
 console.log('PASS: Ver.1.0.57 all 36 shared WebP marks, storefront aliases and branches, user overrides, unadopted shops unchanged, native manifest and drawing path, unchanged P199 and data');
 
@@ -798,9 +798,9 @@ assert.match(html,/\.ledger-table td\.merchant-cell,[^}]*text-align:center!impor
 assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').querySelector('img')")['data-builtin'],'true');
 assert.equal(run("merchantPlate('ホビーセンターカトー オンライン').textContent"),'【オンライン】');
 assert.match(brandsNative,/LOGO_WIDTH=52f, LOGO_HEIGHT=13f/);
-assert.match(brandsNative,/h=w\*LOGO_HEIGHT\/LOGO_WIDTH/);
+assert.match(brandsNative,/artH=w\*LOGO_HEIGHT\/LOGO_WIDTH/);
 assert.match(brandsNative,/storeBadgeAt\(c,value,LogoBranchStyle.online\(value\)/);
-assert.match(brandsNative,/firstCenter=y\+height\/2-\(lines.size\(\)-1\)\*BOOK_LINE\/2/);
+assert.match(brandsNative,/firstCenter=y\+height\/2-\(lines.size\(\)-1\)\*lineHeight\/2/);
 assert.match(brandsNative,/l.add\(b.name\);l.addAll\(wrap\(suffix.trim\(\),width,BOOK_SIZE\)\)/);
 // 1.0.98: fixed centered captions, online/physical distinction and shared revised palette.
 for(const [merchant,expected] of [['KATO','【オンライン】'],['KATO【オンライン】','【オンライン】'],['Google Play','【オンライン】'],['モノタロウ','【オンライン】'],['Yahoo!ショッピング','【オンライン】'],['Yahoo！フリマ','【オンライン】'],['マクドナルド【北野田駅東口店】','【北野田駅東口店】'],['マクドナルド','【マクドナルド】'],['ABC-MART オンラインストア','【オンライン】'],['東豊精工Yahoo!ショップ','【オンライン】']]){
@@ -810,12 +810,12 @@ assert.equal(run("merchantPlate('モノタロウ').querySelector('img')")['data-
 assert.equal(run("merchantPlate('Yahoo!ショッピング').querySelector('img')")['data-palette'],'yahoo-red');
 assert.equal(run("merchantPlate('Yahoo!フリマ').querySelector('img')")['data-palette'],'yahoo-red');
 assert.equal(run("storeColors['モノタロウ'][1]"),'#fff2c7');
-assert.equal(run("storeColors['Yahoo!フリマ'][0]"),'#ef1630');
+assert.equal(run("storeColors['Yahoo!フリマ'][0]"),'#c90823');
 assert.equal(run("payTag('PayPay').textContent"),'PayPay');
 assert.equal(run("merchantPlate('マクドナルド 非常に長い店舗名称の表示試験東口特別店舗').children[0].children[1].style.transform").startsWith('scaleX('),true);
 assert.match(brandsNative,/storeBadgeAt\(c,name,branch,x\+CELL_PAD/);
 assert.match(brandsNative,/LogoArtwork.foreground/);
-assert.match(brandsNative,/flatArtwork\(bitmap,slug\)/);
+assert.match(brandsNative,/flatArtwork\(bitmap,slug,LogoBranchStyle.colors/);
 console.log('PASS: uniform 4:1 logo treatment, centered badge/branch in cells, PDF fixed rectangle and non-clipping suffix flow');
 // Bank CSV/PDF registration uses the actual shared accounting, cash and report state.
 c.B61=require('../app/src/main/assets/ledger-bank-import.js');
@@ -1491,3 +1491,21 @@ assert.equal(run("generalLedgerPdfMemo(katoRaw)"),katoExpected);
 assert.equal(run("generalLedgerPdfMemo('鉄道部品【ホビーセンターカトー オンライン】')"),'鉄道部品\n【ホビーセンターカトー オンライン】');
 assert.equal(run("generalLedgerPdfMemo(generalLedgerPdfMemo(katoRaw))"),katoExpected);
 console.log('PASS: 1.0.115 deposit balance/ledger adjacency and idempotent part/retailer details');
+
+// Ver.1.0.119 caption metadata and scope, without changing money or source strings.
+const beforeCaption=run('JSON.stringify(state)');
+run("state=withLogoCaption(state,'Google Play','オンライン',null,'ネット注文')");
+assert.equal(run("merchantPlate('Google Play').textContent"),'【ネット注文】');
+run("state=withLogoCaption(state,'Google Play','オンライン',{ref:'entry:sample',slot:'口座'},'個別の補足')");
+assert.equal(run("withBadgeContext('entry:sample','口座',()=>payTag('Google Play')).querySelector('img').src"),'logos/googleplay.webp');
+assert.match(run("withBadgeContext('entry:sample','口座',()=>payTag('Google Play')).textContent"),/【個別の補足】/);
+assert.match(run("withBadgeContext('entry:sample','category:Google Play',()=>categoryLogoPlates(['Google Play'])).textContent"),/【ネット注文】/);
+assert.equal(run('valid(state)'),true);
+assert.equal(run("validLogoCaptions([...state.logoCaptions,state.logoCaptions[0]])"),false);
+assert.throws(()=>run("withLogoCaption(state,'Google Play','オンライン',null,'【不正】')"));
+assert.equal(run("(()=>{const {logoCaptions,...rest}=state;return JSON.stringify(rest)})()"),beforeCaption);
+run("state=withLogoCaption(state,'Google Play','オンライン',{ref:'entry:sample',slot:'口座'},null)");
+assert.match(run("withBadgeContext('entry:sample','口座',()=>payTag('Google Play')).textContent"),/【ネット注文】/);
+run("state=withLogoCaption(state,'Google Play','オンライン',null,null)");
+assert.equal(run("merchantPlate('Google Play').textContent"),'【オンライン】');
+console.log('PASS: editable shared and per-cell captions, reset, validation, no transaction mutation');

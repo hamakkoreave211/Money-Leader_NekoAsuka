@@ -64,6 +64,28 @@ final class LogoArtwork {
         }
         return (int)Math.round(Math.max(0,Math.min(255,v)));
     }
+    private static final double[] LINEAR=new double[256];
+    static {for(int i=0;i<256;i++){double x=i/255.0;LINEAR[i]=x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4);}}
+    private static double luminance(int r,int g,int b){return .2126*LINEAR[r]+.7152*LINEAR[g]+.0722*LINEAR[b];}
+    static double contrast(int color,int bg){
+        double a=luminance(color>>>16&255,color>>>8&255,color&255),z=luminance(bg>>>16&255,bg>>>8&255,bg&255);
+        return (Math.max(a,z)+.05)/(Math.min(a,z)+.05);
+    }
+    static int readableInk(int argb,int bg){
+        if(contrast(argb,bg)>=3.6)return argb;
+        int r=argb>>>16&255,g=argb>>>8&255,b=argb&255,target=luminance(bg>>>16&255,bg>>>8&255,bg&255)>.28?0:255;
+        double low=0,high=1;
+        for(int i=0;i<9;i++){
+            double t=(low+high)/2;int trial=0xff000000|((int)Math.round(r+(target-r)*t)<<16)|((int)Math.round(g+(target-g)*t)<<8)|(int)Math.round(b+(target-b)*t);
+            if(contrast(trial,bg)>=3.6)high=t;else low=t;
+        }
+        return (argb&0xff000000)|((int)Math.round(r+(target-r)*high)<<16)|((int)Math.round(g+(target-g)*high)<<8)|(int)Math.round(b+(target-b)*high);
+    }
+    static int foreground(String mode,int argb,int bg){
+        int pixel=foreground(mode,argb),a=pixel>>>24;
+        if(a==0)return 0;
+        return (readableInk(pixel,bg)&0x00ffffff)|((int)Math.round(255*Math.pow(a/255.0,.87))<<24);
+    }
     static int foreground(String mode,int argb){
         int r=(argb>>>16)&255,g=(argb>>>8)&255,b=argb&255;
         int a=(int)Math.round((argb>>>24)*alpha(mode,r,g,b)/255.0);

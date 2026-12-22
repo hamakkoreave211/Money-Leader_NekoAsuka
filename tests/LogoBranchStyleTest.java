@@ -23,7 +23,7 @@ public class LogoBranchStyleTest {
             if(!name.equals(v[1])||!branch.equals(v[2]))throw new AssertionError(v[0]+": "+name+" / "+branch);
         }
         if(!LogoBranchStyle.caption("オンライン").equals("【オンライン】"))throw new AssertionError("caption");
-        if(LogoBranchStyle.colors("モノタロウ")[1]!=0xfffff2c7||LogoBranchStyle.colors("Yahoo!フリマ")[0]!=0xffef1630||LogoBranchStyle.colors("Yahooショッピング")[0]!=0xffef1630)throw new AssertionError("palette");
+        if(LogoBranchStyle.colors("モノタロウ")[1]!=0xfffff2c7||LogoBranchStyle.colors("Yahoo!フリマ")[0]!=0xffc90823||LogoBranchStyle.colors("Yahooショッピング")[0]!=0xffc90823)throw new AssertionError("palette");
         if(LogoBranchStyle.matrix("Yahoo!フリマ").length!=20||LogoBranchStyle.matrix("モノタロウ").length!=20||LogoBranchStyle.matrix("マクドナルド")!=null)throw new AssertionError("matrix");
         System.out.println("PASS: 14 merchant cases, caption punctuation, Yahoo/Monotaro palettes and matrix");
     }

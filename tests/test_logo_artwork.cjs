@@ -16,3 +16,15 @@ assert(fs.readFileSync(a+'index.html','utf8').includes('window.ledgerLogoArtwork
 assert(fs.readFileSync(a+'ledger-logo-artwork.js','utf8').includes('canvas.width=src.naturalWidth;canvas.height=src.naturalHeight;'));
 assert(fs.readFileSync(j+'ReportPdf.java','utf8').includes('Bitmap.createBitmap(source.getWidth(),source.getHeight(),Bitmap.Config.ARGB_8888)'));
 console.log('PASS: all original artwork crop/key profiles mirrored in Java and JS; background and icon preservation');
+
+const html=fs.readFileSync(a+'index.html','utf8');
+const colors=vm.runInNewContext('('+html.match(/const storeColors=Object.freeze\((\{[\s\S]*?\})\);/)[1]+')');
+const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+for(const [name,[fg,bg]] of Object.entries(colors)){
+ assert(c.ledgerLogoArtwork.contrast(...rgb(fg),rgb(bg))>=4.5,name+' text contrast');
+ for(const color of [[120,120,120],[200,140,120],[240,240,240],[30,50,70]]){
+   const result=c.ledgerLogoArtwork.readableInk(color,rgb(bg));
+   assert(c.ledgerLogoArtwork.contrast(...result,rgb(bg))>=3.55,name+' foreground contrast');
+ }
+}
+console.log('PASS: all caption palettes reach 4.5:1; low-contrast artwork correction checked across all palettes');

@@ -51,7 +51,7 @@ const items=Array.from({length:1000},(_,i)=>{
 a.c.fitItems=items;a.run('for(const {badge,caption} of fitItems)queueBadgeFit(badge,caption)');
 assert.equal(frames.length,1);assert.equal(readyCallbacks.length,1);frames.shift()();
 assert.equal(events.filter(x=>x==='read').length,1998);assert.equal(events.filter(x=>x==='write').length,999);
-assert.equal(events.indexOf('write'),1998);assert.equal(items[0].caption.style.transform,'scaleX('+Math.min(2.15,(125-9)/75)+')');assert.equal(items.at(-1).caption.style.transform,'');
+assert.equal(events.indexOf('write'),1998);assert.equal(items[0].caption.style.transform,'scaleX('+Math.min(1.08,(125-8)/75)+')');assert.equal(items.at(-1).caption.style.transform,'');
 events.length=0;readyCallbacks.shift()();assert.equal(frames.length,1);frames.shift()();assert.equal(events.indexOf('write'),1998);
 assert.equal(a.run('badgeFitQueue.size+badgeFontQueue.size'),0);
 assert.equal(a.run("withLedgerReadScope(()=>merchantParts('KATO')===merchantParts('KATO'))"),true);

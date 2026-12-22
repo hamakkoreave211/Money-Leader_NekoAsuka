@@ -23,13 +23,24 @@ function inkRgb(mode,r,g,b){
  return [r,g,b];
 }
 
+// Raise only low-contrast ink, preserving the original hue and fully transparent background.
+const linear=Array.from({length:256},(_,i)=>{const x=i/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});
+function luminance(r,g,b){return .2126*linear[r]+.7152*linear[g]+.0722*linear[b]}
+function contrast(r,g,b,bg){const a=luminance(r,g,b),z=luminance(...bg);return (Math.max(a,z)+.05)/(Math.min(a,z)+.05)}
+function readableInk(rgb,bg){
+ if(contrast(...rgb,bg)>=3.6)return rgb;
+ const target=luminance(...bg)>.28?0:255;
+ let low=0,high=1;for(let i=0;i<9;i++){const t=(low+high)/2,trial=rgb.map(v=>Math.round(v+(target-v)*t));if(contrast(...trial,bg)>=3.6)high=t;else low=t}
+ return rgb.map(v=>Math.round(v+(target-v)*high));
+}
+function alphaBalance(a){return Math.round(255*(a/255)**.87)}
 const cache=new Map();
 function apply(img){
  const key=(img.src||'').match(/\/([a-z]+)\.webp$/)?.[1];
  const p=profiles[key];if(!p)return;
- const source=img.src;
+ const source=img.src,bgHex=img.getAttribute('data-logo-background')||'#ffffff',bg=[1,3,5].map(i=>parseInt(bgHex.slice(i,i+2),16)),cacheKey=key+':'+bgHex;
  const show=url=>{if(img.src!==source)return;img.src=url;img.setAttribute('data-flat-artwork',key)};
- if(cache.has(key)){cache.get(key).then(show).catch(()=>{});return}
+ if(cache.has(cacheKey)){cache.get(cacheKey).then(show).catch(()=>{});return}
  const task=new Promise((resolve,reject)=>{
   const src=new Image();src.src=source;
   const project=()=>{
@@ -40,16 +51,16 @@ function apply(img){
     const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(src,x,y,w,h,0,0,w,h);
     const im=ctx.getImageData(0,0,w,h),d=im.data;let count=0;
     for(let i=0;i<d.length;i+=4){
-     const [r,g,b]=inkRgb(mode,d[i],d[i+1],d[i+2]),a=inkAlpha(mode,d[i],d[i+1],d[i+2]);
-     d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=Math.round(d[i+3]*a/255);if(a>150)count++;
+     const a=inkAlpha(mode,d[i],d[i+1],d[i+2]),[r,g,b]=a?readableInk(inkRgb(mode,d[i],d[i+1],d[i+2]),bg):[0,0,0];
+     d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=Math.round(d[i+3]*alphaBalance(a)/255);if(a>150)count++;
     }
     if(count<w*h*.025||count>w*h*.9)throw Error('artwork coverage');
-    ctx.clearRect(0,0,canvas.width,canvas.height);ctx.putImageData(im,x,y);resolve(canvas.toDataURL('image/png'));
+    ctx.clearRect(0,0,canvas.width,canvas.height);ctx.putImageData(im,Math.round((canvas.width-w)/2),Math.round((canvas.height-h)/2));resolve(canvas.toDataURL('image/png'));
    }catch(e){reject(e)}
   };
   if(src.complete&&src.naturalWidth)project();else{src.onload=project;src.onerror=reject}
  });
- cache.set(key,task);task.then(show).catch(()=>{cache.delete(key)});
+ cache.set(cacheKey,task);task.then(show).catch(()=>{cache.delete(cacheKey)});
 }
-root.ledgerLogoArtwork={apply,profiles,inkAlpha,inkRgb};
+root.ledgerLogoArtwork={apply,profiles,inkAlpha,inkRgb,readableInk,contrast,alphaBalance};
 })(typeof window==='object'?window:globalThis);
