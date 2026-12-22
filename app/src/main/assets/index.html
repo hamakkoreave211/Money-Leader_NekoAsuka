@@ -953,7 +953,7 @@ function editLogoCaption(name,original,context=null,anchorDialog=null){
   const selectedContext=()=>scope.value==='row'?context:null;
   scope.onchange=()=>{input.value=logoCaptionValue(state,name,original,selectedContext())};
   const save=value=>{try{if(commit(withLogoCaption(state,name,original,selectedContext(),value))){d.close();anchorDialog?.close()}}catch(e){alert(e.message)}};
-  f.append(el('label','【】内の文字'),input,el('label','反映範囲'),scope,button('保存',()=>save(input.value.trim())),button('初期表示に戻す',()=>save(null)));
+  f.onsubmit=ev=>{ev.preventDefault();save(input.value.trim())};f.append(el('label','【】内の文字'),input,el('label','反映範囲'),scope,button('保存',()=>save(input.value.trim())),button('初期表示に戻す',()=>save(null)));
  });
 }
 function categoryLogoKey(ref,kind,category){return JSON.stringify([ref,kind,category])}

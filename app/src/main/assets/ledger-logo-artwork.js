@@ -33,7 +33,12 @@ function readableInk(rgb,bg){
  let low=0,high=1;for(let i=0;i<9;i++){const t=(low+high)/2,trial=rgb.map(v=>Math.round(v+(target-v)*t));if(contrast(...trial,bg)>=3.6)high=t;else low=t}
  return rgb.map(v=>Math.round(v+(target-v)*high));
 }
-function alphaBalance(a){return Math.round(255*(a/255)**.87)}
+// Light textured backgrounds need stricter keying; solid heavy wordmarks need less thickening.
+const lightCuts=Object.freeze({icoca:132,quicpay:132,resona:143,merpay:159,rakuten:160,paidy:170,surugaya:166,googleplay:162});
+const thinInk=new Set(['nanaco','googleplay','pasmo','yahoo','yahooflea','mercari','ubereats']),heavyInk=new Set(['kato','katoonline','waon','surugaya','id']);
+function keyedAlpha(slug,mode,r,g,b){const cut=lightCuts[slug];return cut?Math.round(Math.max(0,Math.min(255,(cut-Math.min(r,g,b))*255/45))):inkAlpha(mode,r,g,b)}
+function alphaBalance(a,slug){return Math.round(255*(a/255)**(thinInk.has(slug)?.74:heavyInk.has(slug)?1.15:.92))}
+function heightFactor(slug){return ['waon','pasmo','yahoo','yahooflea','mercari','ubereats','googleplay','nanaco'].includes(slug)?1.22:1}
 const cache=new Map();
 function apply(img){
  const key=(img.src||'').match(/\/([a-z]+)\.webp$/)?.[1];
@@ -51,16 +56,20 @@ function apply(img){
     const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(src,x,y,w,h,0,0,w,h);
     const im=ctx.getImageData(0,0,w,h),d=im.data;let count=0;
     for(let i=0;i<d.length;i+=4){
-     const a=inkAlpha(mode,d[i],d[i+1],d[i+2]),[r,g,b]=a?readableInk(inkRgb(mode,d[i],d[i+1],d[i+2]),bg):[0,0,0];
-     d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=Math.round(d[i+3]*alphaBalance(a)/255);if(a>150)count++;
+     const a=keyedAlpha(key,mode,d[i],d[i+1],d[i+2]),[r,g,b]=a?readableInk(inkRgb(mode,d[i],d[i+1],d[i+2]),bg):[0,0,0];
+     d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=Math.round(d[i+3]*alphaBalance(a,key)/255);if(a>150)count++;
     }
     if(count<w*h*.025||count>w*h*.9)throw Error('artwork coverage');
-    ctx.clearRect(0,0,canvas.width,canvas.height);ctx.putImageData(im,Math.round((canvas.width-w)/2),Math.round((canvas.height-h)/2));resolve(canvas.toDataURL('image/png'));
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const newH=Math.min(canvas.height-12,Math.round(h*heightFactor(key)));
+    if(newH===h)ctx.putImageData(im,Math.round((canvas.width-w)/2),Math.round((canvas.height-h)/2));
+    else {const ink=document.createElement('canvas');ink.width=w;ink.height=h;ink.getContext('2d').putImageData(im,0,0);ctx.drawImage(ink,Math.round((canvas.width-w)/2),Math.round((canvas.height-newH)/2),w,newH)}
+    resolve(canvas.toDataURL('image/png'));
    }catch(e){reject(e)}
   };
   if(src.complete&&src.naturalWidth)project();else{src.onload=project;src.onerror=reject}
  });
  cache.set(cacheKey,task);task.then(show).catch(()=>{cache.delete(cacheKey)});
 }
-root.ledgerLogoArtwork={apply,profiles,inkAlpha,inkRgb,readableInk,contrast,alphaBalance};
+root.ledgerLogoArtwork={apply,profiles,inkAlpha,inkRgb,readableInk,contrast,alphaBalance,keyedAlpha,heightFactor};
 })(typeof window==='object'?window:globalThis);

@@ -110,10 +110,14 @@ final class ReportPdf {
         int w=Math.min(p.right,source.getWidth())-p.left,h=Math.min(p.bottom,source.getHeight())-p.top;
         if(w<1||h<1)return source;
         int[] pixels=new int[w*h];source.getPixels(pixels,0,w,p.left,p.top,w,h);int count=0;
-        for(int i=0;i<pixels.length;i++){pixels[i]=LogoArtwork.foreground(p.mode,pixels[i],bg);if((pixels[i]>>>24)>150)count++;}
+        for(int i=0;i<pixels.length;i++){pixels[i]=LogoArtwork.foreground(slug,p.mode,pixels[i],bg);if((pixels[i]>>>24)>150)count++;}
         if(count<w*h*.025||count>w*h*.9)return source;
         Bitmap result=Bitmap.createBitmap(source.getWidth(),source.getHeight(),Bitmap.Config.ARGB_8888);
-        result.setPixels(pixels,0,w,Math.round((source.getWidth()-w)/2f),Math.round((source.getHeight()-h)/2f),w,h);source.recycle();return result;
+        int newH=Math.min(source.getHeight()-12,Math.round(h*LogoArtwork.heightFactor(slug)));
+        int left=Math.round((source.getWidth()-w)/2f),top=Math.round((source.getHeight()-newH)/2f);
+        if(newH==h)result.setPixels(pixels,0,w,left,top,w,h);
+        else {Bitmap ink=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);Paint scalePaint=new Paint(Paint.FILTER_BITMAP_FLAG);new Canvas(result).drawBitmap(ink,null,new RectF(left,top,left+w,top+newH),scalePaint);ink.recycle();}
+        source.recycle();return result;
     }
     private final Map<String,String> logoCaptions=new HashMap<>();
     private String captionRef="",captionSlot="";

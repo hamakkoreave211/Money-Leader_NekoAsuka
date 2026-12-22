@@ -81,10 +81,24 @@ final class LogoArtwork {
         }
         return (argb&0xff000000)|((int)Math.round(r+(target-r)*high)<<16)|((int)Math.round(g+(target-g)*high)<<8)|(int)Math.round(b+(target-b)*high);
     }
-    static int foreground(String mode,int argb,int bg){
-        int pixel=foreground(mode,argb),a=pixel>>>24;
-        if(a==0)return 0;
-        return (readableInk(pixel,bg)&0x00ffffff)|((int)Math.round(255*Math.pow(a/255.0,.87))<<24);
+    private static int lightCut(String slug){
+        switch(slug){case "icoca":case "quicpay":return 132;case "resona":return 143;case "merpay":return 159;case "rakuten":return 160;case "paidy":return 170;case "surugaya":return 166;case "googleplay":return 162;default:return 0;}
+    }
+    static int keyedAlpha(String slug,String mode,int r,int g,int b){
+        int cut=lightCut(slug);return cut==0?alpha(mode,r,g,b):(int)Math.round(Math.max(0,Math.min(255,(cut-Math.min(r,Math.min(g,b)))*255.0/45)));
+    }
+    static double weight(String slug){
+        switch(slug){case "nanaco":case "googleplay":case "pasmo":case "yahoo":case "yahooflea":case "mercari":case "ubereats":return .74;
+        case "kato":case "katoonline":case "waon":case "surugaya":case "id":return 1.15;default:return .92;}
+    }
+    static float heightFactor(String slug){
+        switch(slug){case "waon":case "pasmo":case "yahoo":case "yahooflea":case "mercari":case "ubereats":case "googleplay":case "nanaco":return 1.22f;default:return 1f;}
+    }
+    static int foreground(String slug,String mode,int argb,int bg){
+        int r=argb>>>16&255,g=argb>>>8&255,b=argb&255,key=keyedAlpha(slug,mode,r,g,b);
+        if(key==0)return 0;
+        int pixel=foreground(mode,argb),a=(int)Math.round((argb>>>24)*Math.pow(key/255.0,weight(slug)));
+        return (readableInk(pixel,bg)&0x00ffffff)|(a<<24);
     }
     static int foreground(String mode,int argb){
         int r=(argb>>>16)&255,g=(argb>>>8)&255,b=argb&255;
