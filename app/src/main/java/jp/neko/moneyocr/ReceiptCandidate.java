@@ -204,6 +204,21 @@ final class ReceiptCandidate {
         if(!source.mail&&service.equals("楽天ペイ")&&t.toLowerCase(Locale.ROOT).matches(".*楽天edy.*")){
             service="楽天Edy";origin="楽天ペイ（楽天Edy）";
         }
+        // Mail notification title is only a visible service label, not an
+        // authenticated sender. Reuse the exact provider receipt subject and
+        // labelled total parser, but never generate a financial posting.
+        // Some mail apps put the actual subject on the first body line.
+        if(source.mail&&("Google Play".equals(service)||"Uber Eats".equals(service))){
+            String first=b.trim().split("\\n",2)[0].trim();
+            boolean known=GmailReceipt.providerReceiptTitle(service,t.trim())||GmailReceipt.providerReceiptTitle(service,first);
+            if(known){
+                if(matches(BLOCK,text)||matches(CANCEL,text)||matches(NON_PURCHASE,text))return null;
+                GmailDetails.Extracted d=GmailDetails.extract(service,"支払い",text);
+                ReceiptCandidate ref=new ReceiptCandidate(service,"支払い",origin,d.amount,hash(text));
+                if(!d.conflict)applyGmailDetails(ref,d);
+                return ref; // no direct proof, including matching order ID
+            }
+        }
         // Reference-only new services: require an explicit completed event or
         // a completed order/charge/refund; "usage notice" alone is not enough.
         boolean auUsage=service.equals("au PAY")&&matches(COMPLETED_PAYMENT,text)&&field(text,"ご利用金額|利用金額","(?:[¥￥] ?[0-9,]+|[0-9,]+ ?円)")!=null;

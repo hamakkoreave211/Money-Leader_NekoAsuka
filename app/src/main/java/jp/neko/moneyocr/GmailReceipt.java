@@ -7,7 +7,15 @@ import java.util.regex.Pattern;
 
 /** Header/preview transaction classifier. Mail is never payment proof, even from a recognized sender. */
 final class GmailReceipt {
-    static final int QUERY_VERSION=9;
+    static final int QUERY_VERSION=10;
+    static final long HISTORY_START=java.time.LocalDate.of(2026,10,1).atStartOfDay(java.time.ZoneId.of("Asia/Tokyo")).toInstant().toEpochMilli();
+    // Initial or parser-upgrade scan covers the agreed history. Subsequent
+    // scans resume at the last completed window with a full day of overlap.
+    // Never truncate a long offline interval to the most recent 30 days.
+    static long scanStart(long anchor,long completed){
+        return completed<HISTORY_START||completed>anchor?HISTORY_START:Math.max(HISTORY_START,completed-86400000L);
+    }
+    static boolean inWindow(long received,long start,long anchor){return received>=start&&received<=anchor;}
     // Search only established transaction sources before requesting message metadata. PayPay uses notifications/CSV.
     static final String TRANSACTION_SENDERS="{from:amazon.co.jp from:paidy.com from:googleplay-noreply@google.com from:uber.com from:mercari.jp from:merpay.com from:rakuten.co.jp from:yahoo.co.jp from:monotaro.com from:suruga-ya.jp from:joshin.co.jp from:abc-mart.co.jp from:bookoff.co.jp from:bookoffonline.co.jp from:bookoffonline.jp from:mcdonalds.co.jp from:sej.co.jp from:kfc.co.jp from:evastore.jp from:hobbycenter@kato-train.co.jp}";
     static final String TRANSACTION_SUBJECTS="{subject:注文 subject:購入 subject:定期購入 subject:取引明細 subject:領収 subject:領収書 subject:支払い subject:支払 subject:決済 subject:請求 subject:返金 subject:払い戻し subject:チャージ subject:ポイント付与 subject:ご利用 subject:利用明細 subject:入金 subject:振込 subject:引落 subject:receipt subject:invoice subject:refund subject:purchase subject:\"order confirmation\" subject:\"payment confirmation\" subject:\"payment received\" subject:\"top up\"}";
@@ -90,6 +98,9 @@ final class GmailReceipt {
         if(has(BANK,s))return "要確認"; // receipt != confirmed bank movement
         return null;
     }
+    static boolean providerReceiptTitle(String service,String title){
+        return "Google Play".equals(service)&&has(GOOGLE_PLAY_RECEIPT,title)||"Uber Eats".equals(service)&&has(UBER_EATS_RECEIPT,title);
+    }
     static boolean needsBody(ReceiptCandidate r){
         // Unknown senders and ambiguous subject types never cause a full-message request.
         return r!=null&&!r.gmailBodyRead&&(DeliveryMail.isCarrier(r.service)||r.codOrder||r.codFee!=null||!"その他".equals(r.service)&&!"要確認".equals(r.event)&&
@@ -117,8 +128,7 @@ final class GmailReceipt {
         String type=event(title);
         // Specific receipt subjects are not generic confirmation phrases.
         // Domain alone is insufficient: require the known exact sender and title.
-        if("Google Play".equals(service)&&has(GOOGLE_PLAY_RECEIPT,title))type="支払い";
-        if("Uber Eats".equals(service)&&address.equals("noreply@uber.com")&&has(UBER_EATS_RECEIPT,title))type="支払い";
+        if(providerReceiptTitle(service,title)&&("Google Play".equals(service)||address.equals("noreply@uber.com")))type="支払い";
         if(type==null||service==null||!ReceiptCandidate.activeMailService(service))return null;
         ReceiptCandidate candidate=ReceiptCandidate.fromGmailReference(service,type,title,preview);
         if(candidate==null||candidate.transactionHash!=null)return null;

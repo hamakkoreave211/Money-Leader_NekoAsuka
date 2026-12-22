@@ -19,7 +19,7 @@ final class ReceiptInbox {
         Runnable listener=wakeup;
         if(listener!=null)try{listener.run();}catch(RuntimeException ignored){/* polling fallback */}
     }
-    private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen", GMAIL_SEEN="gmail_seen_v9";
+    private static final String PREFS="ledger_receipt_inbox_v1", ITEMS="items", SEEN="seen", GMAIL_SEEN="gmail_seen_v10";
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
     static synchronized long activate(Context c){
         SharedPreferences p=prefs(c);

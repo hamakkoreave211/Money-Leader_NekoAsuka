@@ -180,7 +180,7 @@ final class GmailConnector {
             if(!old.isEmpty()&&!old.equals(pin))return "account_mismatch";
             if(interactive&&!p.edit().putBoolean("enabled",true).putString("accountHash",pin).putString("status","syncing").putLong("lastAttempt",System.currentTimeMillis()).commit())return "storage_error";
             if(!p.getBoolean("enabled",false))return "off";
-            // Expand the past-30-day search once, keeping the original account pin,
+            // Recheck the agreed history once, keeping the original account pin,
             // queued records and stable message identities intact across upgrades.
             if(p.getInt("queryVersion",0)!=GmailReceipt.QUERY_VERSION){
                 if(ReceiptInbox.hasLegacyGmailPending(c))return "more";
@@ -189,13 +189,13 @@ final class GmailConnector {
             }
             schedule(c);
             anchor=p.getLong("scanAnchor",0);start=p.getLong("scanStart",0);page=p.getString("page","");
-            if(anchor<=0||start<=0){anchor=System.currentTimeMillis();long completed=p.getLong("completedAnchor",0);start=completed<=0?anchor-30*DAY:Math.max(anchor-30*DAY,completed-DAY);page="";}
+            if(anchor<=0||start<=0||start>anchor){anchor=System.currentTimeMillis();if(anchor<GmailReceipt.HISTORY_START)return "retry";long completed=p.getLong("completedAnchor",0);start=GmailReceipt.scanStart(anchor,completed);page="";}
             SharedPreferences.Editor window=p.edit().putLong("scanAnchor",anchor).putLong("scanStart",start).putString("page",page);
             if(p.getLong("scanAnchor",0)<=0)window.putInt("scanCount",0).putInt("matchCount",0).putInt("saveCount",0).putInt("bodyCount",0);
             if(!window.commit())return "storage_error";
         }
         // Process one bounded page per run; fixed window and persisted cursor avoid starving old messages.
-        long after=start/1000;
+        long after=start/1000-1; // Include the exact first second; validate internalDate below.
         String query=GmailReceipt.QUERY+" after:"+after+" before:"+(anchor/1000+1);
         JSONObject list;progress(c,g,"list");
         // The list response contains only IDs; avoid optional partial-response field masks.
@@ -230,6 +230,7 @@ final class GmailConnector {
             ReceiptCandidate r=GmailReceipt.parse(from,subject,msg.optString("snippet",""));
             if(r==null)continue;
             long time=msg.optLong("internalDate",0);if(time<=0||time>System.currentTimeMillis()+DAY)throw new JSONException("internal date");
+            if(!GmailReceipt.inWindow(time,start,anchor))continue;
             if(GmailReceipt.needsBody(r)&&current(g)){
                 progress(c,g,"body");
                 try{

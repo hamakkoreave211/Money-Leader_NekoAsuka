@@ -69,6 +69,32 @@ public final class GmailReceiptTest {
         if(!GmailReceipt.accepted(unknown)||unknown.shippingFee!=null||unknown.codFee!=null)throw new AssertionError("COD is not fee");
         ReceiptCandidate yahooDelivery=ReceiptCandidate.fromNotification("jp.co.yahoo.android.ymail","日本郵便","ゆうパック\n代金引換\n送料：0円");
         if(yahooDelivery==null||yahooDelivery.shippingFee!=0L||yahooDelivery.transactionHash!=null)throw new AssertionError("Yahoo COD reference");
+        String subject="「試験教材社」の定期購入を更新しました";
+        String receipt="注文番号: GPA.1234-5678-9012-34567..1\n注文日: 2026/11/12 12:30:00 JST\n合計: ￥1,800/月 (消費税 ￥164 込み)";
+        ReceiptCandidate viaApi=GmailReceipt.parse("googleplay-noreply@google.com",subject,receipt);
+        for(String pkg:new String[]{"jp.co.yahoo.android.ymail","com.google.android.gm"}){
+            ReceiptCandidate viaNotice=ReceiptCandidate.fromDeviceNotification(pkg,"Google Play",subject+"\n"+receipt,false);
+            if(viaNotice==null||viaNotice.amount==null||viaNotice.amount!=1800L||!"支払い".equals(viaNotice.event)||
+               viaNotice.transactionHash!=null||viaNotice.gmailReceiptHash==null||!viaNotice.gmailReceiptHash.equals(viaApi.gmailReceiptHash)||
+               !"2026-11-12".equals(viaNotice.detailDate))throw new AssertionError("mail notification subscription using same reference identity");
+            ReceiptCandidate conflicting=ReceiptCandidate.fromDeviceNotification(pkg,"Google Play",subject+"\n"+receipt+"\n合計: ￥1,900/月",false);
+            if(conflicting==null||conflicting.amount!=null||conflicting.gmailReceiptHash!=null)throw new AssertionError("conflicting totals held");
+            if(ReceiptCandidate.fromDeviceNotification(pkg,"Google Play",subject+"\n"+receipt+"\n決済失敗",false)!=null||
+               ReceiptCandidate.fromDeviceNotification(pkg,"友人",subject+"\n"+receipt,false)!=null||
+               ReceiptCandidate.fromDeviceNotification(pkg,"Google Play",subject+"\n認証コード 1234",false)!=null)
+                throw new AssertionError("notification failed, unknown and auth rejected");
+            ReceiptCandidate uber=ReceiptCandidate.fromDeviceNotification(pkg,"Uber Eats","土曜日 午前の Uber Eats のご注文\n合計: ￥1,250\n商品名: 試験商品",false);
+            if(uber==null||uber.amount==null||uber.amount!=1250L||uber.transactionHash!=null||!"支払い".equals(uber.event))throw new AssertionError("Uber receipt notification");
+        }
+        long cutoff=java.time.Instant.parse("2026-09-30T15:00:00Z").toEpochMilli();
+        long anchor=java.time.Instant.parse("2026-12-23T00:00:00Z").toEpochMilli(), day=86400000L;
+        if(GmailReceipt.HISTORY_START!=cutoff||GmailReceipt.scanStart(anchor,0)!=cutoff||
+           GmailReceipt.scanStart(anchor,cutoff-1)!=cutoff||GmailReceipt.scanStart(anchor,cutoff+40*day)!=cutoff+39*day||
+           GmailReceipt.scanStart(anchor,anchor-2*day)!=anchor-3*day||GmailReceipt.scanStart(anchor,anchor+day)!=cutoff)
+            throw new AssertionError("fixed JST history, long offline catch-up, overlap and reset");
+        if(!GmailReceipt.inWindow(cutoff,cutoff,anchor)||!GmailReceipt.inWindow(anchor,cutoff,anchor)||
+            GmailReceipt.inWindow(cutoff-1,cutoff,anchor)||GmailReceipt.inWindow(anchor+1,cutoff,anchor))
+            throw new AssertionError("inclusive time window, reject outside");
         System.out.println("PASS: Gmail transactional allowlist, reference only, excluded unrelated/authentication mail");
     }
     static void check(String from,String subject,String snippet,String service,String event,Long amount){
