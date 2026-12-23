@@ -127,6 +127,7 @@ function inspectCompact(report){
    expect(b.headers.join('|')==='日付|口座|勘定科目|内訳|収入|支出','帳票構成');
    let inc=0,exp=0;const rows=b.rows;expect(rows.length>=2,'合計欄未生成');
    for(let i=0;i<rows.length-2;i++){const r=rows[i],v=r.values;expect(v.length===6,'列数不一致');if(report.fromDate)expect(date(r.date)>=report.fromDate&&r.date<=report.toDate&&v[0].startsWith(r.date.replaceAll('-','/')),'指定期間外の取引');
+    if(r.displayOnly===true){expect(r.kind==='expense'&&v[4]===''&&v[5]==='','未配分商品の金額欄は空欄');continue}
     if(r.kind==='income'){expect(v[5]==='');inc=add(inc,money(v[4]))}
     else if(r.kind==='expense'){expect(v[4]==='');exp=add(exp,money(v[5]))}
     else throw Error('収支外の明細');
