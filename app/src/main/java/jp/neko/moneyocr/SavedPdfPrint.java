@@ -25,11 +25,12 @@ final class SavedPdfPrint {
 
     static Intent shareIntent(Context context, File file) {
         Uri uri=FileProvider.getUriForFile(context,context.getPackageName()+".pdf",file);
-        return new Intent(Intent.ACTION_SEND)
+        Intent share=new Intent(Intent.ACTION_SEND)
             .setType("application/pdf")
             .putExtra(Intent.EXTRA_STREAM,uri)
-            .setClipData(ClipData.newRawUri("Aurelia Ledger PDF",uri))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        share.setClipData(ClipData.newRawUri("Aurelia Ledger PDF",uri));
+        return share;
     }
 
     static void choose(Activity activity,File file,int pages,Result result) {
@@ -55,8 +56,10 @@ final class SavedPdfPrint {
                     handled[0]=true;
                     try {
                         Intent share=shareIntent(activity,file);
-                        activity.startActivity(Intent.createChooser(share,"PDFの共有先を選択")
-                            .setClipData(share.getClipData()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                        Intent chooser=Intent.createChooser(share,"PDFの共有先を選択");
+                        chooser.setClipData(share.getClipData());
+                        chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        activity.startActivity(chooser);
                         // External applications can read asynchronously; keep this private cache copy
                         // under the existing age-based cleanup policy.
                         result.finish("share",null);
