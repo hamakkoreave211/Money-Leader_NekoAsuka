@@ -1807,3 +1807,33 @@ console.log('PASS: v142 deleted category does not reappear from archived records
  assert.equal(run("dataP(art143)"),run("dataP(selected116)"));
 }
 console.log('PASS: v143 independent account/detail artwork, merchant removal only, unbroken category suffix, row category edit, original amounts/account/P intact');
+
+// v144: global logo defaults do not override individual selection; shipment is independent.
+{
+ c.v144=run("withLedgerLogoDefault(logo116,logoIdentity('モノタロウ'),'PayPay')");
+ assert.equal(run("detailLogoProjection(v144,'expense','日用品','entry:logo116-cash','工具','モノタロウ').detailLogo"),'PayPay');
+ assert.equal(run("detailLogoProjection(withLedgerLogoDefault(selected116,logoIdentity('モノタロウ'),'PayPay'),'expense','日用品','entry:logo116-cash','工具','モノタロウ').detailLogo"),'Amazon');
+ c.v144bank=run("withLedgerLogoDefault(v144,logoIdentity('りそな銀行'),'りそな銀行')");
+ assert.equal(run("accountLogoProjection(v144bank,'bank:a','りそな銀行').accountLogo"),'りそな銀行');
+ assert.equal(run("accountLogoProjection(withLedgerCellLogo(v144bank,'bank:a',accountLogoSlot('りそな銀行'),''),'bank:a','りそな銀行').accountLogo"),undefined);
+ assert.equal(run("shippingMemo(shippingMemo('送料【配送業者】（要確認）'))"),'送料【配送業者】（未確認）');
+ const ship=run("detailLogoProjection(v144,'expense','日用品','entry:logo116-cash','送料【配送業者】（要確認）','モノタロウ')");
+ assert.equal(ship.detailCellSlot,'shipping');assert.equal(ship.detailLogo,undefined);
+ assert.equal(run("detailLogoProjection(v144,'expense','日用品','entry:logo116-cash','送料【佐川急便】','モノタロウ').detailLogo"),'佐川急便');
+ assert.equal(run("bankDisplayMemo({accountId:'a',kind:'expense',category:'現金振替',memo:'カード セブン-123456'})"),'ATM（出金）');
+ assert.equal(run("bankDisplayMemo({accountId:'a',kind:'expense',category:'その他',memo:'カード 買物'})"),'カード 買物');
+ assert.equal(run("bankDisplayMemo({accountId:'a',kind:'income',category:'現金振替',memo:'カード 阿倍野橋'})"),'ATM（入金）');
+ assert.equal(run("bankDisplayMemo({accountId:'a',kind:'income',transfer:true,category:'現金振替',memo:'カード 阿倍野橋'})"),'ATM（出金）');
+ c.text144=run("withLedgerTextOverride(v144,'entry:logo116-cash',detailTextKey('工具【モノタロウ】'),'精密工具')");
+ assert.equal(run("detailTextOverride(text144,'entry:logo116-cash','工具【モノタロウ】')"),'精密工具');
+ assert.equal(run("JSON.stringify(text144.entries)"),run("JSON.stringify(logo116.entries)"));
+ assert(run("valid(JSON.parse(JSON.stringify(text144)))"));
+ c.cat144=run("withLedgerCategory(logo116,categoryEditSource(logo116,'entry:logo116-cash','expense','日用品'),'新規検証科目')");
+ assert(run("cat144.categories.expense.includes('新規検証科目')"));
+ assert.equal(run("cat144.entries.find(e=>e.id==='logo116-cash').category"),'新規検証科目');
+ c.label144=run("withLedgerTextOverride(logo116,'entry:logo116-cash','category','分類変更')");
+ assert.equal(run("statementRange(label144,'2026-12-01','2026-12-31').expense"),run("statementRange(logo116,'2026-12-01','2026-12-31').expense"));
+ assert(run("statementRange(label144,'2026-12-01','2026-12-31').expenseRows.some(x=>x.name==='分類変更'&&x.amount===123)"));
+ assert.equal(run("ledgerCategoryLabel(label144,'entry:logo116-cash','現金振替')"),'現金振替');
+}
+console.log('PASS: v144 global logo priority, separate shipping, ATM normalization, text overrides, new category typing, accepted-flow categorization and preserved originals');
