@@ -130,8 +130,15 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(categoryLogoContent('日用品','missing logo',null,'expense').textContent==='日用品','missing artwork fallback retains category');
    check(state.entries.find(e=>e.id===logoTestEntry.id).category==='日用品','stored category remains unchanged');
    target.click();
-   const rowLogoDialog=document.querySelector('dialog[open]');check(rowLogoDialog.querySelector('select').value==='日用品','category-cell opens category selector');
+   const rowLogoDialog=document.querySelector('dialog[open]');check(rowLogoDialog.querySelector('input[aria-label], input[type=text]').value==='日用品','category-cell opens text input');
    [...rowLogoDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
+   const detailTarget=target.parentElement.querySelector('.ledger-detail-product');
+   detailTarget.click();let detailDialog=document.querySelector('dialog[open]');
+   check(detailDialog.querySelector('textarea').value.includes('工具'),'detail text has separate editor');
+   [...detailDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
+   target.parentElement.querySelector('.ledger-detail-artwork .merchant-plate').click();
+   detailDialog=document.querySelector('dialog[open]');check(!!detailDialog.querySelector('select[aria-label="変更範囲"]'),'artwork has separate scope selector');
+   [...detailDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
    // A category with no associated logo can choose directly from the global artwork catalog.
    for(const [kind,category] of [['expense','書籍'],['income','給与']]){
      const sample={id:'all-logo-'+kind,date:'2026-12-20',kind,category,memo:'検証用',amount:100};
