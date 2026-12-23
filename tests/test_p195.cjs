@@ -5,10 +5,39 @@ class Element{
  setAttribute(k,v){this[k]=v} addEventListener(){} removeEventListener(){} remove(){} showModal(){this.open=true} close(){this.open=false} focus(){} scrollIntoView(){} querySelectorAll(sel){const out=[];const [tag,attr,val]=(sel.match(/^(\w+)(?:\[(\w+)=(\w+)\])?$/)||[]).slice(1);for(const n of this.children){if(!(n instanceof Element))continue;if((!tag||n.tagName===tag.toUpperCase())&&(!attr||n[attr]===val))out.push(n);out.push(...n.querySelectorAll(sel))}return out} querySelector(s){return this.querySelectorAll(s)[0]||null}
 }
 const html=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/index.html'),'utf8'),script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const old={version:1,opening:10000,entries:[{id:'x',kind:'expense',date:'2026-12-03',category:'日用品',memo:'用品',amount:100}],bankAccounts:[{id:'a',name:'テスト口座',opening:15000}],bankEntries:[{id:'b',accountId:'a',date:'2026-12-03',kind:'expense',category:'その他',memo:'テスト',amount:1000,documentEvidence:[{source:'passbook',date:'2026-12-03',kind:'expense',amount:1000,memo:'テスト'}]}],categoryMemory:[{kind:'expense',key:'用品',category:'日用品'}],orders:[],supportPlans:[]};
+const old={version:1,opening:10000,entries:[{id:'x',kind:'expense',date:'2026-12-03',category:'日用品',memo:'用品',amount:100}],bankAccounts:[{id:'a',name:'テスト口座',opening:15000}],bankEntries:[{id:'b',accountId:'a',date:'2026-12-03',kind:'expense',category:'その他',memo:'テスト',amount:1000,documentEvidence:[{source:'passbook',date:'2026-12-03',kind:'expense',amount:1000,memo:'テスト'}]}],categoryMemory:[{kind:'expense',key:'用品',category:'日用品'}],categoryRules:[{kind:'expense',match:'起動検証専用の品目',category:'日用品'}],orders:[],supportPlans:[]};
 const nodes=new Map(),store=new Map([['neko_money_master_v1',JSON.stringify(old)]]),doc={body:new Element('body'),createElement:t=>new Element(t),createTextNode:s=>String(s),getElementById(id){if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id)},addEventListener(){}};
 const c=vm.createContext({console,Blob,document:doc,window:{},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},alert:console.log,confirm:()=>true,prompt:()=>null,crypto:require('node:crypto').webcrypto,LedgerPayPay:require('../app/src/main/assets/ledger-paypay.js'),LedgerData:require('../app/src/main/assets/ledger-data.js'),LedgerNotifications:require('../app/src/main/assets/ledger-notifications.js'),LedgerOfficialTransaction:require('../app/src/main/assets/ledger-official-transaction.js')});
 const run=s=>vm.runInContext(s,c);run(script);assert.equal(run('recoveryRequired'),false);assert.equal(run('valid(state)'),true);
+// v141: cold restart with an existing rule, non-default revision and already populated storage.
+function bootStored141(raw){
+ const cells=new Map(),persist=new Map([['neko_money_master_v1',raw]]),writes=[];
+ const document={body:new Element('body'),createElement:t=>new Element(t),createTextNode:s=>String(s),getElementById(id){if(!cells.has(id))cells.set(id,new Element());return cells.get(id)},addEventListener(){}};
+ const context=vm.createContext({console,Blob,document,window:{},localStorage:{getItem:k=>persist.get(k)||null,setItem:(k,v)=>{writes.push(k);persist.set(k,v)}},alert:()=>{},confirm:()=>false,prompt:()=>null,crypto:require('node:crypto').webcrypto,LedgerPayPay:require('../app/src/main/assets/ledger-paypay.js'),LedgerData:require('../app/src/main/assets/ledger-data.js'),LedgerNotifications:require('../app/src/main/assets/ledger-notifications.js'),LedgerOfficialTransaction:require('../app/src/main/assets/ledger-official-transaction.js')});
+ const exec=code=>vm.runInContext(code,context);exec(script);return {cells,persist,writes,exec};
+}
+const stored141=JSON.stringify({...old,dataRevision:204,cashCountReference:{date:'2026-12-20',amount:9900,book:9900,checkedAt:1}});
+for(let attempt=0;attempt<2;attempt++){
+ const b=bootStored141(stored141);
+ assert.equal(b.exec('recoveryRequired'),false);
+ assert.equal(b.exec('dataP(state)'),'P204');
+ assert.equal(b.cells.get('dataVersion').textContent,'P204');
+ assert.equal(b.exec('JSON.stringify(state)'),stored141);
+ assert.equal(b.persist.get('neko_money_master_v1'),stored141);
+ assert.equal(b.cells.get('ledgerRecoveryNotice').hidden,true);
+ assert.deepEqual(b.writes,[]);
+}
+const invalid141='{"invalid":true}',blocked141=bootStored141(invalid141);
+assert.equal(blocked141.exec('recoveryRequired'),true);
+assert.equal(blocked141.cells.get('dataVersion').textContent,'読込保護中');
+assert.equal(blocked141.cells.get('ledgerRecoveryNotice').hidden,false);
+assert.equal(blocked141.cells.get('export').disabled,true);
+assert.equal(blocked141.exec('commit({...state,opening:123})'),false);
+blocked141.cells.get('export').onclick();
+assert.equal(blocked141.persist.get('neko_money_master_v1'),invalid141);
+assert.deepEqual(blocked141.writes,[]);
+console.log('PASS: cold restart of populated nondefault P204 with category rule, byte preservation and read-failure backup guard');
+
 for(const tab of ['home','ledger','summary','bank','accounts','paidy','data','settings','report'])run('switchTab('+JSON.stringify(tab)+')');
 assert.equal(run('Object.keys(tabs).length'),8);
 const navState=run('JSON.stringify(state)');c.window.scrollTo=(x,y)=>{assert.equal(x,0);assert.equal(y,0)};
