@@ -662,6 +662,11 @@ final class ReportPdf {
     private static boolean categoryHeader(String h){return h.equals("科目")||h.equals("勘定科目");}
     private static boolean serviceHeader(String h){return h.equals("購入サイト");}
     private static boolean textCenteredHeader(String h){return h.equals("日付")||categoryHeader(h)||h.equals("口座")||h.equals("決済サービス")||h.equals("店名")||serviceHeader(h);}
+    private boolean accountArtwork(JSONObject row,String header){return header.equals("口座")&&logos.containsKey(row.optString("accountLogo"));}
+    private float accountArtHeight(JSONObject row,float width){
+        String name=row.optString("accountLogo"),branch=row.optString("accountLogoBranch");
+        return new PdfBadgeLayout(Math.min(LOGO_WIDTH,Math.max(.5f,width-2*CELL_PAD-PdfBadgeLayout.GUTTER)),!captionFor(name,branch).isEmpty(),false).height;
+    }
     private boolean detailArtwork(JSONObject row,String header){return header.equals("内訳")&&logos.containsKey(row.optString("detailLogo"));}
     private String detailCaptionSlot(JSONObject row){return row.optString("detailLogoSlot","内訳");}
     private float detailArtWidth(float width){return Math.min(LOGO_WIDTH,Math.max(24,width-2*CELL_PAD-PdfBadgeLayout.GUTTER));}
@@ -689,6 +694,7 @@ final class ReportPdf {
         if(numeric(h))return 36;
         if(h.equals("照合"))return 68;
         if(serviceHeader(h))return PdfBadgeLayout.tableColumn(CELL_PAD);
+        if(categoryHeader(h))return 82;
         return 70;
     }
     private float preferredCap(String h){
@@ -713,6 +719,7 @@ final class ReportPdf {
                 if(i<merged)continue;
                 float want=0;
                 if(detailArtwork(row,headers[i]))want=LOGO_WIDTH+PdfBadgeLayout.GUTTER+65;
+                if(accountArtwork(row,headers[i]))want=LOGO_WIDTH+PdfBadgeLayout.GUTTER;
                 for(String part:v.split("\\r?\\n",-1))want=Math.max(want,serviceHeader(headers[i])?labelWidth(part,BOOK_SIZE):measure(part,BOOK_SIZE));
                 widths[i]=Math.min(preferredCap(headers[i]),Math.max(widths[i],want+2*CELL_PAD+2));
             }
@@ -746,11 +753,15 @@ final class ReportPdf {
             }
             return java.util.Collections.singletonList(value);
         }
+        if(categoryHeader(header)){
+            java.util.regex.Matcher m=java.util.regex.Pattern.compile("^(.*?)[ 　]*([（(][^（）()]+[）)])$").matcher(value);
+            if(m.matches()&&!m.group(1).isEmpty()){List<String> l=new ArrayList<>();l.addAll(wrap(m.group(1),width,BOOK_SIZE));l.addAll(wrap(m.group(2),width,BOOK_SIZE));return l;}
+        }
         if(numeric(header)&&!value.contains("（")&&!value.contains("\n"))return java.util.Collections.singletonList(value);
         if(header.contains("残高"))value=value.replace("（","\n（");
         return wrap(value,width,BOOK_SIZE);
     }
-    private static String groupKey(String h){return h.equals("日付")||h.equals("店名")?"group":h.equals("勘定科目")?"categoryGroup":"";}
+    private static String groupKey(String h){return h.equals("日付")||h.equals("店名")||h.equals("口座")?"group":h.equals("勘定科目")?"categoryGroup":"";}
     private boolean sameGroup(JSONObject a,JSONObject b,String key){return !key.isEmpty()&&a.has(key)&&a.optString(key).equals(b.optString(key));}
     private static int footerSpan(String[] headers){for(int i=1;i<headers.length;i++)if(numeric(headers[i]))return i;return 1;}
     private boolean cellHasBadge(String header,String value,String categoryLogo){
@@ -888,16 +899,19 @@ final class ReportPdf {
             float contentHeight=BOOK_LINE;
             int span=foot?footerSpan(headers):0;
             for(int i=0;i<n;i++){
-                boolean badge=detailArtwork(item,headers[i]);
-                List<String> l=badge?wrap(item.optString("detailText","（"+vals.getString(i)+"）"),detailTextWidth(widths[i]),BOOK_SIZE):cellLines(headers[i],vals.getString(i),widths[i]-2*CELL_PAD);ll.add(l);
+                boolean badge=detailArtwork(item,headers[i]),accountBadge=accountArtwork(item,headers[i]);
+                List<String> l=accountBadge?java.util.Collections.singletonList(""):badge?wrap(item.optString("detailText","（"+vals.getString(i)+"）"),detailTextWidth(widths[i]),BOOK_SIZE):cellLines(headers[i],vals.getString(i),widths[i]-2*CELL_PAD);ll.add(l);
                 int lineCount=l.size();
                 if(i>=span){
                     float h;
                     if(badge){
                         captionRef=item.optString("editRef","");captionSlot=detailCaptionSlot(item);
                         try{h=detailArtworkHeight(item,l,widths[i]);}finally{captionRef="";captionSlot="";}
+                    }else if(accountBadge){
+                        captionRef=item.optString("editRef","");captionSlot="口座";
+                        try{h=accountArtHeight(item,widths[i]);}finally{captionRef="";captionSlot="";}
                     }else h=rowCellHeight(item,headers[i],vals.getString(i),l,null);
-                    if(!item.has(groupKey(headers[i]))||badge||cellHasBadge(headers[i],vals.getString(i),null))contentHeight=Math.max(contentHeight,h);
+                    if(!item.has(groupKey(headers[i]))||badge||accountBadge||cellHasBadge(headers[i],vals.getString(i),null))contentHeight=Math.max(contentHeight,h);
                     if(!item.has(groupKey(headers[i])))count=Math.max(count,lineCount);
                 }
             }
@@ -906,7 +920,7 @@ final class ReportPdf {
                 for(int off=0;off<count;off+=23){
                     List<List<String>> piece=new ArrayList<>();
                     for(int i=0;i<n;i++){List<String> line=ll.get(i);piece.add(new ArrayList<>(line.subList(Math.min(off,line.size()),Math.min(off+23,line.size()))));}
-                    JSONObject copy=new JSONObject(item.toString()).put("group", "long-"+r+"-"+off).put("categoryGroup","long-"+r+"-"+off);if(off>0){copy.remove("categoryLogo");copy.remove("detailLogo");}meta.add(copy);
+                    JSONObject copy=new JSONObject(item.toString()).put("group", "long-"+r+"-"+off).put("categoryGroup","long-"+r+"-"+off);if(off>0){copy.remove("categoryLogo");copy.remove("detailLogo");copy.remove("accountLogo");}meta.add(copy);
                     cells.add(piece);heights.add(Math.min(23,count-off)*BOOK_LINE+PdfBadgeLayout.tableHeight(true)+rowPad+2);
                 }
             }else{meta.add(item);cells.add(ll);heights.add(contentHeight+rowPad);}
@@ -964,6 +978,7 @@ final class ReportPdf {
                         try{
                             int color=bookColor(kind,headers[i],vals.getString(i),row.optBoolean("excluded",false));
                             if(detailArtwork(row,headers[i])){captionSlot=detailCaptionSlot(row);drawDetailArtwork(c,row,cells.get(r).get(i),x,top,widths[i],cellBottom-top,color);}
+                            else if(accountArtwork(row,headers[i])){captionSlot="口座";storeBadgeAt(c,row.optString("accountLogo"),row.optString("accountLogoBranch"),x+CELL_PAD,(top+cellBottom)/2,widths[i]-2*CELL_PAD);}
                             else drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],cellBottom-top,color,null);
                         }
                         finally{captionRef="";captionSlot="";}
