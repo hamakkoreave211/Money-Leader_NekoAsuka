@@ -88,7 +88,8 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    switchTab('home');for(let i=1;i<4;i++){$('nextPage').click();check(activePage===pageIds[i]&&$('pageNumber').textContent===(i+1)+' / 8','first pages forward '+i)}
    for(let i=2;i>=0;i--){$('prevPage').click();check(activePage===pageIds[i]&&$('pageNumber').textContent===(i+1)+' / 8','first pages reverse '+i)}
    switchTab('bank');check(!$('bank').textContent.includes('自己管理資産')&&!$('bank').textContent.includes('銀行通知・照合候補'),'bank ledger only');
-   switchTab('cashManagement');check($('pageTitle').textContent==='Cash Management'&&$('cashManagement').textContent.includes('手持ち現金残高')&&$('cashManagement').textContent.includes('生活費受取合計')&&!!$('cashCountAmount'),'cash management page and cash count input');
+   switchTab('cashManagement');check($('cashManagement').querySelectorAll('.cash-action-row button').length===3&&[...$('cashManagement').querySelectorAll('.cash-action-row button')].every(b=>getComputedStyle(b).whiteSpace==='nowrap'&&b.scrollWidth<=b.clientWidth+1),'cash buttons single-line without clipping');
+   check($('pageTitle').textContent==='Cash Management'&&$('cashManagement').textContent.includes('手持ち現金残高')&&$('cashManagement').textContent.includes('生活費受取合計')&&!!$('cashCountAmount'),'cash management page and cash count input');
    $('cashCountAmount').value='123';$('cashCountAmount').oninput();check($('cashManagement').textContent.includes('台帳との差額'),'cash count preview is read-only');
    check(!bankBalances(state,'2026-12-31').has('archive'),'archived account excluded');
    switchTab('categories');$('categoryManager').open=true;
