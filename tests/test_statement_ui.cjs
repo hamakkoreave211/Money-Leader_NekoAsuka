@@ -71,7 +71,12 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    catUrl.value='https://chatgpt.com/c/12345678-1234-1234-1234-123456789abc';$('saveCategoryChatTarget').click();
    check(localStorage.getItem(CATEGORY_CHAT_KEY)===catUrl.value&&localStorage.getItem(CHAT_TARGET_KEY)===mainUrl.value&&$('categoryChatStatus').textContent.includes('保存'),'both URLs independently preserved');
    const handoffs=[];window.ledgerFiles.categoryHandoff=async target=>{handoffs.push(['category',target]);return 'target_clipboard'};window.ledgerFiles.logoHandoff=async target=>{handoffs.push(['logo',target]);return 'target_clipboard'};
-   await $('categoryHandoff').onclick();await $('logoHandoff').onclick();
+   let finishCategory;window.ledgerFiles.categoryHandoff=target=>new Promise(resolve=>{handoffs.push(['category',target]);finishCategory=resolve});
+   const inProgress=$('categoryHandoff').onclick();check(['chatHandoff','categoryHandoff','logoHandoff'].every(id=>$(id).disabled),'shared handoff lock');
+   await $('logoHandoff').onclick();check(handoffs.length===1,'no concurrent handoff');
+   finishCategory('target_clipboard');await inProgress;
+   check(['chatHandoff','categoryHandoff','logoHandoff'].every(id=>!$(id).disabled),'handoff controls unlocked');
+   await $('logoHandoff').onclick();
    check(handoffs.length===2&&handoffs.every(x=>x[1]===catUrl.value)&&handoffs[0][0]==='category'&&handoffs[1][0]==='logo','old category/logo route and target retained');
    catUrl.value=oldCatUrl;$('saveCategoryChatTarget').click();mainUrl.value=oldMainUrl;$('saveChatTarget').click();
    check(pageIds.join(',')==='home,bank,categories,daily,paidy,data,settings','PDF aligned navigation order');

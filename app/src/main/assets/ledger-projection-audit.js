@@ -17,7 +17,7 @@ function checkNetFields(row,i,e,net,plainNegative=false){
  if(!ok)throw Error('最終収支の差異');
 }
 const CATEGORY_BOOK='勘定科目別入出金帳';
-function hasCategoryBook(report){return report.categoryBookVersion!==undefined||report.books.some(b=>b.title===CATEGORY_BOOK)}
+function hasCategoryBook(report){return report?.categoryBookVersion!==undefined||Array.isArray(report?.books)&&report.books.some(b=>b?.title===CATEGORY_BOOK)}
 function verifyCategoryBook(report){
  if(report.categoryBookVersion!==undefined&&report.categoryBookVersion!==1)throw Error('帳票形式');
  const indexes=report.books.map((b,i)=>b.title===CATEGORY_BOOK?i:-1).filter(i=>i>=0);

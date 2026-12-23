@@ -3072,14 +3072,17 @@ function saveCategoryChatTarget(){
  }catch{out.textContent='連携先を保存できませんでした。';return null}
 }
 $('saveCategoryChatTarget').onclick=saveCategoryChatTarget;
+function setChatHandoffBusy(busy){for(const id of ['chatHandoff','categoryHandoff','logoHandoff'])$(id).disabled=busy}
 async function categoryChatHandoff(kind){
+ if($('chatHandoff').disabled)return;
  const out=$('categoryChatStatus'),target=saveCategoryChatTarget();if(target===null)return;
+ setChatHandoffBusy(true);
  try{
   const api=window.ledgerFiles,send=kind==='category'?api?.categoryHandoff:api?.logoHandoff;
   if(!api?.available()||!send)throw Error('Androidアプリで利用できます。');
   const mode=await send(target||undefined);
   out.textContent=mode==='target_copied_only'||mode==='copied_only'?'依頼文をコピーしました。ChatGPTを開いて貼り付けて送信してください。':mode==='target_clipboard'||mode==='clipboard'?'指定チャットを開きました。依頼文を貼り付けて送信してください。':'入力欄を確認し、空の場合だけ貼り付けて送信してください。';
- }catch(e){out.textContent=e.message||'連携できませんでした。'}
+ }catch(e){out.textContent=e.message||'連携できませんでした。'}finally{setChatHandoffBusy(false)}
 }
 $('categoryHandoff').onclick=()=>categoryChatHandoff('category');
 $('logoHandoff').onclick=()=>categoryChatHandoff('logo');
@@ -3144,7 +3147,7 @@ $('chatHandoff').onclick=async()=>{
  if(b.disabled)return;
  const target=saveChatTarget();if(target===null)return;
  if(!window.ledgerFiles?.available()||!window.ledgerFiles.chatHandoff){out.textContent='Androidアプリで利用できます。';return}
- b.disabled=true;
+ setChatHandoffBusy(true);
  try{
   // An explicit tap during an automatic cycle waits for that cycle. The
   // disabled button prevents a duplicate user launch; no automatic launch.
@@ -3173,7 +3176,7 @@ $('chatHandoff').onclick=async()=>{
   out.textContent+=kick;
   if(!autoDeltaLinked)out.textContent+=autoDeltaLinkKnown?' 自動反映先は未接続です。':' 自動反映先は未確認です。';
  }catch(e){out.textContent=String(e?.message||e)}
- finally{b.disabled=false}
+ finally{setChatHandoffBusy(false)}
 };
 $('autoDeltaBasis').onclick=async()=>{
  const out=$('autoDeltaBasisText');out.hidden=false;
