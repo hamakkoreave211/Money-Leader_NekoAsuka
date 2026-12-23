@@ -1275,8 +1275,12 @@ function editLedgerCategory(ref,kind,shown){
   bankDialog('勘定科目',(f,d)=>f.append(el('p','会計上の振替・資金移動の区分は維持します。','muted')));return;
  }
  bankDialog(target?'勘定科目を変更':'勘定科目を編集',(f,d)=>{
-  const input=bankField(f,'勘定科目','text',ledgerCategoryLabel(state,ref,shown));input.maxLength=60;
-  const choices=el('datalist');choices.id='ledgerCategoryEditChoices';for(const n of new Set([...activeCats()[kind],shown]))choices.append(option(n,n));input.setAttribute('list',choices.id);f.append(choices);
+  const current=ledgerCategoryLabel(state,ref,shown),registered=[...new Set([...(target?.type==='bank'?[pendingBankLabel]:[]),...activeCats()[kind],shown,current])].filter(n=>validCategoryName(n)&&!excludedFlow(n)&&![SOCIAL_RECEIPT,SOCIAL_MOVE_OUT,SOCIAL_MOVE_IN].includes(n));
+  const picker=el('select');picker.setAttribute('aria-label','登録済み勘定科目');picker.append(option('','手入力・新規科目'),...registered.map(n=>option(n,n)));picker.value=registered.includes(current)?current:'';
+  f.append(el('label','登録済み勘定科目から選択'),picker);
+  const input=bankField(f,'勘定科目（手入力も可）','text',current);input.maxLength=60;
+  picker.onchange=()=>{if(picker.value)input.value=picker.value;else input.focus()};
+  input.oninput=()=>{picker.value=registered.includes(input.value.trim())?input.value.trim():''};
   f.append(el('p',target?'既存の科目または新しい科目を手入力できます。日付・金額・口座は変更しません。':'確定照合・後払い等の原本を保持し、実績計上される明細だけ科目別集計にも反映します。参考・振替・金額は変更しません。','muted'),button('保存',()=>{
    const value=input.value.trim();if(!validCategoryName(value)||excludedFlow(value)||[SOCIAL_RECEIPT,SOCIAL_MOVE_OUT,SOCIAL_MOVE_IN].includes(value))return alert('通常の勘定科目を入力してください。');
    if(target&&value===shown){d.close();return}
