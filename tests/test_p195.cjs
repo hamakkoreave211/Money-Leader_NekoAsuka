@@ -150,7 +150,7 @@ assert.equal(run("state.paypayTransactions[0].productName"),'テスト商品');
 assert.equal(run("accountingMemo({kind:'expense',store:'モノタロウ',memo:'工具'})"),'工具【モノタロウ】');
 assert.equal(run("accountingMemo({kind:'expense',store:'店舗A',memo:'商品【店舗A】'})"),'商品【店舗A】');
 assert.equal(run("accountingMemo({kind:'expense',memo:'切符代'})"),'切符代');
-assert.equal(run("generalLedgerRows([{date:'2026-12-01',kind:'expense',account:'現金',category:'日用品',amount:150,store:'店舗B',items:[{name:'品物A',amount:100},{name:'品物B',amount:50}]}])[0].values[3]"),'品物A ／ 品物B【店舗B】');
+assert.equal(run("generalLedgerRows([{date:'2026-12-01',kind:'expense',account:'現金',category:'日用品',amount:150,store:'店舗B',items:[{name:'品物A',amount:100},{name:'品物B',amount:50}]}])[0].values[3]"),'品物A【店舗B】');
 assert.equal(run("LedgerPayPay.memo({...namedShop,merchant:'Yahoo!フリマ',productName:'商品'})"),'商品【Yahoo!フリマ】');
 console.log('PASS: all known shops, no invented product, delta enrichment, conflict/overlap protection, unchanged totals and revision until confirmed import');
 assert.match(html,/\.ledger-table td,\.ledger-table \.pay-tag,\.transaction-bold,\.transaction-bold \.pay-tag,\.entry \.row\{font-weight:700\}/);
@@ -177,7 +177,7 @@ const ar=nodes.get('accounts').querySelectorAll('tr').find(x=>x.parentNode?.clas
 assert.equal(ar.className,'entry-expense');
 assert(ar.children.every(x=>x.className.includes('account-red')));
 nodes.get('month').value='2026-12';run("switchTab('paidy')");
-const pp=nodes.get('paidy').querySelectorAll('tr');assert(pp.some(x=>x.className==='entry-excluded'&&x.textContent.includes('チャージ\n【')));
+const pp=nodes.get('paidy').querySelectorAll('tr');assert(pp.some(x=>x.className==='entry-excluded'&&x.textContent.includes('チャージ 【')));
 assert(pp.some(x=>x.className==='entry-excluded'&&x.textContent.includes('ポイント還元')));
 assert(pp.some(x=>x.className==='entry-expense'&&x.textContent.includes('商品名要確認')));
 assert.equal(run('dataP(state)'),'P195');
@@ -192,7 +192,7 @@ assert.equal(run("payTag('ICOCA').className"),'pay-tag brand-icoca');
 assert.equal(run("payTag('その他電子決済').className"),'pay-tag brand-other');
 run("accountingMonth='2026-12';renderAccounts()");
 const cf=nodes.get('accounts').querySelectorAll('tr').find(x=>x.children.length===3&&x.children[0]?.textContent==='PayPay');
-assert.equal(cf.children[0].className,'category-cell');assert.equal(cf.children[1].className,'num account-blue');assert.equal(cf.children[2].className,'num account-red');
+assert(cf.children[0].className.includes('category-cell'));assert.equal(cf.children[1].className,'num account-blue');assert.equal(cf.children[2].className,'num account-red');
 console.log('PASS: neutral summary categories, independent brand marks and order verification status');
 assert.match(html,/\.brand-amazon \.brand-name\{[^}]*text-transform:lowercase/);
 assert.match(html,/\.pay-tag\.brand-paidy\{color:#cf0878/);
@@ -319,7 +319,7 @@ const negBalance=nodes.get('bank').querySelectorAll('tr').find(r=>r.className===
 assert(!negBalance.textContent.includes('▲'));
 const beforeNetRender=JSON.stringify(run('state'));run("renderAccounts()");
 for(const row of nodes.get('accounts').querySelectorAll('tr')){
- if(row.textContent.includes('▲'))assert(['収支差額','収支差額（振替・還元除外）','元帳差額（振替等含む）'].includes(row.children[0].textContent));
+ if(row.textContent.includes('▲'))assert(['収支差額','収支差額（対象外取引を除く）','元帳差額（振替等含む）'].includes(row.children[0].textContent));
 }
 assert.equal(JSON.stringify(run('state')),beforeNetRender);
 console.log('PASS: negative final net only, positive net no marker, negative balance uses minus, no data mutation');
@@ -1820,10 +1820,10 @@ console.log('PASS: v143 independent account/detail artwork, merchant removal onl
  const ship=run("detailLogoProjection(v144,'expense','日用品','entry:logo116-cash','送料【配送業者】（要確認）','モノタロウ')");
  assert.equal(ship.detailCellSlot,'shipping');assert.equal(ship.detailLogo,undefined);
  assert.equal(run("detailLogoProjection(v144,'expense','日用品','entry:logo116-cash','送料【佐川急便】','モノタロウ').detailLogo"),'佐川急便');
- assert.equal(run("bankDisplayMemo({accountId:'a',kind:'expense',category:'現金振替',memo:'カード セブン-123456'})"),'ATM（出金）');
+ assert.equal(run("bankDisplayMemo({accountId:'a',kind:'expense',category:'現金振替',memo:'カード セブン-123456'})"),'出金（ATM）');
  assert.equal(run("bankDisplayMemo({accountId:'a',kind:'expense',category:'その他',memo:'カード 買物'})"),'カード 買物');
- assert.equal(run("bankDisplayMemo({accountId:'a',kind:'income',category:'現金振替',memo:'カード 阿倍野橋'})"),'ATM（入金）');
- assert.equal(run("bankDisplayMemo({accountId:'a',kind:'income',transfer:true,category:'現金振替',memo:'カード 阿倍野橋'})"),'ATM（出金）');
+ assert.equal(run("bankDisplayMemo({accountId:'a',kind:'income',category:'現金振替',memo:'カード 阿倍野橋'})"),'入金（ATM）');
+ assert.equal(run("bankDisplayMemo({accountId:'a',kind:'income',transfer:true,category:'現金振替',memo:'カード 阿倍野橋'})"),'出金（ATM）');
  c.text144=run("withLedgerTextOverride(v144,'entry:logo116-cash',detailTextKey('工具【モノタロウ】'),'精密工具')");
  assert.equal(run("detailTextOverride(text144,'entry:logo116-cash','工具【モノタロウ】')"),'精密工具');
  assert.equal(run("JSON.stringify(text144.entries)"),run("JSON.stringify(logo116.entries)"));
@@ -1837,3 +1837,26 @@ console.log('PASS: v143 independent account/detail artwork, merchant removal onl
  assert.equal(run("ledgerCategoryLabel(label144,'entry:logo116-cash','現金振替')"),'現金振替');
 }
 console.log('PASS: v144 global logo priority, separate shipping, ATM normalization, text overrides, new category typing, accepted-flow categorization and preserved originals');
+// v145: real flows with reserved reporting names never change posting eligibility.
+{
+ c.v145=run("withLedgerCategoryChoice(logo116,'entry:logo116-cash','expense','日用品','口座間振替')");
+ assert(run("valid(JSON.parse(JSON.stringify(v145)))"));
+ assert.equal(run("JSON.stringify(v145.entries)"),run("JSON.stringify(logo116.entries)"));
+ assert.equal(run("statementRange(v145,'2026-12-01','2026-12-31').expense"),run("statementRange(logo116,'2026-12-01','2026-12-31').expense"));
+ assert(run("statementRange(v145,'2026-12-01','2026-12-31').expenseRows.some(x=>x.name==='口座間振替'&&x.amount===123)"));
+ assert(run("categoryFlowRows(v145,'2026-12').some(x=>x.category==='口座間振替'&&!x.transfer&&x.expense===123)"));
+ assert(run("categoryFlowRows(v145,'2026-12').some(x=>x.category==='口座間振替'&&x.transfer)"));
+ c.v145logo=run("withLedgerLogoDefault(v145,'category-summary:口座間振替','PayPay')");
+ assert.equal(run("summaryCategoryLogo(v145logo,'口座間振替')"),'PayPay');
+ assert(run("statementRange(v145logo,'2026-12-01','2026-12-31').books.find(b=>b.title==='勘定科目別入出金帳').rows.some(r=>r.summaryCategory==='口座間振替'&&r.summaryCategoryLogo==='PayPay')"));
+ assert.equal(run("ledgerLogoDefault(v145logo,logoIdentity('口座間振替'))"),undefined);
+ assert.equal(run("JSON.stringify(splitLedgerProductLines('品物A ／ 品物B【店舗】'))"),JSON.stringify(['品物A【店舗】','品物B【店舗】']));
+ assert.equal(run("JSON.stringify(splitLedgerProductLines('セット（A／B）／ C【店舗】'))"),JSON.stringify(['セット（A／B）【店舗】','C【店舗】']));
+ assert.equal(run("JSON.stringify(splitLedgerProductLines('型番 A/123【店舗】'))"),JSON.stringify(['型番 A/123【店舗】']));
+ assert.equal(run("projectedConvenienceATM({accountId:'a',kind:'expense',category:'その他',memo:'カード ローソン-1234'}).category"),'現金振替');
+ assert.equal(run("projectedConvenienceATM({accountId:'a',kind:'expense',category:'その他',memo:'カード セブン-1234',transferId:'link'}).category"),'その他');
+ assert.equal(run("projectedConvenienceATM({accountId:'a',kind:'expense',category:'その他',memo:'カード 買物'}).category"),'その他');
+ assert(categoryTestLayout());
+ function categoryTestLayout(){return html.includes('flex-wrap:nowrap!important')&&html.includes('font-synthesis:none')}
+}
+console.log('PASS: v145 reserved actual-flow labels, independent summary logo, product segmentation, conservative ATM classification');
