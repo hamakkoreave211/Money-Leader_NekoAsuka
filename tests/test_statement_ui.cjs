@@ -131,6 +131,8 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(state.entries.find(e=>e.id===logoTestEntry.id).category==='日用品','stored category remains unchanged');
    target.click();
    const rowLogoDialog=document.querySelector('dialog[open]');check(rowLogoDialog.querySelector('input[aria-label], input[type=text]').value==='日用品','category-cell opens text input');
+   const catPicker=rowLogoDialog.querySelector('select[aria-label="登録済み勘定科目"]');check(catPicker.value==='日用品'&&[...catPicker.options].some(o=>o.value==='その他'),'registered category dropdown');
+   catPicker.value='その他';catPicker.dispatchEvent(new Event('change'));check(rowLogoDialog.querySelector('input[type=text]').value==='その他','dropdown selection fills editor');
    [...rowLogoDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
    const detailTarget=target.parentElement.querySelector('.ledger-detail-product');
    detailTarget.click();let detailDialog=document.querySelector('dialog[open]');
