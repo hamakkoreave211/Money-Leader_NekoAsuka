@@ -662,6 +662,8 @@ final class ReportPdf {
     private static boolean categoryHeader(String h){return h.equals("科目")||h.equals("勘定科目");}
     private static boolean serviceHeader(String h){return h.equals("購入サイト");}
     private static boolean textCenteredHeader(String h){return h.equals("日付")||categoryHeader(h)||h.equals("口座")||h.equals("決済サービス")||h.equals("店名")||serviceHeader(h);}
+    private boolean summaryArtwork(JSONObject row,String header){return categoryHeader(header)&&logos.containsKey(row.optString("summaryCategoryLogo"));}
+    private float summaryArtworkHeight(JSONObject row,float width,List<String> lines){String name=row.optString("summaryCategoryLogo");return new PdfBadgeLayout(Math.min(LOGO_WIDTH,Math.max(.5f,width-2*CELL_PAD-PdfBadgeLayout.GUTTER)),!captionFor(name,retailerBranch(name,name)).isEmpty(),false).height+2+lines.size()*BOOK_LINE;}
     private boolean accountArtwork(JSONObject row,String header){return header.equals("口座")&&logos.containsKey(row.optString("accountLogo"));}
     private float accountArtHeight(JSONObject row,float width){
         String name=row.optString("accountLogo"),branch=row.optString("accountLogoBranch");
@@ -907,6 +909,7 @@ final class ReportPdf {
                     if(badge){
                         captionRef=item.optString("editRef","");captionSlot=detailCaptionSlot(item);
                         try{h=detailArtworkHeight(item,l,widths[i]);}finally{captionRef="";captionSlot="";}
+                    }else if(summaryArtwork(item,headers[i])){h=summaryArtworkHeight(item,widths[i],l);
                     }else if(accountBadge){
                         captionRef=item.optString("editRef","");captionSlot="口座";
                         try{h=accountArtHeight(item,widths[i]);}finally{captionRef="";captionSlot="";}
@@ -978,6 +981,7 @@ final class ReportPdf {
                         try{
                             int color=bookColor(kind,headers[i],vals.getString(i),row.optBoolean("excluded",false));
                             if(detailArtwork(row,headers[i])){captionSlot=detailCaptionSlot(row);drawDetailArtwork(c,row,cells.get(r).get(i),x,top,widths[i],cellBottom-top,color);}
+                            else if(summaryArtwork(row,headers[i])){String name=row.optString("summaryCategoryLogo"),branch=retailerBranch(name,name);List<String> ll=cells.get(r).get(i);float h=summaryArtworkHeight(row,widths[i],ll),artH=h-2-ll.size()*BOOK_LINE,ty=top+(cellBottom-top-h)/2;storeBadgeAt(c,name,branch,x+CELL_PAD,ty+artH/2,widths[i]-2*CELL_PAD);for(int j=0;j<ll.size();j++)fittedAt(c,ll.get(j),x+widths[i]/2,ty+artH+2+(j+.5f)*BOOK_LINE,BOOK_SIZE,widths[i]-2*CELL_PAD,color,false,Paint.Align.CENTER);}
                             else if(accountArtwork(row,headers[i])){captionSlot="口座";storeBadgeAt(c,row.optString("accountLogo"),row.optString("accountLogoBranch"),x+CELL_PAD,(top+cellBottom)/2,widths[i]-2*CELL_PAD);}
                             else drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],cellBottom-top,color,null);
                         }
