@@ -233,8 +233,8 @@ assert(!nodes.get('paidy').textContent.replaceAll('【オンライン】','').in
 const selectService=n=>{const menu=serviceMenu();menu.value=n;menu.onchange()};
 selectService('Amazon');
 const aTable=nodes.get('paidy').querySelectorAll('table').find(t=>t.className==='ledger-table pay-table');
-assert.equal(aTable.children[0].textContent,'日付決済サービス内訳出金入金照合');
-assert.equal(aTable.children.filter(t=>t.children[1]?.className==='service-cell').length,2);
+assert.equal(aTable.children[0].textContent,'日付口座勘定科目内訳出金入金照合');
+assert.equal(aTable.children.filter(t=>t.children[1]?.className==='account-cell'&&t.children[1]?.textContent==='電子決済').length,2);
 assert(aTable.textContent.includes('工具')&&!aTable.textContent.includes('【Amazon】'));
 assert(aTable.textContent.includes('注文合計（支払と別集計）¥5,000'));
 assert(!aTable.textContent.includes('PayPay'));
@@ -267,15 +267,15 @@ nodes.get('month').value='2026-12';
 const uiSnapshot=JSON.stringify(run('state'));
 run("switchTab('ledger')");
 const cashCells=nodes.get('entries').querySelectorAll('td').filter(n=>n.textContent==='PayPay');
-assert(cashCells.some(n=>n.children[0]?.className==='ledger-service-label'));
+assert(cashCells.some(n=>n.className.includes('category-cell')&&!n.querySelectorAll('img').length));
 run("bankMonth='2026-12';bankRange='month';switchTab('bank')");
-assert(nodes.get('bank').querySelectorAll('td').some(n=>n.textContent==='Paidy（後払い）'&&n.children[0]?.className==='ledger-service-label'));
+assert(nodes.get('bank').querySelectorAll('td').some(n=>n.textContent==='Paidy（後払い）'&&!n.querySelectorAll('img').length));
 run("switchTab('summary')");
-assert(nodes.get('summary').querySelectorAll('td').some(n=>n.textContent==='PayPay'&&n.children[0]?.className==='ledger-service-label'));
+assert(nodes.get('summary').querySelectorAll('td').some(n=>n.textContent==='PayPay'&&!n.querySelectorAll('img').length));
 run("accountingMode='month';accountingMonth='2026-12';renderAccounts()");
 const totalLedger=nodes.get('accounts').querySelectorAll('table').find(n=>n.className==='ledger-table general-ledger');
-assert(totalLedger.children.some(r=>r.children[0]?.textContent==='PayPay'&&r.children[0].children[0]?.className==='ledger-service-label'&&r.className==='entry-expense'));
-assert(totalLedger.children.some(r=>r.children[0]?.textContent==='Paidy（後払い）'&&r.children[0].children[0]?.className==='ledger-service-label'&&r.className==='entry-income'));
+assert(totalLedger.children.some(r=>r.children[0]?.textContent==='PayPay'&&!r.children[0].querySelectorAll('img').length&&r.className==='entry-expense'));
+assert(totalLedger.children.some(r=>r.children[0]?.textContent==='Paidy（後払い）'&&!r.children[0].querySelectorAll('img').length&&r.className==='entry-income'));
 assert(totalLedger.textContent.includes('現金テスト')&&totalLedger.textContent.includes('預金テスト'));
 assert.equal(JSON.stringify(run('state')),uiSnapshot);
 console.log('PASS: all known service brands, suffixes retain cell color, cash/bank/category/general ledger, unchanged memos and state');
@@ -302,7 +302,7 @@ const pl=nodes.get('accounts').querySelectorAll('table').find(t=>t.children.some
 for(const r of pl.children.filter(r=>r.className==='entry-expense'||r.children[0]?.textContent==='支出合計'))assert.match(r.children[1].textContent,/^¥/);
 run("paymentRange='month';paymentSelection='Amazon';switchTab('paidy')");
 const et=nodes.get('paidy').querySelectorAll('table').find(t=>t.className==='ledger-table pay-table');
-for(const r of et.children.filter(r=>['entry-expense','ledger-total'].includes(r.className))){const td=r.children[r.className==='ledger-total'?1:3];assert.match(td.textContent,/^¥/);assert.match(td.className,/account-red/)}
+for(const r of et.children.filter(r=>['entry-expense','ledger-total'].includes(r.className))){const td=r.children[r.className==='ledger-total'?1:4];assert.match(td.textContent,/^¥/);assert.match(td.className,/account-red/)}
 assert.equal(JSON.stringify(run('state')),noMutation);
 console.log('PASS: centered dates, expense amounts and totals without markers across cash, bank, category, general ledger, P&L and electronic payments');
 // Only net flows may display the triangle. Negative balances and assets keep a normal minus.
@@ -672,7 +672,7 @@ c.gpBank=gpBank;c.gpReceipt=gpReceipt;
 const gpRaw=run("({...state,bankAccounts:[{id:'gp-account',name:'テスト銀行',opening:5000}],bankEntries:[gpBank],entries:[],orders:[],paypayTransactions:[],purchaseRecords:[]})");c.gpRaw=gpRaw;
 assert.equal(run("electronicRows(gpRaw,'2026-12','Google Play').payments"),500);
 assert.equal(run("electronicRows(gpRaw,'2026-12','Google Play').rows.length"),1);
-assert.equal(run("statementData(gpRaw,'2026-12').books.find(b=>b.title==='電子決済帳 — Google Play').rows[0].values[4]"),'¥500');
+assert.equal(run("statementData(gpRaw,'2026-12').books.find(b=>b.title==='電子決済帳 — Google Play').rows[0].values[5]"),'¥500');
 assert.equal(run("statementData(gpRaw,'2026-12').expense"),500);
 assert.equal(run("valid({...gpRaw,entries:[gpReceipt]})"),true);
 assert.equal(run("electronicRows({...gpRaw,entries:[gpReceipt]},'2026-12','Google Play').payments"),500);
@@ -1756,3 +1756,19 @@ assert(!JSON.stringify(personal139.report).includes('ゆうちょ銀行'));asser
 assert.deepEqual(require('../app/src/main/assets/ledger-projection-audit.js').inspectCompact(personal139.report).failures,[]);
 assert(personal139.archiveBlock&&personal139.unchanged&&personal139.countOK&&!personal139.countBad);assert.equal(personal139.revision,203);
 console.log('PASS: personal scope, archive immutable, receipt counted once, actual cash, boundary transfer, personal expenses and PDF totals');
+
+// v142: text account/category, artwork in the detail only; actual count is a reference.
+{
+ const before=run("JSON.stringify(selected116)");
+ const detail=run("statementRange(selected116,'2026-12-01','2026-12-31').books.find(b=>b.title==='現金出納帳').rows.find(r=>r.editRef==='entry:logo116-cash')");
+ assert.equal(detail.values[1],'現金');assert.equal(detail.values[2],'日用品');assert.equal(detail.detailLogo,'Amazon');assert.match(detail.detailText,/^（工具/);
+ const cell=run("ledgerDetailCell('工具','book-memo',{detailLogo:'Amazon',detailLogoBranch:'オンライン'})");
+ assert.equal(cell.children[0].className,'ledger-detail-artwork');assert.equal(cell.children[0].children[0].querySelectorAll('img')[0].alt,'Amazon');assert.equal(cell.children[0].children[1].textContent,'（工具）');
+ const cat=run("categoryEntryCell('日用品','category-cell','Amazon','entry:logo116-cash','expense')");
+ assert.equal(cat.textContent,'日用品');assert(!cat.querySelectorAll('img').length);
+ assert.equal(run("JSON.stringify(selected116)"),before);
+ const cash=run("cashBalanceComponents(selected116,'2026-12-31')");assert.equal(cash.balance,run("cashBalance(selected116,null,null,'2026-12-31')"));
+ const er=run("statementData(gpRaw,'2026-12').books.find(b=>b.title==='電子決済帳 — Google Play').rows[0]");
+ assert.equal(er.values[1],'電子決済');assert.equal(er.sourceAccount,'Google Play');assert.equal(er.detailLogo,'Google Play');
+}
+console.log('PASS: v142 text account and category, left detail logo and product, electronic account label, preserved data, cash components');
