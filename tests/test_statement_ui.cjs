@@ -141,6 +141,10 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    target.parentElement.querySelector('.ledger-detail-artwork .merchant-plate').click();
    detailDialog=document.querySelector('dialog[open]');check(!!detailDialog.querySelector('select[aria-label="変更範囲"]'),'artwork has separate scope selector');
    [...detailDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
+   const electronicCategory=categoryEntryCell('Paidy','category-cell','','order:123-1234567-1234567','expense',true);
+   electronicCategory.click();const electronicDialog=document.querySelector('dialog[open]');
+   check(!electronicDialog.querySelector('input[type=text]')&&[...electronicDialog.querySelector('select').options].some(o=>o.value==='その他'),'electronic category uses registered selection only');
+   [...electronicDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
    // A category with no associated logo can choose directly from the global artwork catalog.
    for(const [kind,category] of [['expense','書籍'],['income','給与']]){
      const sample={id:'all-logo-'+kind,date:'2026-12-20',kind,category,memo:'検証用',amount:100};
