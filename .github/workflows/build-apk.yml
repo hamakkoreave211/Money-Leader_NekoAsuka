@@ -2,7 +2,7 @@ name: Build Ver.1.0.144 Verification candidate APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-v144-category-picker]
+    branches: [ledger-v144-registered-only]
 permissions:
   contents: read
 jobs:
