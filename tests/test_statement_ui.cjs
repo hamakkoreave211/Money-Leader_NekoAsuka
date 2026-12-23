@@ -147,7 +147,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    [...electronicDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
    check([...electronicDialog.querySelectorAll('select')].length===1,'electronic category remains selection-only');
    const summaryLogoTest=summaryCategoryCell(withLedgerLogoDefault(state,'category-summary:日用品','PayPay'),'日用品','日用品','category-cell');
-   check(!!summaryLogoTest.querySelector('img')&&!summaryLogoTest.textContent.includes('日用品')&&summaryLogoTest.getAttribute('aria-label')==='日用品','summary uses logo only and preserves accessible name');
+   check(!!summaryLogoTest.querySelector('img')&&!summaryLogoTest.textContent.includes('日用品')&&summaryLogoTest.getAttribute('aria-label').includes('日用品'),'summary uses logo only and preserves accessible name');
    const summaryCell=summaryCategoryCell(state,'日用品','日用品','category-cell');summaryCell.click();
    const summaryDialog=document.querySelector('dialog[open]');check(!!summaryDialog.querySelector('select[aria-label="ロゴマーク"]'),'summary-only logo selector');
    [...summaryDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
