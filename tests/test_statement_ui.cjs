@@ -11,9 +11,6 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
  const bank=Buffer.from('日付,摘要,金額\n'+Array.from({length:40},(_,i)=>'2026/12/20,テスト'+i+',100').join('\n')).toString('base64');
  const resonaCsv=Buffer.from(require('./resona_mygate_fixture.cjs').text).toString('base64');
  const yucho=Buffer.from('お客さま口座情報\n現在高：,10000\nお客さま口座番号：,非公開\n明細件数：2\n取引日,入出金明細ＩＤ,受入金額（円）,払出金額（円）,詳細１,詳細２,現在（貸付）高,\n20261201,123456,1000,,テスト,,11000,\n20261202,123457,,500,テスト,,10500,').toString('base64');
- const glyph=(x,y,s)=>[...s].map((t,i)=>[x+i*4,y,t]);
- const page=[...glyph(248,130,'入出金明細'),...glyph(51,490,'日付'),...glyph(250,490,'入出金'),...glyph(375,490,'残高'),...glyph(290,422,'+1000円'),...glyph(290,449,'-500円'),...glyph(43,527,'2026.12.01'),...glyph(106,527,'入金'),...glyph(272,525,'+1,000円'),...glyph(390,525,'11,000円')];
- const p2=[...glyph(43,56,'2026.12.02'),...glyph(106,55,'出金'),...glyph(283,54,'-500円'),...glyph(390,54,'10,500円')];
  const script=`<script>
  (async()=>{
   const result=document.createElement('pre');result.id='statement-ui-result';document.body.append(result);
@@ -153,12 +150,12 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check($('statementPreview').textContent.includes('重複除外 2件'),'Yucho overlap');
    check(JSON.stringify(state)===before,'Yucho preview mutated state');
    select.value='resona';select.onchange();
-   window.ledgerFiles.statement=async kind=>{check(kind==='bankpdf','Resona native bank PDF route');return {kind:'bankpdf',pages:${JSON.stringify([page,p2])}}};
-   await chooseStatement('pdf');
-   check($('statementPreview').textContent.includes('りそな銀行 公式明細'),'Resona dedicated preview');
-   check($('statementPreview').textContent.includes('取引後残高の連続性：一致'),'Resona balance check');
-   check($('statementPreview').querySelectorAll('select').length===1,'only registration account select');
-   check(JSON.stringify(state)===before,'Resona preview mutated state');
+   for(const opt of select.options){select.value=opt.value;select.onchange();check(![...$('statementHost').querySelectorAll('button')].some(b=>b.textContent.includes('PDF明細')),'no PDF import for '+opt.value);}
+   select.value='resona';select.onchange();
+   let blockedCalls=0;window.ledgerFiles.statement=async()=>{blockedCalls++;throw Error('must not open picker')};
+   await chooseStatement('pdf');check(blockedCalls===0&&$('statementPreview').textContent.includes('公式取引CSV'),'PDF rejected before native picker');
+   window.ledgerFiles.statement=async()=>({kind:'bankpdf',pages:[]});
+   await chooseStatement('csv');check($('statementPreview').textContent.includes('明細形式が一致しません')&&JSON.stringify(state)===before,'legacy PDF response rejected');
    window.ledgerFiles.statement=async kind=>{check(kind==='csv','Resona CSV route');return {kind:'csv',data:${JSON.stringify(resonaCsv)}}};
    await chooseStatement('csv');
    check($('statementPreview').textContent.includes('りそな銀行 公式明細'),'Resona CSV dedicated preview');
@@ -274,14 +271,14 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(state.bankEntries.length===4&&dataRevision(state)===oldRevision+2,'one P increment for automatic batch');
    check(state.bankEntries.some(e=>e.date==='2026-12-11'&&e.category==='現金振替'),'ATM classified automatically');
    select.value='resona';select.onchange();
-   window.ledgerFiles.statement=async()=>({kind:'bankpdf',pages:${JSON.stringify([page,p2])}});
-   await chooseStatement('pdf');bulkButton().click();
+   window.ledgerFiles.statement=async()=>({kind:'csv',data:${JSON.stringify(resonaCsv)}});
+   await chooseStatement('csv');bulkButton().click();
    check(bankBalances(state,'2026-12-31').get('r')===10500,'Resona balance reflected');
    check(bankBalances(state,'2026-12-31').get('y')===11000,'Yucho balance preserved');
    check(dataRevision(state)===oldRevision+3,'one P for Resona');
    select.value='paypay';select.onchange();
    const ppBefore=JSON.stringify(state),ppRevision=dataRevision(state);
-   check([...$('statementHost').querySelectorAll('button')].find(b=>b.textContent.includes('PDF明細')).hidden,'PayPay PDF picker hidden');
+   check(![...$('statementHost').querySelectorAll('button')].some(b=>b.textContent.includes('PDF明細')),'PayPay PDF picker absent');
    check([...$('statementHost').querySelectorAll('button')].find(b=>b.textContent.includes('公式取得手順')).hidden,'no PayPay external access');
    window.ledgerFiles.statement=async kind=>{check(kind==='csv','PayPay route');return [{kind:'csv',data:${JSON.stringify(Buffer.from(pp).toString('base64'))}},{kind:'csv',data:${JSON.stringify(Buffer.from(pp).toString('base64'))}}]};
    await chooseStatement('csv');

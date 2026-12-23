@@ -10,7 +10,7 @@ function request(type,data){
   const setSlot=slot=>{slots[channel]=slot};
   if(getSlot())return reject(Error('別の処理が実行中です。'));
   const id=crypto.randomUUID(),timer=setTimeout(()=>{if(getSlot()?.id===id){setSlot(null);reject(Error('操作がタイムアウトしました。'))}},channel!=="main"?10000:300000);
-  setSlot({id,timer,resolve,reject,type,expectedRows:['paypayRustPreview','serviceRustPreview'].includes(type)?data?.incoming?.length:undefined});
+  setSlot({id,timer,resolve,reject,type,expectedKind:type==='statement'?data:undefined,expectedRows:['paypayRustPreview','serviceRustPreview'].includes(type)?data?.incoming?.length:undefined});
   try{native.postMessage(JSON.stringify({id,type,...(data===undefined?{}:{data})}))}catch(e){clearTimeout(timer);setSlot(null);reject(e)}
  });
 }
@@ -25,9 +25,7 @@ function validDeltaBackground(v){
 function validStatement(v){
  return !!v&&(['csv','json'].includes(v.kind)&&typeof v.data==='string'&&v.data.length<=Math.ceil(5*1024*1024/3)*4
  ||v.kind==='googlezip'&&Array.isArray(v.jsons)&&v.jsons.length>0&&v.jsons.length<=2&&v.jsons.every(x=>typeof x==='string'&&x.length<=Math.ceil(5*1024*1024/3)*4)
- ||v.kind==='uberzip'&&Array.isArray(v.csvs)&&v.csvs.length>0&&v.csvs.length<=10&&v.csvs.every(x=>typeof x==='string'&&x.length<=Math.ceil(5*1024*1024/3)*4)
- ||v.kind==='bankpdf'&&Array.isArray(v.pages)&&v.pages.length>0&&v.pages.length<=60&&v.pages.every(x=>Array.isArray(x)&&x.length<=18000)
- ||v.kind==='pdf'&&Number.isInteger(v.pages)&&v.pages>0&&v.pages<=2000&&typeof v.data==='string'&&v.data.length<=1400000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v.data));
+ ||v.kind==='uberzip'&&Array.isArray(v.csvs)&&v.csvs.length>0&&v.csvs.length<=10&&v.csvs.every(x=>typeof x==='string'&&x.length<=Math.ceil(5*1024*1024/3)*4));
 }
 function validChatStatus(v){
  const n=x=>Number.isSafeInteger(x)&&x>=0;
@@ -62,11 +60,11 @@ if(available())native.onmessage=e=>{
  else if(p.type==='reconcileSelfTest'&&v.verified===true&&v.checks===30)p.resolve({verified:true,checks:v.checks});
  else if(p.type==='receiptScope'&&typeof v.allApps==='boolean')p.resolve(v.allApps);
  else if(['receiptAck','gmailAck'].includes(p.type)&&v.saved===true)p.resolve(true);
- else if(p.type==='statement'&&v.kind==='batch'&&Array.isArray(v.files)&&v.files.length>0&&v.files.length<=10&&v.files.every(validStatement))p.resolve(v.files);
- else if(p.type==='statement'&&validStatement(v))p.resolve([v]);
+ else if(p.type==='statement'&&v.kind==='batch'&&Array.isArray(v.files)&&v.files.length>0&&v.files.length<=10&&v.files.every(f=>validStatement(f)&&f.kind===p.expectedKind))p.resolve(v.files);
+ else if(p.type==='statement'&&validStatement(v)&&v.kind===p.expectedKind)p.resolve([v]);
  else if(p.type==='logo'&&typeof v.data==='string'&&v.data.length<=180000)p.resolve(v.data);
  else if(p.type==='restore'&&typeof v.data==='string'&&v.data.length<=12*1024*1024)p.resolve(v.data);
  else p.reject(Error('ファイル処理結果が不正です。'));
 };
-root.ledgerFiles={available,autoBackupConnect:data=>request("autoBackupConnect",data),autoBackupStatus:()=>request("autoBackupStatus"),autoBackupSync:data=>request("autoBackupSync",data),autoBackupRevalidate:data=>request("autoBackupRevalidate",data),autoBackupDisconnect:()=>request("autoBackupDisconnect"),autoDeltaConnect:()=>request("autoDeltaConnect",true),autoDeltaStatus:()=>request("autoDeltaStatus"),autoDeltaRead:()=>request("autoDeltaRead"),autoDeltaDisconnect:()=>request("autoDeltaDisconnect"),serviceRustPreview:data=>request("serviceRustPreview",data),paypayRustPreview:data=>request("paypayRustPreview",data),reconciliationSelfTest:()=>request("reconcileSelfTest"),chatHandoff:target=>request("chatHandoff",target),categoryHandoff:target=>request("categoryHandoff",target),logoHandoff:target=>request("logoHandoff",target),chatSyncConnect:()=>request("chatSyncConnect"),chatSyncCheck:()=>request("chatSyncCheck"),chatSyncDisconnect:()=>request("chatSyncDisconnect"),chatSyncStatus:()=>request("chatSyncStatus"),chatSyncConfigure:enabled=>request("chatSyncConfigure",enabled),chatSyncTest:()=>request("chatSyncTest"),backup:data=>request('backup',data),restore:()=>request('restore'),pdf:data=>request('pdf',data),openPdf:()=>request('openPdf'),logo:()=>request('logo'),statement:kind=>request('statement',kind),officialGuide:service=>request('officialGuide',service),officialSite:service=>request('officialSite',service),connectionStatus:()=>request('connectionStatus'),syncConfigure:minutes=>request('syncConfigure',String(minutes)),syncKick:()=>request('syncKick'),gmailStatus:()=>request('gmailStatus'),gmailConnect:()=>request('gmailConnect'),gmailDisconnect:()=>request('gmailDisconnect'),gmailAck:ids=>request('gmailAck',ids),receiptScope:enabled=>request('receiptScope',enabled),receiptPoll:()=>request('receiptPoll'),receiptAck:ids=>request('receiptAck',ids)};
+root.ledgerFiles={available,autoBackupConnect:data=>request("autoBackupConnect",data),autoBackupStatus:()=>request("autoBackupStatus"),autoBackupSync:data=>request("autoBackupSync",data),autoBackupRevalidate:data=>request("autoBackupRevalidate",data),autoBackupDisconnect:()=>request("autoBackupDisconnect"),autoDeltaConnect:()=>request("autoDeltaConnect",true),autoDeltaStatus:()=>request("autoDeltaStatus"),autoDeltaRead:()=>request("autoDeltaRead"),autoDeltaDisconnect:()=>request("autoDeltaDisconnect"),serviceRustPreview:data=>request("serviceRustPreview",data),paypayRustPreview:data=>request("paypayRustPreview",data),reconciliationSelfTest:()=>request("reconcileSelfTest"),chatHandoff:target=>request("chatHandoff",target),categoryHandoff:target=>request("categoryHandoff",target),logoHandoff:target=>request("logoHandoff",target),chatSyncConnect:()=>request("chatSyncConnect"),chatSyncCheck:()=>request("chatSyncCheck"),chatSyncDisconnect:()=>request("chatSyncDisconnect"),chatSyncStatus:()=>request("chatSyncStatus"),chatSyncConfigure:enabled=>request("chatSyncConfigure",enabled),chatSyncTest:()=>request("chatSyncTest"),backup:data=>request('backup',data),restore:()=>request('restore'),pdf:data=>request('pdf',data),openPdf:()=>request('openPdf'),logo:()=>request('logo'),statement:kind=>['csv','json','uberzip','googlezip'].includes(kind)?request('statement',kind):Promise.reject(Error('公式取引CSVを選択してください。')),officialGuide:service=>request('officialGuide',service),officialSite:service=>request('officialSite',service),connectionStatus:()=>request('connectionStatus'),syncConfigure:minutes=>request('syncConfigure',String(minutes)),syncKick:()=>request('syncKick'),gmailStatus:()=>request('gmailStatus'),gmailConnect:()=>request('gmailConnect'),gmailDisconnect:()=>request('gmailDisconnect'),gmailAck:ids=>request('gmailAck',ids),receiptScope:enabled=>request('receiptScope',enabled),receiptPoll:()=>request('receiptPoll'),receiptAck:ids=>request('receiptAck',ids)};
 })(window);

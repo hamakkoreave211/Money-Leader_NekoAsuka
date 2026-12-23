@@ -13,6 +13,7 @@ const idPattern=/^[0-9a-f]{64}$/;
 function csv(text){
  if(typeof text!=='string'||new TextEncoder().encode(text).length>MAX_BYTES)fail('CSVの容量が上限を超えています。');
  text=text.replace(/^\uFEFF/,'');
+ if(/^\s*%PDF-/.test(text.slice(0,1024)))fail('公式取引CSVを選択してください。');
  if(text.includes('\uFFFD')||text.includes('\0'))fail('文字コード不正、またはCSV以外のファイルです。');
  const rows=[];let row=[],field='',quoted=false,closed=false;
  const fieldEnd=()=>{if(field.length>4096||row.length>=80)fail('CSVの列または項目が大きすぎます。');row.push(field);field='';closed=false};

@@ -461,25 +461,28 @@ public final class LedgerActivity extends Activity {
         }
     }
     private void startStatement(String id,String type,JavaScriptReplyProxy reply){
-        if(busy()||!("csv".equals(type)||"pdf".equals(type)||"bankpdf".equals(type)||"json".equals(type)||"uberzip".equals(type)||"googlezip".equals(type))){error(reply,id,"明細の種類が不正か、別の処理中です。");return;}
+        if(busy()||!("csv".equals(type)||"json".equals(type)||"uberzip".equals(type)||"googlezip".equals(type))){error(reply,id,"明細の種類が不正か、別の処理中です。");return;}
         statementId=id;statementType=type;statementReply=reply;
         Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         if("csv".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"text/csv","text/comma-separated-values","text/plain","application/vnd.ms-excel","application/octet-stream"});
         else if("json".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"});
         else if("uberzip".equals(type)||"googlezip".equals(type)) pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});
-        else pick.setType("application/pdf");
         try{startActivityForResult(pick,LOAD_STATEMENT);}
         catch(RuntimeException e){clearStatement();error(reply,id,"明細ファイルを選択できませんでした。");}
     }
     private void clearStatement(){statementId=null;statementType=null;statementReply=null;}
     private JSONObject readStatement(Uri source,String type) throws Exception {
+        if("application/pdf".equalsIgnoreCase(getContentResolver().getType(source)))throw new java.io.IOException("unsupported statement format");
         if("csv".equals(type)||"json".equals(type)){
             try(InputStream in=getContentResolver().openInputStream(source);ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 if(in==null)throw new java.io.IOException("file");
                 byte[] buf=new byte[8192];int n,total=0;
                 while((n=in.read(buf))!=-1){total+=n;if(total>MAX_IMPORT)throw new java.io.IOException("size");out.write(buf,0,n);}
                 if(total==0)throw new java.io.IOException("empty");
-                return new JSONObject().put("kind",type).put("data",android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));
+                byte[] bytes=out.toByteArray();
+                // Reject a PDF even if its provider labels it as text or octet-stream.
+                if(new String(bytes,0,Math.min(bytes.length,1024),java.nio.charset.StandardCharsets.ISO_8859_1).contains("%PDF-"))throw new java.io.IOException("unsupported statement format");
+                return new JSONObject().put("kind",type).put("data",android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP));
             }
         }
         if("uberzip".equals(type)||"googlezip".equals(type)){
@@ -492,35 +495,7 @@ public final class LedgerActivity extends Activity {
                 return new JSONObject().put("kind",type).put(google?"jsons":"csvs",contents);
             }
         }
-        if("bankpdf".equals(type)){
-            try(InputStream in=getContentResolver().openInputStream(source);ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                if(in==null)throw new java.io.IOException("file");
-                byte[] buf=new byte[8192];int n,total=0;
-                while((n=in.read(buf))!=-1){total+=n;if(total>20*1024*1024)throw new java.io.IOException("size");out.write(buf,0,n);}
-                if(total==0)throw new java.io.IOException("empty");
-                com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
-                return BankPdf.read(out.toByteArray());
-            }
-        }
-        // Preview a downloaded official PDF via a temporary read grant; do not retain its bytes.
-        try(android.os.ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(source,"r")){
-            if(fd==null||fd.getStatSize()>20L*1024*1024||fd.getStatSize()<1)throw new java.io.IOException("size");
-            try(android.graphics.pdf.PdfRenderer pdf=new android.graphics.pdf.PdfRenderer(fd)){
-                int count=pdf.getPageCount();if(count<1||count>2000)throw new java.io.IOException("pages");
-                try(android.graphics.pdf.PdfRenderer.Page page=pdf.openPage(0)){
-                    int w=page.getWidth(),h=page.getHeight();
-                    if(w<1||h<1)throw new java.io.IOException("page");
-                    float scale=Math.min(900f/w,1200f/h);
-                    android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)),android.graphics.Bitmap.Config.ARGB_8888);
-                    try(ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                        bm.eraseColor(android.graphics.Color.WHITE);
-                        page.render(bm,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-                        if(!bm.compress(android.graphics.Bitmap.CompressFormat.JPEG,85,out)||out.size()>1024*1024)throw new java.io.IOException("preview");
-                        return new JSONObject().put("kind","pdf").put("pages",count).put("data","data:image/jpeg;base64,"+android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));
-                    }finally{bm.recycle();}
-                }
-            }
-        }
+        throw new java.io.IOException("unsupported statement type");
     }
     private void startRestore(String id,JavaScriptReplyProxy reply){
         if(busy()){error(reply,id,"他の処理中です。");return;}
@@ -638,7 +613,7 @@ public final class LedgerActivity extends Activity {
                 final JSONObject output=value;final int failedIndex=failed;
                 runOnUiThread(()->{
                     writing=false;
-                    if(output==null){error(reply,id,failedIndex+"番目の明細を読み込めませんでした。一括取込は中止しました。ファイル形式・容量（CSV・JSON各5MB、PDF20MB、ZIP展開Uber Eats 20MB・Google Play 64MB、一括解析結果12MBまで）を確認してください。");return;}
+                    if(output==null){error(reply,id,failedIndex+"番目の明細を読み込めませんでした。一括取込は中止しました。ファイル形式・容量（CSV・JSON各5MB、ZIP展開Uber Eats 20MB・Google Play 64MB、一括解析結果12MBまで）を確認してください。");return;}
                     send(reply,output.toString());
                 });
             },"ledger-statement").start();

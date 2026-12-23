@@ -16,8 +16,8 @@ android {
         minSdk 28
         targetSdk 34
         testInstrumentationRunner 'jp.neko.moneyocr.PdfSmokeInstrumentation'
-        versionCode 135
-        versionName '1.0.135'
+        versionCode 136
+        versionName '1.0.136'
         externalNativeBuild {
             cmake { arguments '-DANDROID_STL=none' }
         }
@@ -27,20 +27,6 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-        }
-    }
-    // Exact unused PQC data only. Release CI refuses the APK if retained
-    // R8 classes, DEX names, service registrations or resource links refer
-    // to this package. Do not remove any general-purpose crypto resources.
-    packaging {
-        resources {
-            excludes += [
-                'org/bouncycastle/pqc/crypto/picnic/lowmc.properties',
-                'org/bouncycastle/pqc/crypto/sike/p434.properties',
-                'org/bouncycastle/pqc/crypto/sike/p503.properties',
-                'org/bouncycastle/pqc/crypto/sike/p610.properties',
-                'org/bouncycastle/pqc/crypto/sike/p751.properties'
-            ]
         }
     }
     compileOptions {
@@ -54,5 +40,5 @@ dependencies {
     implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'androidx.browser:browser:1.8.0'
-    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+    androidTestImplementation 'com.tom-roush:pdfbox-android:2.0.27.0'
 }

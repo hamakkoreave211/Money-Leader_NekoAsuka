@@ -26,4 +26,14 @@ with TemporaryDirectory() as t:
     sample('META-INF/services/test');refused()
     sample(base=False);refused()
     sample();mapping.write_text('');refused()
+    mapping.write_text(good);sample(base=False);verify(apk,mapping,True)
+    for item in (retain[0], 'com/tom_roush/pdfbox/resources/test'):
+        sample(item,base=False)
+        try:verify(apk,mapping,True)
+        except ValueError:pass
+        else:raise AssertionError('unexpected runtime library admitted')
+    sample(base=False,dex=b'dex\nLcom/tom_roush/pdfbox/PDDocument;')
+    try:verify(apk,mapping,True)
+    except ValueError:pass
+    else:raise AssertionError('unexpected PDF library code admitted')
 print('PASS: fail-closed gate rejects retained class, DEX reference, packaged resource, Java service reference, missing general crypto and incomplete mapping')

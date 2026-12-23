@@ -17,9 +17,15 @@ const reply=v=>native.onmessage({data:JSON.stringify({id:outgoing.id,...v})});
  }
  const kick=w.ledgerFiles.syncKick();assert.equal(outgoing.type,'syncKick');assert.equal(Object.hasOwn(outgoing,'data'),false);reply({gmailStarted:true});assert.equal((await kick).gmailStarted,true);
  const badKick=w.ledgerFiles.syncKick();reply({gmailStarted:'true'});await assert.rejects(badKick);
+ const previous=outgoing;await assert.rejects(w.ledgerFiles.statement('pdf'));await assert.rejects(w.ledgerFiles.statement('bankpdf'));assert.equal(outgoing,previous);
+ const oldPdf=w.ledgerFiles.statement('csv');reply({kind:'batch',files:[{kind:'pdf',pages:1,data:'data:image/jpeg;base64,AQ=='}]});await assert.rejects(oldPdf);
+ const wrongKind=w.ledgerFiles.statement('csv');reply({kind:'json',data:'e30='});await assert.rejects(wrongKind);
  const archive=w.ledgerFiles.statement('googlezip');assert.equal(outgoing.type,'statement');assert.equal(outgoing.data,'googlezip');reply({kind:'batch',files:[{kind:'googlezip',jsons:['e30=']}]});assert.equal((await archive)[0].kind,'googlezip');
  const malformed=w.ledgerFiles.statement('googlezip');reply({kind:'batch',files:[{kind:'googlezip',jsons:['a','b','c']}]});await assert.rejects(malformed);
  const html=fs.readFileSync(root+'assets/index.html','utf8'),java=fs.readFileSync(root+'java/jp/neko/moneyocr/LedgerActivity.java','utf8'),brief=fs.readFileSync(root+'java/jp/neko/moneyocr/ChatHandoff.java','utf8');
+ const statement=java.slice(java.indexOf('private void startStatement('),java.indexOf('private void startRestore('));
+ assert(!statement.includes('BankPdf'));assert(!statement.includes('bankpdf'));assert(!statement.includes('pick.setType("application/pdf")'));assert(statement.includes('%PDF-'));
+ assert(!html.includes("button('PDF明細を選択'"));assert(html.includes("button('PDF保存（全帳簿を含む）'"));
  assert.match(html,/id="chatHandoff"[^>]*>Chat GPT連携/);
  assert.match(html,/入力欄を確認し、空の場合だけ貼り付けて送信してください/);
  assert.match(html,/依頼文をコピーしました。ChatGPTに貼り付けて送信してください/);

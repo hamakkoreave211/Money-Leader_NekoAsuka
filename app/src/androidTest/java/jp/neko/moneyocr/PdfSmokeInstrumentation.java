@@ -123,34 +123,6 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
             }
         }finally{file.delete();}
     }
-    private void verifyBankPdf() throws Exception {
-        for(boolean encrypted:new boolean[]{false,true}) {
-            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
-            try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=new com.tom_roush.pdfbox.pdmodel.PDDocument()){
-                com.tom_roush.pdfbox.pdmodel.PDPage page=new com.tom_roush.pdfbox.pdmodel.PDPage();
-                doc.addPage(page);
-                try(com.tom_roush.pdfbox.pdmodel.PDPageContentStream content=new com.tom_roush.pdfbox.pdmodel.PDPageContentStream(doc,page)){
-                    content.beginText();content.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA,12);
-                    content.newLineAtOffset(100,600);content.showText("LEDGER BANK 1234");content.endText();
-                }
-                if(encrypted){
-                    com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy policy=
-                        new com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy("test-owner","",new com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission());
-                    policy.setEncryptionKeyLength(128);doc.protect(policy);
-                }
-                doc.save(bytes);
-            }
-            if(encrypted){
-                boolean rejected=false;try{BankPdf.read(bytes.toByteArray());}catch(IOException expected){rejected=true;}
-                check(rejected,"encrypted bank PDF rejected");
-            }else{
-                JSONObject parsed=BankPdf.read(bytes.toByteArray());check(parsed.getString("kind").equals("bankpdf"),"bank PDF kind");
-                JSONArray letters=parsed.getJSONArray("pages").getJSONArray(0);
-                StringBuilder text=new StringBuilder();for(int i=0;i<letters.length();i++)text.append(letters.getJSONArray(i).getString(2));
-                check(text.toString().replace(" ","").contains("LEDGERBANK1234"),"bank PDF text extraction");
-            }
-        }
-    }
     @Override public void onStart(){
         Context context=getTargetContext();Bundle result=new Bundle();File file=null,bad=null;Activity viewer=null;
         try{
@@ -164,7 +136,6 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
             PdfExport.verify(file);
             int count;try(PdfRenderer pdf=PdfExport.open(file)){count=pdf.getPageCount();check(count>=2,"multi page");try(PdfRenderer.Page p=pdf.openPage(count-1)){Bitmap bitmap=PdfExport.render(p,1200);check(bitmap.getWidth()>0&&bitmap.getHeight()>0,"render");bitmap.recycle();}}
             com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context);
-            verifyBankPdf();
             verifyPdfBadgeParity(context);
             try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(file)){check(doc.getNumberOfPages()==count,"second parser page count");}
             JSONObject compact=new JSONObject(data.toString()).put("layout","compact-v105").put("month","2026-11").put("endMonth","2026-12")
@@ -192,7 +163,7 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
             for(int i=0;i<30&&file.exists();i++)SystemClock.sleep(100);
             check(!file.exists(),"preview copy removed");
             verifyBadgeWebView(context);
-            result.putString("stream","PASS: bank PDF extraction and encrypted PDF rejection\nPASS: Android WebView merchant badge layout/colors (6 synthetic cases)\nPASS: Android native PDF generation, all pages, PDFBox cross-parse, FileProvider MIME/bytes, corrupt rejection, internal preview and cleanup\n");
+            result.putString("stream","PASS: Android WebView merchant badge layout/colors (6 synthetic cases)\nPASS: Android native PDF generation, all pages, PDFBox cross-parse, FileProvider MIME/bytes, corrupt rejection, internal preview and cleanup\n");
             Log.i("PdfSmoke","PASS: Android native PDF generation, all pages, PDFBox cross-parse, provider, preview and cleanup");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable e){result.putString("stream","FAIL: "+e.getClass().getSimpleName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,result);}

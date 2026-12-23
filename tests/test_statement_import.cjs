@@ -40,3 +40,5 @@ const encode=rows=>rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').
  await assert.rejects(I.packet(encode([H,x,wrongStore]),webcrypto),/同じ取引番号/);
  console.log('PASS: stage-one CSV UTF-8/Shift_JIS, quoted fields, invalid-input refusal, privacy, stable batch ID, preview no mutation, existing duplicate/conflict protection');
 })().catch(e=>{console.error(e);process.exit(1)})
+
+assert.throws(()=>require('../app/src/main/assets/ledger-import.js').csv('%PDF-1.4\n%%EOF'),/CSV/);
