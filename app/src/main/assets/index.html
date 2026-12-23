@@ -1203,15 +1203,15 @@ function categoryTextNode(tag,value,cls=''){
 function categoryLogoContent(value,brand,ref,kind,cls=''){
  return bindCategoryTextEdit(categoryTextNode('div',value,cls),value,ref,kind);
 }
-function bindCategoryTextEdit(node,value,ref,kind){
+function bindCategoryTextEdit(node,value,ref,kind,registeredOnly=false){
  if(ref&&['income','expense'].includes(kind)){
   node.className+=' category-text-selectable';
-  return bindLedgerCellAction(node,ref,'勘定科目を変更：'+value,()=>editLedgerCategory(ref,kind,value));
+  return bindLedgerCellAction(node,ref,'勘定科目を変更：'+value,()=>editLedgerCategory(ref,kind,value,registeredOnly));
  }
  return node;
 }
-function categoryEntryCell(value,cls,brand,ref,kind){
- return bindCategoryTextEdit(categoryTextNode('td',ledgerCategoryLabel(state,ref,value),cls),value,ref,kind);
+function categoryEntryCell(value,cls,brand,ref,kind,registeredOnly=false){
+ return bindCategoryTextEdit(categoryTextNode('td',ledgerCategoryLabel(state,ref,value),cls),value,ref,kind,registeredOnly);
 }
 function categoryLogoNote(category,brand,ref,kind){return categoryLogoContent(category,brand,ref,kind,'ledger-category-note')}
 function categoryEditSource(s,ref,kind,shown){
@@ -1269,20 +1269,25 @@ function withLedgerCategory(s,target,value){
  if(!valid(out))throw Error('科目変更後のデータ形式が不正です。');
  return out;
 }
-function editLedgerCategory(ref,kind,shown){
+function editLedgerCategory(ref,kind,shown,registeredOnly=false){
  const target=categoryEditSource(state,ref,kind,shown);
  if(!target&&(excludedFlow(shown)||[SOCIAL_RECEIPT,SOCIAL_MOVE_IN,SOCIAL_MOVE_OUT].includes(shown))){
   bankDialog('勘定科目',(f,d)=>f.append(el('p','会計上の振替・資金移動の区分は維持します。','muted')));return;
  }
  bankDialog(target?'勘定科目を変更':'勘定科目を編集',(f,d)=>{
-  const current=ledgerCategoryLabel(state,ref,shown),registered=[...new Set([...(target?.type==='bank'?[pendingBankLabel]:[]),...activeCats()[kind],shown,current])].filter(n=>validCategoryName(n)&&!excludedFlow(n)&&![SOCIAL_RECEIPT,SOCIAL_MOVE_OUT,SOCIAL_MOVE_IN].includes(n));
-  const picker=el('select');picker.setAttribute('aria-label','登録済み勘定科目');picker.append(option('','手入力・新規科目'),...registered.map(n=>option(n,n)));picker.value=registered.includes(current)?current:'';
+  const current=ledgerCategoryLabel(state,ref,shown),registered=[...new Set([...(target?.type==='bank'&&!registeredOnly?[pendingBankLabel]:[]),...activeCats()[kind],...(!registeredOnly?[shown,current]:[])])].filter(n=>validCategoryName(n)&&!excludedFlow(n)&&![SOCIAL_RECEIPT,SOCIAL_MOVE_OUT,SOCIAL_MOVE_IN].includes(n));
+  const picker=el('select');picker.setAttribute('aria-label','登録済み勘定科目');
+  if(registeredOnly){if(!registered.includes(current))picker.append(option('__current__','現在の科目：'+current));}
+  else picker.append(option('','手入力・新規科目'));
+  picker.append(...registered.map(n=>option(n,n)));picker.value=registered.includes(current)?current:registeredOnly?'__current__':'';
   f.append(el('label','登録済み勘定科目から選択'),picker);
-  const input=bankField(f,'勘定科目（手入力も可）','text',current);input.maxLength=60;
-  picker.onchange=()=>{if(picker.value)input.value=picker.value;else input.focus()};
-  input.oninput=()=>{picker.value=registered.includes(input.value.trim())?input.value.trim():''};
-  f.append(el('p',target?'既存の科目または新しい科目を手入力できます。日付・金額・口座は変更しません。':'確定照合・後払い等の原本を保持し、実績計上される明細だけ科目別集計にも反映します。参考・振替・金額は変更しません。','muted'),button('保存',()=>{
-   const value=input.value.trim();if(!validCategoryName(value)||excludedFlow(value)||[SOCIAL_RECEIPT,SOCIAL_MOVE_OUT,SOCIAL_MOVE_IN].includes(value))return alert('通常の勘定科目を入力してください。');
+  let input=null;
+  if(!registeredOnly){input=bankField(f,'勘定科目（手入力も可）','text',current);input.maxLength=60;
+   picker.onchange=()=>{if(picker.value)input.value=picker.value;else input.focus()};
+   input.oninput=()=>{picker.value=registered.includes(input.value.trim())?input.value.trim():''};
+  }else f.append(el('p','新しい勘定科目はAssets & Accountsの勘定科目管理で登録してください。','muted'));
+  f.append(el('p',target?(registeredOnly?'登録済み科目を選択します。日付・金額・口座は変更しません。':'既存の科目または新しい科目を手入力できます。日付・金額・口座は変更しません。'):'確定照合・後払い等の原本を保持し、実績計上される明細だけ科目別集計にも反映します。参考・振替・金額は変更しません。','muted'),button('保存',()=>{
+   const value=(registeredOnly?picker.value:input.value).trim();if(registeredOnly&&value==='__current__'){d.close();return}if(registeredOnly&&!registered.includes(value))return alert('登録済み勘定科目を選択してください。');if(!validCategoryName(value)||excludedFlow(value)||[SOCIAL_RECEIPT,SOCIAL_MOVE_OUT,SOCIAL_MOVE_IN].includes(value))return alert('通常の勘定科目を入力してください。');
    if(target&&value===shown){d.close();return}
    if(target?.type==='paypay'&&target.review.evidence.length&&!confirm('公式明細と各経路の情報を確認し、この勘定科目を確定しますか？'))return;
    try{const next=target?withLedgerCategory(state,target,value):withLedgerTextOverride(state,ref,'category',value);if(commit(next))d.close()}catch(e){alert(e.message)}
@@ -2271,7 +2276,7 @@ function electronicLedgerTable(rows,totals,net,netLabel='明細収支（注文�
  for(const name of ['日付','口座','勘定科目','内訳','入金','出金','照合'])head.append(el('th',name));table.append(head);
  for(const r of rows){
   const tr=el('tr',undefined,flowRowClass(r.kind,r.excluded)),badge=ledgerAccountCell('電子決済','account-cell',r.editRef,r.service),kind=r.kind==='income'?'income':'expense',category=r.category||r.service,memoCell=ledgerDetailCell(generalLedgerMemo(r.memo),'account-memo',{editRef:r.editRef,...detailLogoProjection(state,kind,category,r.editRef,r.memo,'',r.service)});
-  tr.append(el('td',ledgerDate(r.date,r.time,r.notificationReference?r.dateBasis:''),'book-date'),badge,categoryEntryCell(category,'category-cell',undefined,r.editRef,kind),memoCell,el('td',r.inc?yen(r.inc):'',r.excluded||r.kind==='reward'?'num account-green':'num account-blue'),el('td',r.out==null?'未確認':r.out?yen(r.out):'','num account-red'),el('td',r.status,'muted reconcile-cell'));
+  tr.append(el('td',ledgerDate(r.date,r.time,r.notificationReference?r.dateBasis:''),'book-date'),badge,categoryEntryCell(category,'category-cell',undefined,r.editRef,kind,true),memoCell,el('td',r.inc?yen(r.inc):'',r.excluded||r.kind==='reward'?'num account-green':'num account-blue'),el('td',r.out==null?'未確認':r.out?yen(r.out):'','num account-red'),el('td',r.status,'muted reconcile-cell'));
   if(r.edit)bindLedgerEdit(tr,r.edit);else if(r.editRef)bindLedgerEdit(tr,()=>openLedgerRef(r.editRef));
   table.append(tr);
  }
@@ -2680,7 +2685,7 @@ function statementBookTable(book){
   const foot=r.kind==='total'||r.kind==='net',span=foot?bookFooterLabelSpan(book.headers):0;if(foot)tr.append(bookTotalCell(r,book.headers).td);
   r.values.forEach((v,i)=>{if(i<span)return;const h=book.headers[i],numeric=statementMoneyHeaders.has(h),isService=['決済サービス','勘定科目','科目','口座'].includes(h),cls=numeric?'num'+(r.kind==='net'?((v.startsWith('▲')||v.startsWith('−')||h==='出金'||h==='支出'||h==='注文額（参考）')?' account-red':' account-blue'):r.kind==='category'?(['入金','収入'].includes(h)?' account-blue':['出金','支出'].includes(h)?' account-red':''):r.kind==='total'?(h==='合計'?(v.startsWith('▲')?' account-red':' account-blue'):['入金','収入'].includes(h)?' account-blue':['出金','支出','注文額（参考）'].includes(h)?' account-red':''):''):h==='日付'?'book-date':h==='内訳'?'book-memo':h==='勘定科目'||h==='科目'?'category-cell':h==='口座'?'account-cell':h==='店名'||h==='購入サイト'?'store-display-cell':h==='照合'?'reconcile-cell':'';
    const groupKey=h==='勘定科目'?'categoryGroup':h==='日付'||h==='店名'||h==='口座'?'group':'',group=groupKey&&r[groupKey];if(group&&book.rows[ri-1]?.[groupKey]===group)return;
-   const td=withBadgeContext(r.editRef,h==='勘定科目'||h==='科目'?'category:'+v:h,()=>h==='購入サイト'?merchantCell(v,cls):h==='店名'?el('td',v,cls):h==='口座'&&v?ledgerAccountCell(v,cls,r.editRef,r.sourceAccount||v,r):h==='内訳'?(book.title==='購入履歴'?detailCell(v,cls):ledgerDetailCell(v,cls,r)):(h==='勘定科目'||h==='科目')&&v?categoryEntryCell(v,cls,r.categoryLogo,r.editRef,r.kind):isService&&v?el('td',reviewText(displayPaymentLabel(v)),cls):el('td',numeric&&h.includes('残高')?v.replace(/−(?=¥)/g,''):v,cls+(numeric&&h.includes('残高')&&v.startsWith('−')?' negative-balance':'')));
+   const td=withBadgeContext(r.editRef,h==='勘定科目'||h==='科目'?'category:'+v:h,()=>h==='購入サイト'?merchantCell(v,cls):h==='店名'?el('td',v,cls):h==='口座'&&v?ledgerAccountCell(v,cls,r.editRef,r.sourceAccount||v,r):h==='内訳'?(book.title==='購入履歴'?detailCell(v,cls):ledgerDetailCell(v,cls,r)):(h==='勘定科目'||h==='科目')&&v?categoryEntryCell(v,cls,r.categoryLogo,r.editRef,r.kind,book.title.startsWith('電子決済帳')):isService&&v?el('td',reviewText(displayPaymentLabel(v)),cls):el('td',numeric&&h.includes('残高')?v.replace(/−(?=¥)/g,''):v,cls+(numeric&&h.includes('残高')&&v.startsWith('−')?' negative-balance':'')));
    if(group){let end=ri+1;while(book.rows[end]?.[groupKey]===group)end++;td.rowSpan=end-ri}tr.append(td)});if(r.editRef)bindLedgerEdit(tr,()=>openLedgerRef(r.editRef));table.append(tr);
  }
  wrap.append(table);detail.append(wrap);return detail;
