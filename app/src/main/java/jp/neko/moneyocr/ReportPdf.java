@@ -520,7 +520,7 @@ final class ReportPdf {
     }
     private static long supportSpend(SupportMonth r){return Math.max(0,-r.actual);}
     private void comparisonBar(Canvas c,float y,String label,long value,long plot,boolean missing,long hi,int color){
-        float x=M+145,right=W-M-99,w=right-x;
+        float margin=Math.max(145,99),x=M+margin,right=W-M-margin,w=right-x;
         text(c,label,M+8,y+10,11,INK,true,Paint.Align.LEFT);
         fitted(c,missing?"未登録":currency(value),W-M-3,y+10,11,92,color,true,Paint.Align.RIGHT);
         double span=Math.max(1d,hi);
@@ -540,11 +540,11 @@ final class ReportPdf {
         comparisonBar(c,top+47,"実際の収支",r.actual,supportSpend(r),r.actualCount==0,hi,REPORT_RED);
         String ratio=supportRatioText(r);
         boolean within=r.actualCount>0&&supportSpend(r)<=r.life;
-        float ratioW=Math.min(W-2*M-16,measure(ratio,16)+22);
+        float trackCenter=(M+W-M)/2f,ratioW=Math.min(W-2*M-16,measure(ratio,16)+22);
         paint.setColor(within?0xffd8f3d5:MARKER);paint.setStyle(Paint.Style.FILL);
-        c.drawRect(W/2f-ratioW/2,top+68,W/2f+ratioW/2,top+88,paint);
+        c.drawRect(trackCenter-ratioW/2,top+68,trackCenter+ratioW/2,top+88,paint);
         paint.setFakeBoldText(true);
-        fitted(c,ratio,W/2f,top+83,16,ratioW-8,within?0xff155b32:RATIO,true,Paint.Align.CENTER);
+        fitted(c,ratio,trackCenter,top+83,16,ratioW-8,within?0xff155b32:RATIO,true,Paint.Align.CENTER);
         paint.setFakeBoldText(false);
     }
     private void compactCharts(Canvas c){
@@ -900,7 +900,7 @@ final class ReportPdf {
             int span=foot?footerSpan(headers):0;
             for(int i=0;i<n;i++){
                 boolean badge=detailArtwork(item,headers[i]),accountBadge=accountArtwork(item,headers[i]);
-                List<String> l=accountBadge?java.util.Collections.singletonList(""):badge?wrap(item.optString("detailText","（"+vals.getString(i)+"）"),detailTextWidth(widths[i]),BOOK_SIZE):cellLines(headers[i],vals.getString(i),widths[i]-2*CELL_PAD);ll.add(l);
+                List<String> l=accountBadge?java.util.Collections.singletonList(""):badge?wrap(item.optString("detailText","（"+vals.getString(i)+"）"),detailTextWidth(widths[i]),BOOK_SIZE):cellLines(headers[i],headers[i].equals("内訳")?item.optString("detailDisplay",vals.getString(i)):categoryHeader(headers[i])?item.optString("categoryDisplay",vals.getString(i)):vals.getString(i),widths[i]-2*CELL_PAD);ll.add(l);
                 int lineCount=l.size();
                 if(i>=span){
                     float h;
