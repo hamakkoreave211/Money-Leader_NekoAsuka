@@ -23,7 +23,7 @@ assert(store.includes('put("id",id)')&&store.includes('Result.DUPLICATE'));
 assert(!store.includes('put("body"')&&!store.includes('put("text"')&&!store.includes('put("fingerprint"'));
 assert(candidate.includes('BLOCK')&&candidate.includes('matches(BLOCK,text)')&&!candidate.includes('fromText('));
 assert(![host,service,store,candidate].some(x=>x.includes('ACTION_NOTIFICATION_LISTENER_SETTINGS')||x.includes('HttpURLConnection')));
-assert(html.indexOf('!commit(plan.next,false,false)')<html.indexOf('await window.ledgerFiles.receiptAck(plan.ids)'));
+assert(html.indexOf('!commit(plan.next,false,false)')<html.indexOf('await window.ledgerFiles.receiptAck([...plan.ids,...ignoredIds])'));
 assert(html.includes('else automaticReviewTick()},3000)')&&html.includes("document.addEventListener('visibilitychange'"));
 console.log('PASS: consent status, no settings/manual/review screen, opt-in all-app recognition, durable handoff, save before acknowledge, retry and no network');
 

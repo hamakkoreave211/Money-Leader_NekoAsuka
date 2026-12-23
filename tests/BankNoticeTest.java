@@ -8,7 +8,9 @@ public final class BankNoticeTest {
         check(c!=null&&"りそなグループ".equals(c.service)&&"入金".equals(c.event)&&Long.valueOf(1234).equals(c.amount)&&"2026-12-20".equals(c.detailDate),"labelled credit");
         check(c.transactionHash==null&&c.referenceHash==null&&c.productName==null&&c.detailMerchant==null,"reference only");
         c=ReceiptCandidate.fromDeviceNotification(y,"ゆうちょ銀行","ことら送金メッセージ付きの入金がありました。",false);
-        check(c!=null&&"ゆうちょ銀行".equals(c.service)&&"入金".equals(c.event)&&c.amount==null&&c.detailDate==null,"documented yucho alert");
+        check(c==null&&!ReceiptCandidate.eligibleSource(y,true),"archived bank is disabled even with all-app access");
+        c=ReceiptCandidate.fromNotification(y,"ゆうちょ銀行","ことら送金メッセージ付きの入金がありました。");
+        check(c!=null&&"ゆうちょ銀行".equals(c.service)&&"入金".equals(c.event)&&c.amount==null&&c.detailDate==null,"historical parser remains usable");
         check("出金".equals(BankNotice.parse(r,"出金のお知らせ","出金額:500円").event),"debit");
         check(BankNotice.parse(r,"入出金のお知らせ","残高:1000円").amount==null,"neutral alert");
         check(BankNotice.parse(r,"入金のお知らせ","入金額:500円\n入金額:700円").amount==null,"ambiguous amounts");

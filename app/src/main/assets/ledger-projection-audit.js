@@ -118,7 +118,7 @@ function inspectCompact(report){
  if(hasCategoryBook(report))check(CATEGORY_BOOK,()=>verifyCategoryBook(report));
  check('取引帳・最終収支',()=>{
   const books=report.books.slice(1).filter(b=>b.title!==CATEGORY_BOOK),cashElectronic=report.expenseScope==='cash-electronic';
-  expect(report.expenseScope===undefined||cashElectronic,'集計範囲不正');
+  expect(report.expenseScope===undefined||cashElectronic||report.expenseScope==='self-managed','集計範囲不正');
   if(cashElectronic)expect(books.length===3,'現金・電子決済・預金帳が必要');
   const titles=books.length===1?['統合取引帳（現金・預金・電子決済）']:['預金出納帳','現金出納帳','電子決済帳'];
   expect(books.map(b=>b.title).sort().join('|')===titles.sort().join('|'),'帳票構成');

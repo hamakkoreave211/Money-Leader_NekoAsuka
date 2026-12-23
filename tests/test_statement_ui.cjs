@@ -10,7 +10,11 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'ledger-statement-chrome-'));
  const bank=Buffer.from('日付,摘要,金額\n'+Array.from({length:40},(_,i)=>'2026/12/20,テスト'+i+',100').join('\n')).toString('base64');
  const resonaCsv=Buffer.from(require('./resona_mygate_fixture.cjs').text).toString('base64');
- const yucho=Buffer.from('お客さま口座情報\n現在高：,10000\nお客さま口座番号：,非公開\n明細件数：2\n取引日,入出金明細ＩＤ,受入金額（円）,払出金額（円）,詳細１,詳細２,現在（貸付）高,\n20261201,123456,1000,,テスト,,11000,\n20261202,123457,,500,テスト,,10500,').toString('base64');
+ const rf=require('./resona_mygate_fixture.cjs'),rows=rf.rows.map(r=>r.slice());
+ rows[1][19]='テスト';rows[2][19]='テスト';
+ const yucho=Buffer.from(rf.encode(rows)).toString('base64');
+ const nextRows=rows.map(r=>r.slice());nextRows[1][16]='10';nextRows[1][18]='11500';nextRows[1][19]='給与';nextRows[2][16]='11';nextRows[2][18]='11000';nextRows[2][19]='ATM';nextRows[3][18]='11000';
+ const nextCsv=Buffer.from(rf.encode(nextRows)).toString('base64');
  const script=`<script>
  (async()=>{
   const result=document.createElement('pre');result.id='statement-ui-result';document.body.append(result);
@@ -26,7 +30,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(marks.every(x=>x.getBoundingClientRect().width>0),'all pending notices render visibly');
    serviceMenu.value='ICOCA';serviceMenu.onchange();
    check(serviceMenu.value==='PayPay'&&JSON.stringify(state)===statusBefore,'inactive option cannot change selection or data');
-   switchTab('data');state={...state,bankAccounts:[{id:'y',name:'ゆうちょ銀行',opening:0,manager:'自己管理'},{id:'r',name:'りそな銀行',opening:0,manager:'自己管理'}],bankEntries:[]};const before=JSON.stringify(state);
+   switchTab('data');state={...state,bankAccounts:[{id:'y',name:'りそな銀行（テスト）',opening:0,manager:'自己管理'},{id:'archive',name:'ゆうちょ銀行',opening:250,manager:'社協管理'},{id:'r',name:'りそな銀行',opening:0,manager:'自己管理'}],bankEntries:[]};const before=JSON.stringify(state);
    await Promise.resolve();await Promise.resolve();
    window.ledgerFiles.reconciliationSelfTest=async()=>({verified:true,checks:30});
    await reconcileCoreTest();
@@ -36,7 +40,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    await reconcileCoreTest();check($('reconcileCoreStatus').textContent.includes('動作確認失敗'),'Rust failed result visible');
    check(JSON.stringify(state)===before,'Rust failure does not change ledger');
    const connection=$('connectionSource');
-   check([...connection.options].map(x=>x.value).join(',')==='resona,yucho,gmail,yahoomail','one four-option connection menu');
+   check([...connection.options].map(x=>x.value).join(',')==='resona,gmail,yahoomail','one three-option connection menu');
    check(!$('gmailRecognitionPanel').hidden&&$('yahooRecognitionPanel').hidden,'Gmail default only');
    connection.value='yahoomail';connection.onchange();
    check($('gmailRecognitionPanel').hidden&&!$('yahooRecognitionPanel').hidden,'Yahoo only');
@@ -79,10 +83,13 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    await $('logoHandoff').onclick();
    check(handoffs.length===2&&handoffs.every(x=>x[1]===catUrl.value)&&handoffs[0][0]==='category'&&handoffs[1][0]==='logo','old category/logo route and target retained');
    catUrl.value=oldCatUrl;$('saveCategoryChatTarget').click();mainUrl.value=oldMainUrl;$('saveChatTarget').click();
-   check(pageIds.join(',')==='home,bank,categories,daily,paidy,data,settings','PDF aligned navigation order');
-   switchTab('bank');check(!$('bank').textContent.includes('管理主体別資産')&&!$('bank').textContent.includes('銀行通知・照合候補'),'bank ledger only');
+   check(pageIds.join(',')==='home,bank,cashManagement,categories,daily,paidy,data,settings','PDF aligned navigation order');
+   switchTab('bank');check(!$('bank').textContent.includes('自己管理資産')&&!$('bank').textContent.includes('銀行通知・照合候補'),'bank ledger only');
+   switchTab('cashManagement');check($('pageTitle').textContent==='Cash Management'&&$('cashManagement').textContent.includes('手持ち現金残高')&&$('cashManagement').textContent.includes('生活費受取合計')&&!!$('cashCountAmount'),'cash management page and cash count input');
+   $('cashCountAmount').value='123';$('cashCountAmount').oninput();check($('cashManagement').textContent.includes('台帳との差額'),'cash count preview is read-only');
+   check(!bankBalances(state,'2026-12-31').has('archive'),'archived account excluded');
    switchTab('categories');$('categoryManager').open=true;
-   check($('pageTitle').textContent==='Assets & Accounts'&&$('managedAssetsHost').textContent.includes('管理主体別資産')&&$('categories').contains($('categoryManager'))&&$('summary').textContent.includes('勘定科目別入出金'),'assets and category management unified');
+   check($('pageTitle').textContent==='Assets & Accounts'&&$('managedAssetsHost').textContent.includes('自己管理資産')&&$('categories').contains($('categoryManager'))&&$('summary').textContent.includes('勘定科目別入出金'),'assets and category management unified');
    check(JSON.stringify(state)===before,'page rearrangement does not change state');
    switchTab('daily');check($('daily').contains($('ledger'))&&pageIds[pageIds.indexOf('paidy')-1]==='daily'&&!pageIds.includes('purchases'),'combined daily page immediately before Payments');
    check($('daily').querySelectorAll('table').length===1&&!document.getElementById('purchases'),'Daily Transactions contains only the cash book');
@@ -156,10 +163,11 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check($('statementPreview').querySelectorAll('tr').length===11,'bank remainder');
    check(JSON.stringify(state)===before,'bank mutated state');
    check(typeof window.LedgerBankImport==='object','bank parser not loaded');
-   select.value='yucho';select.onchange();
-   window.ledgerFiles.statement=async kind=>{check(kind==='csv','Yucho route');return [{kind:'csv',data:${JSON.stringify(yucho)}},{kind:'csv',data:${JSON.stringify(yucho)}}]};
+   check(![...select.options].some(x=>x.value==='yucho'),'archived bank unavailable');
+   select.value='resona';select.onchange();
+   window.ledgerFiles.statement=async kind=>{check(kind==='csv','Resona route');return [{kind:'csv',data:${JSON.stringify(yucho)}},{kind:'csv',data:${JSON.stringify(yucho)}}]};
    await chooseStatement('csv');
-   check($('statementPreview').textContent.includes('ゆうちょ銀行 公式明細'),'Yucho dedicated preview');
+   check($('statementPreview').textContent.includes('りそな銀行 公式明細'),'Yucho dedicated preview');
    check($('statementPreview').textContent.includes('取引後残高の連続性：一致'),'Yucho balance check');
    check($('statementPreview').textContent.includes('重複除外 2件'),'Yucho overlap');
    check(JSON.stringify(state)===before,'Yucho preview mutated state');
@@ -177,10 +185,11 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check([...$('statementPreview').querySelectorAll('button')].some(b=>b.textContent==='一括取り込み'),'Resona CSV registration');
    check(!$('statementPreview').textContent.includes('PDF全体'),'CSV has no PDF warning');
    check(JSON.stringify(state)===before,'Resona CSV preview mutated state');
-   check([...select.options].map(o=>o.value).join(',')==='resona,yucho,paidy,amazon,paypay,googleplay,merpay,ubereats','one eight-service statement menu');
+   check([...select.options].map(o=>o.value).join(',')==='resona,paidy,amazon,paypay,googleplay,merpay,ubereats','one seven-service statement menu');
    check(JSON.stringify(state)===before,'source migration did not alter historical data');
-   select.value='yucho';select.onchange();window.ledgerFiles.statement=async()=>[{kind:'csv',data:${JSON.stringify(yucho)}},{kind:'csv',data:${JSON.stringify(yucho)}}];
+   select.value='resona';select.onchange();window.ledgerFiles.statement=async()=>[{kind:'csv',data:${JSON.stringify(yucho)}},{kind:'csv',data:${JSON.stringify(yucho)}}];
    await chooseStatement('csv');
+   const setAccount=id=>{const input=$('statementPreview').querySelector('select');input.value=id;input.onchange()};setAccount('y');
    const bulkButton=()=>[...$('statementPreview').querySelectorAll('button')].find(x=>x.textContent==='一括取り込み');
    check($('statementPreview').querySelectorAll('select').length===1,'only account select');
    const oldRevision=dataRevision(state);window.confirm=()=>true;
@@ -191,7 +200,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    const beforeClassify=JSON.stringify(state.bankAccounts),originalFacts=state.bankEntries.map(x=>[x.id,x.date,x.kind,x.amount,x.accountId,x.passbookBalance,x.documentEvidence]);
    const acc=accounting(state,'2026-12');
    check(acc.totals.income.get('その他')===1000&&acc.totals.expense.get('その他')===500,'other income and expense');
-   check(statementData(state,'2026-12').income===1000&&statementData(state,'2026-12').expense===0,'PDF excludes bank expense');
+   check(statementData(state,'2026-12').income===1000&&statementData(state,'2026-12').expense===500,'PDF includes personal bank expense');
    switchTab('bank');bankSelected='y';bankMonth='2026-12';renderBank();
    $('bank').querySelector('tr[aria-label="取引を編集"] td').click();
    let d=document.querySelector('dialog[open]');check(!!d,'bank cell editor');
@@ -279,7 +288,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
     check(totals.income.get('給与')===1000&&!totals.income.get('その他'),'income moved once '+period);
     check(totals.expense.get('食料品')===500&&!totals.expense.get('その他'),'expense moved once '+period);
    }
-   const report=statementData(state,'2026-12');check(report.net===1000&&!report.expenseRows.some(r=>r.name==='食料品'),'PDF bank expense excluded from summary');
+   const report=statementData(state,'2026-12');check(report.net===500&&report.expenseRows.some(r=>r.name==='食料品'),'PDF bank expense included in summary');
    check(JSON.stringify(state.bankAccounts)===beforeClassify,'account opening and official balances unchanged');
    check(JSON.stringify(state.bankEntries.map(x=>[x.id,x.date,x.kind,x.amount,x.accountId,x.passbookBalance,x.documentEvidence]))===JSON.stringify(originalFacts),'original bank facts and ids unchanged');
    const legacy={...state,bankEntries:state.bankEntries.map(e=>({...e,category:e.kind==='income'?'未分類（要確認）':'その他（未確認）'}))};
@@ -288,18 +297,18 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(accounting(state,'2026-12').rows.some(x=>x.transfer&&x.kind==='income'&&x.amount===500),'cash transfer mirror');
    check(statementData(state,'2026-12').expense===0,'report reclassified');
    check(dataRevision(state)===oldRevision+1,'edit does not increase P');
-   switchTab('data');select.value='yucho';select.onchange();
-   await chooseStatement('csv');check(bulkButton().disabled,'duplicate cannot be re-added');
+   switchTab('data');select.value='resona';select.onchange();
+   await chooseStatement('csv');setAccount('y');check(bulkButton().disabled,'duplicate cannot be re-added');
    check(dataRevision(state)===oldRevision+1,'repeat preview P unchanged');
-   const autoCsv=${JSON.stringify(Buffer.from(Buffer.from(yucho,'base64').toString().replace('20261201,123456,1000,,テスト,,11000','20261210,223456,1000,,給与,,11500').replace('20261202,123457,,500,テスト,,10500','20261211,223457,,500,ATM,,11000')).toString('base64'))};
-   window.ledgerFiles.statement=async()=>({kind:'csv',data:autoCsv});await chooseStatement('csv');
+   const autoCsv=${JSON.stringify(nextCsv)};
+   window.ledgerFiles.statement=async()=>({kind:'csv',data:autoCsv});await chooseStatement('csv');setAccount('y');
    check($('statementPreview').querySelectorAll('select').length===1,'no manual per-row selectors');
    bulkButton().click();
    check(state.bankEntries.length===4&&dataRevision(state)===oldRevision+2,'one P increment for automatic batch');
    check(state.bankEntries.some(e=>e.date==='2026-12-11'&&e.category==='現金振替'),'ATM classified automatically');
    select.value='resona';select.onchange();
    window.ledgerFiles.statement=async()=>({kind:'csv',data:${JSON.stringify(resonaCsv)}});
-   await chooseStatement('csv');bulkButton().click();
+   await chooseStatement('csv');setAccount('r');bulkButton().click();
    check(bankBalances(state,'2026-12-31').get('r')===10500,'Resona balance reflected');
    check(bankBalances(state,'2026-12-31').get('y')===11000,'Yucho balance preserved');
    check(dataRevision(state)===oldRevision+3,'one P for Resona');

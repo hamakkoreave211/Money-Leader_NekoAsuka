@@ -13,9 +13,9 @@ public final class OfficialConnectionsTest {
                 require("https".equals(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null);
             }
         }
-        require(ids.equals(new HashSet<>(java.util.Arrays.asList("resona","yucho","gmail","yahoomail")))&&count==4);
+        require(ids.equals(new HashSet<>(java.util.Arrays.asList("resona","gmail","yahoomail")))&&count==3);
         require(OfficialConnections.find("resona").url.startsWith("https://ib.resonabank.co.jp/"));
-        require(OfficialConnections.find("yucho").url.startsWith("https://direct3.jp-bank.japanpost.jp/"));
+        require(OfficialConnections.find("yucho")==null);
         require(!OfficialConnections.openable(OfficialConnections.find("https://arbitrary.invalid")));
         require(!OfficialConnections.openable(OfficialConnections.find("tagarts")));
         require(AutoSyncPolicy.authorizedApiCount()==0&&AutoSyncPolicy.DEFAULT_MINUTES==60);

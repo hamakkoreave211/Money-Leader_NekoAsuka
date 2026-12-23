@@ -65,7 +65,7 @@ final class ReceiptCandidate {
     static boolean activeSource(String pkg){return SOURCES.containsKey(pkg);}
     static boolean validPackage(String pkg){return pkg!=null&&pkg.length()<=200&&pkg.matches("[A-Za-z][A-Za-z0-9_]*(?:[.][A-Za-z][A-Za-z0-9_]*)+");}
     static boolean eligibleSource(String pkg,boolean allApps){
-        return validPackage(pkg)&&(activeSource(pkg)||allApps);
+        return validPackage(pkg)&&!BankNotice.YUCHO.equals(pkg)&&(activeSource(pkg)||allApps);
     }
     // Unknown applications: exact transaction-like TITLE plus labelled amount.
     // Never interpret arbitrary conversation content, links or authentication codes.

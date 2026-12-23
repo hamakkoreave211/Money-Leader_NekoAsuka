@@ -199,7 +199,7 @@ final class ReportPdf {
     }
     final String month, endMonth, period, fromDate, toDate;
     final long income, expense, orderAmount, held;
-    final boolean compact, cashElectronicExpense;
+    final boolean compact, cashElectronicExpense, selfManagedExpense;
     final long planWeekly,planWeeks,planTotal,planLife,planHair,planCount,planActual,planActualCount;
     final String planSummary;
     static final class SupportMonth {
@@ -233,6 +233,7 @@ final class ReportPdf {
         orderAmount=amount(data,"orders");held=amount(data,"held");
         compact="compact-v105".equals(data.optString("layout"));
         cashElectronicExpense="cash-electronic".equals(data.optString("expenseScope"));
+        selfManagedExpense="self-managed".equals(data.optString("expenseScope"));
         JSONObject plan=compact?data.getJSONObject("plan"):null;
         planWeekly=compact?amount(plan,"weekly"):0;planWeeks=compact?amount(plan,"weeks"):0;
         planTotal=compact?amount(plan,"total"):0;planLife=compact?amount(plan,"life"):0;planHair=compact?amount(plan,"hair"):0;planCount=compact?amount(plan,"count"):0;
@@ -583,7 +584,7 @@ final class ReportPdf {
         supportComparison(c,548,chosen,Math.max(chosen.life,supportSpend(chosen)),selectedSupport!=null?selectedSupportLabel:null);
         text(c,"生活費予定は実績に加算しません。",M+8,651,10,INK,false,Paint.Align.LEFT);
         line(c,M,669,W-M,669,RULE,.65f);
-        fitted(c,cashElectronicExpense?"支出：現金・電子決済のみ／預金出金・振替・ポイント獲得・重複・参考・予定：集計外":"振替・重複・参考・予定：集計外",M,690,10,W-2*M,INK,false,Paint.Align.LEFT);
+        fitted(c,cashElectronicExpense?"支出：現金・電子決済のみ／預金出金・振替・ポイント獲得・重複・参考・予定：集計外":selfManagedExpense?"自己管理の預金・現金・電子決済のみ／社協管理口座・振替・還元・重複・参考・予定：集計外":"振替・重複・参考・予定：集計外",M,690,10,W-2*M,INK,false,Paint.Align.LEFT);
         if(held>0)fitted(c,"PayPay重複候補・計上保留： "+held+"件",M,709,10,W-2*M,INK,false,Paint.Align.LEFT);
     }
     private int writeSupportMonths(PdfDocument pdf,int number){
