@@ -653,6 +653,7 @@ final class ReportPdf {
         if(kind.equals("net"))return numeric(header)?(value.startsWith("▲")||value.startsWith("−")||outflow(header)?RED:BLUE):INK;
         if(kind.equals("total"))return header.equals("合計")?(value.startsWith("▲")?RED:BLUE):inflow(header)?BLUE:outflow(header)?RED:INK;
         if(kind.equals("reward"))return GREEN;
+        if(kind.equals("category"))return inflow(header)?BLUE:outflow(header)?RED:INK;
         if(kind.equals("income"))return BLUE;
         if(kind.equals("expense"))return RED;
         return INK;
@@ -976,8 +977,10 @@ final class ReportPdf {
                 JSONObject balance=null;int bank=-1,balanceIndex=-1;
                 for(int i=0;i<books.length();i++){JSONObject b=books.getJSONObject(i);if(b.optString("title").equals("預金残高")){balance=b;balanceIndex=i;}else if(b.optString("title").equals("預金出納帳"))bank=i;}
                 if(balance!=null&&bank>=0&&balance.getJSONArray("rows").length()<=12){
-                    number=writeBook(pdf,books.getJSONObject(bank),number,balance);
-                    for(int i=0;i<books.length();i++)if(i!=bank&&i!=balanceIndex)number=writeBook(pdf,books.getJSONObject(i),number);
+                    for(int i=0;i<books.length();i++){
+                        if(i==balanceIndex)continue;
+                        number=i==bank?writeBook(pdf,books.getJSONObject(i),number,balance):writeBook(pdf,books.getJSONObject(i),number);
+                    }
                 }else for(int i=0;i<books.length();i++)number=writeBook(pdf,books.getJSONObject(i),number);
                 pdf.writeTo(out);return;
             }

@@ -26,7 +26,7 @@ const reply=v=>native.onmessage({data:JSON.stringify({id:outgoing.id,...v})});
  const statement=java.slice(java.indexOf('private void startStatement('),java.indexOf('private void startRestore('));
  assert(!statement.includes('BankPdf'));assert(!statement.includes('bankpdf'));assert(!statement.includes('pick.setType("application/pdf")'));assert(statement.includes('%PDF-'));
  assert(!html.includes("button('PDF明細を選択'"));assert(html.includes("addPdfAction('PDF保存（全帳簿を含む）'"));
- assert.match(html,/id="chatHandoff"[^>]*>Chat GPT連携/);
+ assert.match(html,/id="chatHandoff"[^>]*>ChatGPT連携/);
  assert.match(html,/入力欄を確認し、空の場合だけ貼り付けて送信してください/);
  assert.match(html,/依頼文をコピーしました。ChatGPTに貼り付けて送信してください/);
  assert.match(java,/case "syncKick":[\s\S]*?GmailConnector.silent\(this,false,null\)/);

@@ -64,12 +64,21 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
 
    check(JSON.stringify(state)===before,'connection display is read-only');
    // Exercise the real category manager and its multi-logo editor.
-   const importStyle=getComputedStyle($('importChat')),importCardPadding=importStyle.padding,importCardBorder=importStyle.borderTopWidth;
+   check($('data').contains($('bankNoticeHost'))&&$('bankNoticeHost').textContent.includes('銀行通知・照合候補'),'bank notice review moved to Import');
+   check($('importChat').contains($('categoryChat'))&&$('data').contains($('categoryChat'))&&!$('categories').contains($('categoryChat')),'category link consolidated in Import');
+   const catUrl=$('categoryChatUrl'),oldCatUrl=catUrl.value,mainUrl=$('chatTargetUrl'),oldMainUrl=mainUrl.value;
+   mainUrl.value='https://chatgpt.com/c/11111111-1111-1111-1111-111111111111';$('saveChatTarget').click();
+   catUrl.value='https://chatgpt.com/c/12345678-1234-1234-1234-123456789abc';$('saveCategoryChatTarget').click();
+   check(localStorage.getItem(CATEGORY_CHAT_KEY)===catUrl.value&&localStorage.getItem(CHAT_TARGET_KEY)===mainUrl.value&&$('categoryChatStatus').textContent.includes('保存'),'both URLs independently preserved');
+   const handoffs=[];window.ledgerFiles.categoryHandoff=async target=>{handoffs.push(['category',target]);return 'target_clipboard'};window.ledgerFiles.logoHandoff=async target=>{handoffs.push(['logo',target]);return 'target_clipboard'};
+   await $('categoryHandoff').onclick();await $('logoHandoff').onclick();
+   check(handoffs.length===2&&handoffs.every(x=>x[1]===catUrl.value)&&handoffs[0][0]==='category'&&handoffs[1][0]==='logo','old category/logo route and target retained');
+   catUrl.value=oldCatUrl;$('saveCategoryChatTarget').click();mainUrl.value=oldMainUrl;$('saveChatTarget').click();
+   check(pageIds.join(',')==='home,bank,categories,daily,paidy,data,settings','PDF aligned navigation order');
+   switchTab('bank');check(!$('bank').textContent.includes('管理主体別資産')&&!$('bank').textContent.includes('銀行通知・照合候補'),'bank ledger only');
    switchTab('categories');$('categoryManager').open=true;
-   check(getComputedStyle($('categoryChat')).padding===importCardPadding&&getComputedStyle($('categoryChat')).borderTopWidth===importCardBorder,'Category link uses Import card layout');
-   const catUrl=$('categoryChatUrl'),oldCatUrl=catUrl.value;catUrl.value='https://chatgpt.com/c/12345678-1234-1234-1234-123456789abc';$('saveCategoryChatTarget').click();
-   check(localStorage.getItem(CATEGORY_CHAT_KEY)===catUrl.value&&$('categoryChatStatus').textContent.includes('保存'),'category URL saved independently');
-   catUrl.value=oldCatUrl;$('saveCategoryChatTarget').click();
+   check($('pageTitle').textContent==='Assets & Accounts'&&$('managedAssetsHost').textContent.includes('管理主体別資産')&&$('categories').contains($('categoryManager'))&&$('summary').textContent.includes('勘定科目別入出金'),'assets and category management unified');
+   check(JSON.stringify(state)===before,'page rearrangement does not change state');
    switchTab('daily');check($('daily').contains($('ledger'))&&pageIds[pageIds.indexOf('paidy')-1]==='daily'&&!pageIds.includes('purchases'),'combined daily page immediately before Payments');
    check($('daily').querySelectorAll('table').length===1&&!document.getElementById('purchases'),'Daily Transactions contains only the cash book');
    switchTab('paidy');check(!!$('paymentPurchaseHistory')&&$('paidy').contains($('paymentPurchaseHistory')),'purchase references moved to Payments');
@@ -216,7 +225,10 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check($('reportOverview').querySelectorAll('.statement-pie').length===1&&!$('report').querySelector('#reportBalance'),'one balance donut');
    check([...$('reportOverview').querySelectorAll('.report-kpi-line strong')].every(x=>parseFloat(getComputedStyle(x).borderTopWidth)===0&&parseFloat(getComputedStyle(x).getPropertyValue('-webkit-text-stroke-width'))>=.5&&parseInt(getComputedStyle(x).fontWeight)>=900),'bold unframed KPI amounts');
    const ratio=support.querySelector('.support-ratio');check(ratio&&ratio.textContent.includes('未登録')&&parseFloat(getComputedStyle(ratio).borderTopWidth)===0&&getComputedStyle(ratio).backgroundColor==='rgb(255, 241, 118)'&&ratio.textContent.startsWith('収支割合'),'missing ratio highlighted without zero');
-   const sample=statementRange(state,'2026-12-01','2026-12-31');sample.plan={...sample.plan,life:14000,total:14000,count:1,actual:11200,actualCount:1,items:[{category:'生活費',amount:14000}]};
+   const reportBooks=[...$('report').querySelectorAll('.statement-book')];
+   check(reportBooks.map(b=>b.querySelector('summary').textContent).join('|')==='預金残高|預金出納帳|勘定科目別入出金帳|現金出納帳|電子決済帳','screen projection order');
+   check(reportBooks[2].querySelector('tr:nth-child(2) .account-blue')&&reportBooks[2].querySelector('tr:nth-child(2) .account-red'),'separate category receipt/spending colors');
+   const sample=statementRange(state,'2026-12-01','2026-12-31');check(sample.books.map(b=>b.title).join('|')==='預金残高|預金出納帳|勘定科目別入出金帳|現金出納帳|電子決済帳','PDF book order');check(sample.books[2].rows.at(-2).values[1]===yen(sample.income)&&sample.books[2].rows.at(-2).values[2]===yen(sample.expense),'PDF category totals match report');sample.plan={...sample.plan,life:14000,total:14000,count:1,actual:11200,actualCount:1,items:[{category:'生活費',amount:14000}]};
    const sampleChart=supportChart({life:14000,actual:-11200,count:1,actualCount:1,start:'2026-12-09',end:'2026-12-22',days:14,through:'2026-12-22'},'設定生活費と実際の収支');$('report').append(sampleChart);
    check(sampleChart.querySelector('.support-ratio strong').textContent==='80.0%'&&sampleChart.querySelector('.support-ratio').classList.contains('within')&&getComputedStyle(sampleChart.querySelector('.support-ratio')).backgroundColor==='rgb(216, 243, 213)','within-budget ratio');
    const overChart=supportChart({life:14000,actual:-30033,count:1,actualCount:1,start:'2026-12-09',end:'2026-12-22',days:14,through:'2026-12-22'});$('report').append(overChart);check(overChart.querySelector('.support-ratio').textContent.includes('収支割合（予算超過）+214.5%')&&getComputedStyle(overChart.querySelector('.support-ratio')).backgroundColor==='rgb(255, 241, 118)','over-budget ratio');overChart.remove();

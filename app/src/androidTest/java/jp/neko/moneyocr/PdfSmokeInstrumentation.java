@@ -143,11 +143,19 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
                 .put("plan",new JSONObject().put("weekly",7000).put("weeks",2).put("total",8500).put("life",7000).put("hair",1000).put("count",1).put("actual",-3200).put("actualCount",1).put("items",new JSONArray().put(new JSONObject().put("category","生活費").put("amount",7000)).put(new JSONObject().put("category","散髪代").put("amount",1000)).put(new JSONObject().put("category","交通費").put("amount",500))))
                 .put("monthlyComparison",new JSONArray().put(new JSONObject().put("month","2026-11").put("income",0).put("expense",50).put("net",-50).put("life",0).put("count",0))
                     .put(new JSONObject().put("month","2026-12").put("income",1000).put("expense",200).put("net",800).put("life",7000).put("count",1).put("actual",-3200).put("actualCount",1)));
+            JSONObject balance138=new JSONObject("{\"title\":\"預金残高\",\"headers\":[\"口座\",\"金額\"],\"rows\":[{\"kind\":\"balance\",\"values\":[\"試験口座\",\"¥1,000\"]}]}");
+            JSONObject bank138=new JSONObject("{\"title\":\"預金出納帳\",\"note\":\"BANK138\",\"headers\":[\"日付\",\"口座\",\"勘定科目\",\"内訳\",\"収入\",\"支出\"],\"rows\":[{\"kind\":\"income\",\"values\":[\"12月1日\",\"試験口座\",\"給与\",\"検証用\",\"¥1,000\",\"\"]},{\"kind\":\"total\",\"values\":[\"\",\"\",\"\",\"入出金合計\",\"¥1,000\",\"¥0\"]},{\"kind\":\"net\",\"values\":[\"\",\"\",\"\",\"最終収支\",\"¥1,000\",\"\"]}]}");
+            JSONObject category138=new JSONObject("{\"title\":\"勘定科目別入出金帳\",\"note\":\"CATEGORY138\",\"headers\":[\"勘定科目\",\"入金\",\"出金\"],\"rows\":[{\"kind\":\"category\",\"values\":[\"給与\",\"¥1,000\",\"¥0\"]},{\"kind\":\"category\",\"values\":[\"鉄道模型\",\"¥0\",\"¥250\"]},{\"kind\":\"total\",\"values\":[\"入出金合計\",\"¥1,000\",\"¥250\"]},{\"kind\":\"net\",\"values\":[\"最終収支\",\"¥750\",\"\"]}]}");
+            compact.put("categoryBookVersion",1).put("books",new JSONArray().put(balance138).put(bank138).put(category138).put(data.getJSONArray("books").getJSONObject(0)));
             File compactFile=PdfExport.create(context);
             try{
                 try(FileOutputStream out=new FileOutputStream(compactFile)){ReportPdf.parse(compact.toString(),context.getAssets()).write(out);out.flush();out.getFD().sync();}
                 PdfExport.verify(compactFile);
-                try(PdfRenderer pdf=PdfExport.open(compactFile)){check(pdf.getPageCount()>=3,"compact aggregate, signed monthly chart and books");}
+                try(PdfRenderer pdf=PdfExport.open(compactFile)){check(pdf.getPageCount()>=5,"compact aggregate, signed monthly chart, bank and category books");}
+                try(com.tom_roush.pdfbox.pdmodel.PDDocument doc=com.tom_roush.pdfbox.pdmodel.PDDocument.load(compactFile)){
+                    String extracted=new com.tom_roush.pdfbox.text.PDFTextStripper().getText(doc).replaceAll("\\s+","");
+                    check(extracted.indexOf("BANK138")>=0&&extracted.indexOf("CATEGORY138")>extracted.indexOf("BANK138"),"PDF order: bank before category");
+                }
                 compact.getJSONArray("monthlyComparison").getJSONObject(0).put("net",0);
                 boolean rejectedChart=false;try{ReportPdf.parse(compact.toString(),context.getAssets());}catch(org.json.JSONException expected){rejectedChart=true;}
                 check(rejectedChart,"inconsistent chart rejected");

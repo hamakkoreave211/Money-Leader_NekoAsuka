@@ -16,9 +16,33 @@ function checkNetFields(row,i,e,net,plainNegative=false){
  const ok=net<0?zero(v[i])&&(plainNegative?footerAmount(v[e])===-net:signedNet(v[e])===net):zero(v[e])&&footerAmount(v[i])===net;
  if(!ok)throw Error('最終収支の差異');
 }
+const CATEGORY_BOOK='勘定科目別入出金帳';
+function hasCategoryBook(report){return report.categoryBookVersion!==undefined||report.books.some(b=>b.title===CATEGORY_BOOK)}
+function verifyCategoryBook(report){
+ if(report.categoryBookVersion!==undefined&&report.categoryBookVersion!==1)throw Error('帳票形式');
+ const indexes=report.books.map((b,i)=>b.title===CATEGORY_BOOK?i:-1).filter(i=>i>=0);
+ const lastBank=report.books.reduce((n,b,i)=>b.title.startsWith('預金出納帳')?i:n,-1);
+ if(indexes.length!==1||lastBank<0||indexes[0]!==lastBank+1)throw Error('預金出納帳の直後に勘定科目別入出金帳が必要');
+ const b=report.books[indexes[0]],rows=b.rows;
+ if(b.headers.join('|')!=='勘定科目|入金|出金'||!Array.isArray(rows)||rows.length<2)throw Error('列数不一致');
+ const expected=(rs)=>{const m=new Map();for(const r of rs){if(!Number.isSafeInteger(r.amount)||r.amount<0)throw Error('金額不正');if(r.amount)m.set(r.name,(m.get(r.name)||0)+r.amount)}return m};
+ const groups=[new Map(),new Map()],add=(m,k,v)=>{if(v){const n=(m.get(k)||0)+v;if(!Number.isSafeInteger(n))throw Error('金額上限');m.set(k,n)}},same=(a,b)=>a.size===b.size&&[...a].every(([k,v])=>b.get(k)===v);
+ for(const r of rows.slice(0,-2)){
+  if(!Array.isArray(r.values)||r.values.length!==3||typeof r.values[0]!=='string'||!r.values[0].trim())throw Error('明細形式');
+  const v=r.values,inc=footerAmount(v[1]),exp=footerAmount(v[2]);
+  if(r.kind==='reward'){if(r.excluded!==true||!v[0].endsWith('（収支対象外）'))throw Error('収支対象外表示');continue}
+  if(r.kind!=='category'||r.excluded)throw Error('科目行形式');
+  add(groups[0],v[0],inc);add(groups[1],v[0],exp);
+ }
+ if(!same(groups[0],expected(report.incomeRows))||!same(groups[1],expected(report.expenseRows)))throw Error('科目別入出金と収支集計の差異');
+ const t=rows.at(-2),n=rows.at(-1);
+ if(t.kind!=='total'||n.kind!=='net'||t.values.length!==3||n.values.length!==3||footerAmount(t.values[1])!==report.income||footerAmount(t.values[2])!==report.expense)throw Error('入出金合計の差異');
+ checkNetFields(n,1,2,report.income-report.expense);
+}
 function inspect(report){
  const failures=[],checks=[];
  if(!report||!Array.isArray(report.books))throw Error('帳票未生成');
+ if(hasCategoryBook(report))try{verifyCategoryBook(report);checks.push(CATEGORY_BOOK)}catch(e){failures.push(CATEGORY_BOOK+'：'+e.message)}
  for(const prefix of TYPES){
   const books=report.books.filter(b=>b.title.startsWith(prefix));
   if(!books.length){failures.push(prefix+'：未生成');continue}
@@ -87,12 +111,13 @@ function inspectCompact(report){
   if(p.actualCount!==undefined)expect(p.actualCount===sum(rows,'actualCount')&&p.actual===rows.reduce((n,r)=>n+r.actual,0));
  });
  check('預金残高',()=>{
-  expect([2,4].includes(report.books.length)&&report.books[0].title==='預金残高','帳票構成');
+  expect([2,4].includes(report.books.filter(b=>b.title!==CATEGORY_BOOK).length)&&report.books[0].title==='預金残高','帳票構成');
   const b=report.books[0];expect(b.headers.join('|')==='口座|金額','列数不一致');
   for(const r of b.rows){expect(r.kind==='balance'&&r.values.length===2&&typeof r.values[0]==='string','残高明細形式');const v=r.values[1];money(v.startsWith('−')?v.slice(1):v)}
  });
+ if(hasCategoryBook(report))check(CATEGORY_BOOK,()=>verifyCategoryBook(report));
  check('取引帳・最終収支',()=>{
-  const books=report.books.slice(1),cashElectronic=report.expenseScope==='cash-electronic';
+  const books=report.books.slice(1).filter(b=>b.title!==CATEGORY_BOOK),cashElectronic=report.expenseScope==='cash-electronic';
   expect(report.expenseScope===undefined||cashElectronic,'集計範囲不正');
   if(cashElectronic)expect(books.length===3,'現金・電子決済・預金帳が必要');
   const titles=books.length===1?['統合取引帳（現金・預金・電子決済）']:['預金出納帳','現金出納帳','電子決済帳'];
