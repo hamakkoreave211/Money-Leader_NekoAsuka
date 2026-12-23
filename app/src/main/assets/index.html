@@ -745,7 +745,15 @@ body,button,input,select,textarea,option,dialog,dialog pre,code,summary,output{f
 #catManager .category-manager-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 0}
 .category-manager-label{min-width:0;flex:1 1 144px;overflow-wrap:anywhere}
 .category-manager-actions{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;margin-left:auto}
-.category-manager-actions button{font-size:13px;padding:5px 8px}
+.category-manager-actions button{font-size:13px;padding:5px 8px;white-space:nowrap}
+.category-system-group{margin:8px 0;padding:8px 0;border-top:1px solid #d4bd8b}
+.category-system-note{font-size:12px;color:var(--muted);white-space:normal}
+/* Buttons expand or move to the next row rather than splitting short Japanese labels. */
+button{word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
+.row>button,.import-actions>button{flex:1 1 auto;max-width:100%;white-space:normal}
+.cash-action-row{display:flex;flex-wrap:wrap;gap:8px}
+.cash-action-row>button{flex:1 1 auto;max-width:100%;white-space:nowrap;word-break:keep-all;overflow-wrap:normal}
+@media(max-width:355px){.cash-action-row>button{flex-basis:100%}}
 .category-logo-plates{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:4px}
 .category-logo-plates:empty{display:none}
 .category-logo-plates .merchant-plate{margin:0;flex:none}
@@ -1134,12 +1142,22 @@ function editCategoryLogos(kind,name){
   }));
  });
 }
+function managedCategoryNames(s){
+ const configured=s.categories||cats,byKind={income:new Set([...configured.income,SOCIAL_RECEIPT]),expense:new Set(configured.expense)};
+ // Archived bank entries must never make a removed self-managed category reappear.
+ const scoped=personalScope(s);
+ for(const entries of [scoped.entries,scoped.bankEntries||[]])for(const e of entries){
+  byKind[e.kind]?.add(e.category);
+  for(const item of e.items||[])if(item.category)byKind[e.kind]?.add(item.category);
+ }
+ return byKind;
+}
 function renderCats(){
  const root=$('catManager');root.replaceChildren();
- const configured=activeCats(),byKind={income:new Set(configured.income),expense:new Set(configured.expense)};
- for(const entries of [state.entries,state.bankEntries||[]])for(const e of entries)byKind[e.kind]?.add(e.category);
+ const byKind=managedCategoryNames(state);
  for(const kind of ['expense','income']){
-  const names=byKind[kind];
+  const names=byKind[kind],system=el('details',undefined,'category-system-group');
+  system.append(el('summary','システム科目（削除不可）'),el('p','現金振替・口座間振替・生活費受取など、残高・収支計算に必要な科目です。取引や過去帳簿を保護するため削除できません。','category-system-note'));
   root.append(el('h3',kind==='expense'?'支出科目':'収入科目'),button('＋ 科目追加',()=>changeCat(kind)));
   for(const name of names){
    const r=el('div',undefined,'category-manager-row entry'),label=el('div',undefined,'category-manager-label'),actions=el('div',undefined,'category-manager-actions');
@@ -1147,8 +1165,10 @@ function renderCats(){
    label.append(el('strong',name),categoryLogoPlates(categoryLogoBrands(state,kind,name)));
    actions.append(button('ロゴ',()=>editCategoryLogos(kind,name)));
    if(!categoryProtected(name))actions.append(button('編集',()=>changeCat(kind,name)),button('削除',()=>removeCat(kind,name)));
-   r.append(label,actions);root.append(r);
+   else actions.append(el('span','会計処理用','category-system-note'));
+   r.append(label,actions);(categoryProtected(name)?system:root).append(r);
   }
+  if(system.children.length>2)root.append(system);
  }
 }
 
@@ -1383,7 +1403,7 @@ function renderCashManagement(){return withLedgerReadScope(()=>{
  const scoped=personalScope(state),now=today(),balance=cashBalance(scoped),end=accountingEnd(period);
  const cash=chronological(actualCash(scoped,end).filter(e=>e.date.startsWith(period+'-')).concat(cashTransfers(scoped).filter(e=>e.date.startsWith(period+'-'))));
  const received=cash.filter(e=>e.category===SOCIAL_RECEIPT&&e.kind==='income');
- const actions=el('div',undefined,'row');actions.append(button('＋ 社協生活費の受取',()=>registerSocialReceipt()),button('＋ 現金出金',()=>{openEdit(undefined,'expense');$('date').value=now}),button('＋ その他の現金入金',()=>{openEdit(undefined,'income');$('date').value=now}));
+ const actions=el('div',undefined,'cash-action-row');actions.append(button('＋ 社協生活費の受取',()=>registerSocialReceipt()),button('＋ 現金出金',()=>{openEdit(undefined,'expense');$('date').value=now}),button('＋ その他の現金入金',()=>{openEdit(undefined,'income');$('date').value=now}));
  root.replaceChildren(el('h3','現在の手持ち資金'),balanceCard('手持ち現金残高',balance,true),actions,el('p','社協から実際に受け取った生活費を記録します。支援予定は入金に自動計上しません。','muted'),controls,
   balanceCard('生活費受取合計（'+period+'）',sum(received,'income')),pair(cash),balanceCard('期間現金増減',sum(cash,'income')-sum(cash,'expense'),true),
   balanceCard((yearly?'年末':'月末')+'手持ち現金残高',cashBalance(scoped,null,null,end),true));
