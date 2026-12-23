@@ -19,7 +19,14 @@ async function acknowledgement(s,current) {
  A.validate(current);
  const h=s.autoDeltaHistory;
  if(current.kind==='connection')return h?held('stream_reset_or_stale_file'):{status:'acknowledged'};
- if(!h || h.revision<current.revision)return held('waiting_ack');
+ if(!h || h.revision<current.revision){
+  // Do not replace an unacknowledged packet. Diagnose a changed base only
+  // when this backup appears to be its immediate predecessor.
+  const predecessor=h?h.streamId===current.streamId&&h.revision===current.revision-1:current.revision===1;
+  if(predecessor&&(s.dataRevision!==current.baseRevision||await digest(s)!==current.baseHash))
+   return held('pending_base_changed');
+  return held('waiting_ack');
+ }
  if(h.streamId!==current.streamId || h.revision!==current.revision || h.packetHash!==await digest(current))
   return held('acknowledgement_mismatch');
  for(let i=0;i<current.packet.rows.length;i++){
@@ -69,7 +76,28 @@ async function produce(s,current,candidates) {
  if(!plan.changes)return {status:'unchanged',reason:'already_registered'};
  return {status:'ready',revision,changes:plan.changes,raw};
 }
-module.exports={acknowledgement,paypayCandidates,produce};
+// Explicit recovery, never called by the periodic producer. The caller must
+// have stopped the sole publisher and confirmed a newly exported device
+// backup and the pending packet hash. Keep the same revision and evidence;
+// the device still rejects a replacement if the old packet was applied.
+async function rebasePending(s,current,expectedHash) {
+ if(!validBackup(s))return held('invalid_backup');
+ A.validate(current);
+ if(current.kind!=='delta'||expectedHash!==await digest(current))return held('pending_identity_mismatch');
+ const h=s.autoDeltaHistory;
+ if(h?h.streamId!==current.streamId||h.revision!==current.revision-1:current.revision!==1)
+  return held('not_pending_predecessor');
+ if(s.dataRevision<current.baseRevision)return held('older_backup');
+ const baseHash=await digest(s);
+ if(current.baseHash===baseHash&&s.dataRevision===current.baseRevision)return held('base_unchanged');
+ const p={...current,baseRevision:s.dataRevision,baseHash};
+ const raw=JSON.stringify(p);
+ let plan;
+ try{plan=await A.prepare(s,A.parse(raw),p.streamId,webcrypto)}catch(e){return held('candidate_rejected')}
+ if(plan.status!=='ready')return held('candidate_rejected');
+ return {status:'ready',revision:p.revision,changes:plan.changes,raw};
+}
+module.exports={acknowledgement,paypayCandidates,produce,rebasePending};
 async function main(){
  const [backup,current,normalized,out,...csv]=process.argv.slice(2);
  if(!backup||!current||!normalized||!out||csv.length>10)throw Error('Usage: node tools/produce_auto_delta.cjs BACKUP CURRENT_DELTA CANDIDATES NEW_OUTPUT [VERIFIED_PAYPAY_CSV ...]');

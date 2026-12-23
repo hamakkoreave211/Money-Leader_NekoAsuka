@@ -7,6 +7,15 @@ const amount=v=>{
  if(typeof v!=='string'||!/^¥(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(v))throw Error('金額形式');
  const n=Number(v.slice(1).replaceAll(',',''));if(!Number.isSafeInteger(n))throw Error('金額上限');return n;
 };
+// Footer fields must be numeric, not blank or unresolved. Detail fields may
+// be empty for reference records, but totals cannot silently turn into zero.
+const footerAmount=v=>{if(typeof v!=='string'||!v.startsWith('¥'))throw Error('合計金額形式');return amount(v)};
+function signedNet(v){return typeof v==='string'&&v.startsWith('▲')?-footerAmount(v.slice(1)):footerAmount(v)}
+function checkNetFields(row,i,e,net,plainNegative=false){
+ const v=row.values,zero=x=>x===''||x==='¥0';
+ const ok=net<0?zero(v[i])&&(plainNegative?footerAmount(v[e])===-net:signedNet(v[e])===net):zero(v[e])&&footerAmount(v[i])===net;
+ if(!ok)throw Error('最終収支の差異');
+}
 function inspect(report){
  const failures=[],checks=[];
  if(!report||!Array.isArray(report.books))throw Error('帳票未生成');
@@ -22,14 +31,28 @@ function inspect(report){
     if(i<0||e<0||totals.length!==1)throw Error('合計欄不一致');
     const detail=b.rows.filter(r=>!['total','net'].includes(r.kind));
     const income=detail.reduce((n,r)=>n+amount(r.values[i]),0),expense=detail.reduce((n,r)=>n+amount(r.values[e]),0);
-    if(!Number.isSafeInteger(income)||!Number.isSafeInteger(expense)||income!==amount(totals[0].values[i])||expense!==amount(totals[0].values[e]))throw Error('明細と表示合計の差異');
+    if(!Number.isSafeInteger(income)||!Number.isSafeInteger(expense)||income!==footerAmount(totals[0].values[i])||expense!==footerAmount(totals[0].values[e]))throw Error('明細と表示合計の差異');
+    const net=income-expense,subtotal=totals[0],tail=b.rows.slice(b.rows.indexOf(subtotal)+1);
+    if(tail.some(r=>r.kind!=='net')||b.rows.slice(0,b.rows.indexOf(subtotal)).some(r=>r.kind==='net'))throw Error('合計欄の順序');
+    const purchase=b.title.startsWith('購入履歴')&&b.headers.includes('合計');
+    const referenceOrders=b.title==='電子決済帳 — Amazon'||b.title==='電子決済帳 — Paidy';
+    if(purchase){
+     if(tail.length!==0||signedNet(subtotal.values[b.headers.indexOf('合計')])!==net)throw Error('購入履歴（参考）の差額');
+    }else{
+     if(tail.length!==(referenceOrders?2:1))throw Error('最終収支欄不一致');
+     checkNetFields(tail[0],i,e,net,referenceOrders);
+     if(referenceOrders){
+      const j=b.headers.indexOf('注文額（参考）');
+      if(j<0||footerAmount(tail[1].values[i])!==0||footerAmount(tail[1].values[e])!==0||signedNet(tail[1].values[j])!==-footerAmount(subtotal.values[j]))throw Error('注文参考収支の差異');
+     }
+    }
     checks.push(b.title);
    }catch(e){failures.push(b.title+'：'+e.message)}
   }
  }
  try{
   const sum=rows=>rows.reduce((n,r)=>{if(!Number.isSafeInteger(r.amount)||r.amount<0)throw Error('金額不正');return n+r.amount},0);
-  if(!Number.isSafeInteger(report.income)||!Number.isSafeInteger(report.expense)||sum(report.incomeRows)!==report.income||sum(report.expenseRows)!==report.expense||report.net!==report.income-report.expense)throw Error('科目別合計または最終収支の差異');
+  if(!Number.isSafeInteger(report.income)||!Number.isSafeInteger(report.expense)||sum(report.incomeRows)!==report.income||sum(report.expenseRows)!==report.expense||(report.spending!==undefined&&sum(report.spending)!==report.expense)||report.net!==report.income-report.expense)throw Error('科目別合計または最終収支の差異');
   checks.push('収支計算書');
  }catch(e){failures.push('収支計算書：'+e.message)}
  return {checks,failures};

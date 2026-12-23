@@ -31,3 +31,19 @@ for(const change of [
  r=>r.books[0].rows[0].values[1]='不明'
 ]){const r=structuredClone(compact);change(r);assert(A.inspectCompact(r).failures.length>0)}
 console.log('PASS: compact range, negative net, displayed rows, actual/plan separation, and tamper checks');
+const monthlyMutations=[
+ r=>r.books[0].rows.at(-1).values[2]='¥499',
+ r=>r.books[0].rows.at(-1).values[2]='',
+ r=>r.books[0].rows.splice(-1),
+ r=>{const b=r.books[0];b.rows[0].values[2]='';b.rows[3].values[2]='要確認'},
+ r=>{const b=r.books[0];[b.rows[2],b.rows[4]]=[b.rows[4],b.rows[2]]},
+ r=>r.spending=[{amount:499}]
+];
+for(const mutate of monthlyMutations){const r=structuredClone(report);mutate(r);assert(A.inspect(r).failures.length>0)}
+const purchase=structuredClone(report);purchase.books[3]={title:'購入履歴（参考）',headers:['日付','内訳','収入','支出','合計'],rows:[row('expense',['日付','商品','','¥500','¥500']),row('total',['','合計','¥0','¥500','▲¥500'])]};
+assert.deepEqual(A.inspect(purchase).failures,[]);
+purchase.books[3].rows.at(-1).values[4]='¥500';assert(A.inspect(purchase).failures.length);
+const amazon=structuredClone(report);amazon.books[2]={title:'電子決済帳 — Amazon',headers:['日付','内訳','入金','出金','注文額（参考）'],rows:[row('expense',['日付','商品','','¥500','']),row('expense',['日付','注文','','','¥700']),row('total',['','合計','¥0','¥500','¥700']),row('net',['','実支払','¥0','¥500','¥0']),row('net',['','注文参考','¥0','¥0','▲¥700'])]};
+assert.deepEqual(A.inspect(amazon).failures,[]);
+amazon.books[2].rows.at(-1).values[4]='▲¥701';assert(A.inspect(amazon).failures.length);
+console.log('PASS: monthly footer net, zero/unknown guard, footer order, purchase reference and order-reference balance, pie sum');

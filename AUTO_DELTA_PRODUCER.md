@@ -14,3 +14,11 @@ After successful validation, the sole publisher checks both remote file versions
 Gmail/Drive/Mercari connector capability and authorization limit acquisition. Direct bank, wallet, payment and Yahoo Mail API access is not implied. The Android notification route is retained. A source requiring interactive authentication can only be used with the owner present; it is not an unattended login. The producer's orchestration is scheduled separately; its validation stage here is deliberately JS to reuse the exact Android JS validation rules instead of introducing incompatible duplicate rules. The existing Android Rust reconciliation core is unchanged.
 
 Test: `node tests/test_auto_producer.cjs` and `node tests/test_auto_delta.cjs` (synthetic data only).
+
+
+## Explicit recovery of a pending stale-base packet (1.0.134)
+The normal producer returns `pending_base_changed` when a backup at the apparent predecessor checkpoint differs from the pending packet base. This is not an acknowledgement and not permission to overwrite the packet. Stop all publisher runs; obtain a fresh, verified export directly from the owner's current app; verify the current remote packet canonical SHA-256 and that it was not applied. Review any manual entries or import changes and reconcile against the same evidence. Then a local candidate can be prepared:
+```
+node tools/rebase_auto_delta.cjs --confirmed-fresh-backup BACKUP PENDING EXPECTED_CANONICAL_SHA256 NEW_OUTPUT
+```
+This keeps revision, stream, batch ID, rows and evidence unchanged and uses a fresh base digest. Older backups, unexpected revision or stream, identity mismatch, duplicates/conflicts and already applied packets are held. It never writes the existing input or remote file. Review the candidate and recheck actual private file versions, identity, and single-writer conditions before the owner-approved replacement. A device which already applied the original rejects a different packet at the same revision. If uncertain, stop; do not force advancement, reset history, or retry a remote replacement blindly.
