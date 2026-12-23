@@ -18,6 +18,8 @@ final class BankNotice {
     private static final Pattern IN=Pattern.compile("^"+PREFIX+"(?:ご?入金(?:がありました|されました|のお知らせ|通知|完了)|ことら送金メッセージ付きの入金がありました)[。！! ]*$");
     private static final Pattern OUT=Pattern.compile("^"+PREFIX+"(?:ご?出金(?:がありました|されました|のお知らせ|通知|完了)|お引落し(?:がありました|のお知らせ))[。！! ]*$");
     private static final Pattern BOTH=Pattern.compile("^"+PREFIX+"(?:入出金(?:のお知らせ|通知|がありました)|口座の入出金のお知らせ)[。！! ]*$");
+    private static final Pattern IN_LABEL=Pattern.compile("^入金(?:金額|額)\\s*[:：].*$");
+    private static final Pattern OUT_LABEL=Pattern.compile("^(?:出金|引落(?:し)?)(?:金額|額)\\s*[:：].*$");
     private static final Pattern DATE=Pattern.compile("(?m)^\\s*(?:取引日|入金日|出金日|取引日時)\\s*[:：]\\s*(20[0-9]{2})(?:年|[-/])([0-9]{1,2})(?:月|[-/])([0-9]{1,2})日?(?:[ \\t]+[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)?[ \\t]*$");
     static final class Result {
         final String event,date;final Long amount;
@@ -36,6 +38,15 @@ final class BankNotice {
             in|=IN.matcher(v).matches();out|=OUT.matcher(v).matches();generic|=BOTH.matcher(v).matches();
         }
         if(!in&&!out&&!generic)return null;
+        // A recognized generic bank heading may explicitly name the direction
+        // on a separate amount label. Never derive direction from the balance,
+        // a bare amount, or the sign of a balance. Opposite labels are held.
+        if(generic&&!in&&!out){
+            for(String line:text.split("\n")){
+                String v=line.trim();
+                in|=IN_LABEL.matcher(v).matches();out|=OUT_LABEL.matcher(v).matches();
+            }
+        }
         String event=in==out?"要確認":in?"入金":"出金";
         if(in&&out)return new Result("要確認",null,null);
         Long amount=null;String date=null;

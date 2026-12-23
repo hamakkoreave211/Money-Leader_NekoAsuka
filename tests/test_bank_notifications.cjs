@@ -33,3 +33,33 @@ const wrong={...evidence,bankEntries:evidence.bankEntries.map(e=>e.id==='1'?{...
 assert.equal(N.bankReview(wrong).get(r.id).sourceCount,0);
 assert.equal(N.plan(evidence,[r]).posted,0);
 console.log('Bank notice references, matching and write isolation passed');
+// One physical bank movement must not satisfy several references silently.
+const second={...r,id:id('second')},competing=N.plan(base,[r,second]).next;
+const duplicateReview=N.bankReview(competing);
+assert.equal(duplicateReview.get(r.id).status,'ambiguous');
+assert.equal(duplicateReview.get(second.id).competing,1);
+assert.equal(N.bankReview(a.next).get(r.id).status,'candidate');
+assert.equal(N.bankReview(wrong).get(r.id).status,'conflict');
+const singleUnknown=N.plan({...base,bankEntries:base.bankEntries.filter(e=>e.id!=='3')},[unknownDate]).next;
+assert.equal(N.bankReview(singleUnknown).get(unknownDate.id).status,'received-date');
+const missing=N.plan({...base,bankEntries:base.bankEntries.filter(e=>e.id!=='1')},[r]).next;
+assert.equal(N.bankReview(missing).get(r.id).status,'missing');
+const q=N.bankReviewSummary(N.bankReview(missing),missing.notificationRecords,r.service);
+assert.equal(q.missing,1);assert.equal(q.total,1);
+// Split support expense is the original bank movement, never the allocations.
+const original={id:'support',accountId:'y1',date:'2026-12-20',kind:'expense',amount:1500,passbookBalance:9000,documentEvidence:[{source:'bankApp',date:'2026-12-20',kind:'expense',amount:1500,balance:9000,memo:'試験'}]};
+const split=[{...original,amount:1000,supportSource:'support',reconcileOriginal:original,passbookBalance:undefined},{id:'part2',accountId:'y1',date:original.date,kind:'expense',amount:500,supportSource:'support',passbookBalance:9000}];
+const out={...y,id:id('out'),event:'出金',amount:1500,details:{...y.details,date:original.date,dateBasis:'取引日'}};
+const splitState=N.plan({...base,bankEntries:split},[out]).next,beforeSplit=JSON.stringify(splitState);
+const sr=N.bankReview(splitState).get(out.id);assert.equal(sr.status,'candidate');assert.equal(sr.balanceSourceCount,1);
+assert.equal(JSON.stringify(splitState),beforeSplit);
+const bad={...splitState,bankEntries:[split[0],{...split[1],amount:499}]};
+assert.equal(N.bankReview(bad).get(out.id).status,'conflict');
+// Official file preview uses selected bank and period only; receipt data remain intact.
+const combined={source:'yucho',rows:[{date:original.date,kind:original.kind,amount:original.amount,balance:9000,memo:'試験'}]};
+const previewState={...splitState,notificationRecords:[...splitState.notificationRecords,...a.next.notificationRecords]};
+const frozen=JSON.stringify(previewState),review=N.bankStatementReview(combined,previewState,'y1');
+assert.equal(review.get(out.id).status,'candidate');assert.equal(review.size,2);
+assert.equal(review.has(r.id),false);assert.equal(N.bankStatementReview(combined,previewState,'r1').size,0);
+assert.equal(JSON.stringify(previewState),frozen);
+console.log('PASS: bank notification exclusivity, split-original evidence, conflict and missing detection, source-scoped statement preview, no ledger write');

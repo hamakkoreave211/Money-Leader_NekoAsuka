@@ -1,5 +1,5 @@
 /* Private notification ingestion. No raw message persistence, network, or UI actions. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./ledger-paypay.js'):root.LedgerPayPay);if(typeof module==='object'&&module.exports)module.exports=api;else root.LedgerNotifications=api})(globalThis,PayPay=>{
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./ledger-paypay.js'):root.LedgerPayPay,typeof module==='object'&&module.exports?require('./ledger-bank-import.js'):root.LedgerBankImport);if(typeof module==='object'&&module.exports)module.exports=api;else root.LedgerNotifications=api})(globalThis,(PayPay,Bank)=>{
 'use strict';
 const LIMIT=20000,GMAIL_API='Gmail API（取引メール）',YAHOO_SCREEN='Yahoo!メール（公式画面確認）',dateBases=['注文日','取引日','返金日','チャージ日','請求日','付与日'],hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v),
  purchaseServices=new Set(['楽天市場','Yahoo!ショッピング', 'Yahoo!フリマ', 'メルカリ', 'モノタロウ', '駿河屋', 'Joshin web', 'ABC-MART', 'ブックオフ', 'マクドナルド', 'セブンイレブン', 'ケンタッキーフライドチキン', 'ホビーセンターカトー（オンライン）', 'EVANGELION STORE', 'タグアーツ', '東豊精工']),
@@ -125,42 +125,85 @@ const validBase=r=>r&&hash(r.id)&&services.has(r.service)&&origins.has(r.origin)
  &&(r.origin!=='その他のアプリ通知'||r.service==='その他'&&sourcePackage(r.details?.sourcePackage)&&r.amount!==null)&&(!['入金','出金'].includes(r.event)||r.origin==='その他のアプリ通知'||bankReference(r))
  &&Number.isSafeInteger(r.receivedAt)&&r.receivedAt>=946684800000&&r.receivedAt<=4102444800000&&validYahooScreen(r)&&validBankReference(r);
 function validRecords(rows){return rows===undefined||Array.isArray(rows)&&rows.length<=LIMIT&&rows.every(r=>validBase(r)&&dispositions.has(r.disposition)&&(r.origin!=='その他のアプリ通知'||r.disposition==='reference'&&r.transactionHash===undefined&&Object.keys(r.details||{}).every(k=>k==='sourcePackage'))&&(![GMAIL_API,YAHOO_SCREEN].includes(r.origin)||r.disposition==='reference'&&r.transactionHash===undefined)&&(r.transactionHash===undefined||hash(r.transactionHash))&&validDetails(r.details)&&(r.event!=='代引き'||r.disposition==='reference'&&!r.transactionHash&&r.details?.deliveryCarrier===r.service)&&(!r.details?.shippingOverride||r.disposition==='reference'&&mailOrigins.has(r.origin))&&(!r.details?.gmailReceiptHash||r.origin===GMAIL_API&&r.disposition==='reference'&&r.service!=='その他')&&(!r.details?.channelReceiptHash||r.origin!==GMAIL_API&&r.origin!=='その他のアプリ通知'&&r.disposition==='reference'&&r.service!=='その他'&&referenceEvents.has(r.event)&&sourcePackage(r.details.sourcePackage)&&!r.transactionHash)&&(!r.details?.paypayHash||r.service==='PayPay'&&payPayReferenceEvents.has(r.event)&&(!r.transactionHash||r.transactionHash===r.details.paypayHash))&&(!(r.disposition==='wallet'||r.details?.walletHash)||validWalletRecord(r))&&(!r.details?.amazonOrderId||r.service==='Amazon'&&r.event==='注文')&&(!r.details?.purchaseHash||purchaseServices.has(r.service)&&r.event==='注文'&&r.disposition==='reference')&&Object.keys(r).every(k=>['id','service','origin','event','amount','receivedAt','disposition','transactionHash','details'].includes(k)))&&new Set(rows.map(r=>r.id)).size===rows.length}
-// Date/amount/direction identify candidates, not a transaction or a particular account.
+// Date/amount/direction identify candidates, never a notification's identity
+// or an exact bank account. Index both directions so one ledger movement
+// cannot silently account for several similar notifications.
 function bankReview(s){
- const accounts=new Map(),counts=new Set(),index=new Map(),result=new Map();
+ const accounts=new Map(),services=new Set(),index=new Map(),result=new Map(),claims=new Map(),blocked=new Set();
+ const key=(service,date,kind,amount)=>JSON.stringify([service,date,kind,amount]);
+ const dayKey=(service,date,kind)=>JSON.stringify([service,date,kind]);
  for(const a of s.bankAccounts||[]){
-  const name=String(a.name||'').normalize('NFKC').trim();
-  const service=/^(?:りそな銀行|埼玉りそな銀行|関西みらい銀行|みなと銀行)(?:$|[ (（・／/【])/.test(name)?'りそなグループ':/^(?:ゆうちょ銀行|ゆうちょ)(?:$|[ (（・／/【])/.test(name)?'ゆうちょ銀行':null;
-  if(service){accounts.set(a.id,service);counts.add(service)}
+  const service=Bank.bankService(a.name);
+  if(service){accounts.set(a.id,service);services.add(service)}
  }
- for(const e of s.bankEntries||[]){
+ const physical=Bank.originalMovements(s.bankEntries||[]);
+ for(const e of physical.conflicts){const service=accounts.get(e.accountId);if(service&&validDate(e.date))blocked.add(dayKey(service,e.date,e.kind))}
+ for(const e of physical.rows){
   const service=accounts.get(e.accountId);
   if(!service||!validDate(e.date)||!['income','expense'].includes(e.kind)||!money(e.amount)||!e.amount)continue;
-  const key=JSON.stringify([service,e.date,e.kind,e.amount]);
-  const v=index.get(key)||{count:0,sourceCount:0};v.count++;
-  // Distinguish an existing bank/passbook image or official import evidence
-  // attached to the SAME ledger row. This doesn't prove the alert identity.
-  if((e.documentEvidence||[]).some(x=>['passbook','bankApp'].includes(x.source)&&x.date===e.date&&x.kind===e.kind&&x.amount===e.amount&&
-   (x.balance===undefined||e.passbookBalance===undefined||x.balance===e.passbookBalance)))v.sourceCount++;
-  index.set(key,v);
+  const k=key(service,e.date,e.kind,e.amount),v=index.get(k)||{count:0,sourceCount:0,balanceSourceCount:0,conflictCount:0};
+  v.count++;
+  const balance=e.passbookBalance??e.balance;
+  const sources=(e.documentEvidence||[]).filter(x=>['passbook','bankApp'].includes(x.source));
+  const evidence=sources.filter(x=>x.date===e.date&&x.kind===e.kind&&x.amount===e.amount);
+  if(sources.length!==evidence.length||Number.isSafeInteger(balance)&&evidence.some(x=>Number.isSafeInteger(x.balance)&&x.balance!==balance))v.conflictCount++;
+  if(evidence.some(x=>x.balance===undefined||balance===undefined||x.balance===balance))v.sourceCount++;
+  if(Number.isSafeInteger(balance)&&evidence.some(x=>x.balance===balance))v.balanceSourceCount++;
+  index.set(k,v);
  }
+ const incoming=[];
  for(const r of s.notificationRecords||[]){
   if(!bankReference(r)||!validBankReference(r)||!validBase(r))continue;
-  let count=0,sourceCount=0,message;
-  if(!r.amount||!['入金','出金'].includes(r.event))message='入出金・金額要確認';
-  else if(!counts.has(r.service))message='対象口座未設定';
-  else{
-   const day=Date.parse(displayDate(r)),kind=r.event==='入金'?'income':'expense';
-   for(const offset of r.details.date?[0]:[-86400000,0,86400000]){
-    const date=new Date(day+offset).toISOString().slice(0,10);
-    const v=index.get(JSON.stringify([r.service,date,kind,r.amount]));if(v){count+=v.count;sourceCount+=v.sourceCount}
-   }
-   message=count===0?'銀行明細に候補なし':count===1?'照合候補1件（要確認）':'照合候補'+count+'件（要確認）';
+  const kind=r.event==='入金'?'income':'expense',days=!r.amount||!['入金','出金'].includes(r.event)?[]:
+   (r.details.date?[0]:[-86400000,0,86400000]).map(offset=>new Date(Date.parse(displayDate(r))+offset).toISOString().slice(0,10));
+  const keys=days.map(d=>key(r.service,d,kind,r.amount));
+  for(const k of keys)claims.set(k,(claims.get(k)||0)+1);
+  incoming.push({r,kind,days,keys});
+ }
+ for(const {r,kind,days,keys} of incoming){
+  let count=0,sourceCount=0,balanceSourceCount=0,conflictCount=0,status,message,competing=0;
+  for(const k of keys){
+   const v=index.get(k);if(v){count+=v.count;sourceCount+=v.sourceCount;balanceSourceCount+=v.balanceSourceCount;conflictCount+=v.conflictCount;competing=Math.max(competing,(claims.get(k)||1)-1)}
   }
+  if(!days.length){status='details-needed';message='入出金・金額要確認'}
+  else if(!services.has(r.service)){status='no-account';message='対象口座未設定'}
+  else if(days.some(d=>blocked.has(dayKey(r.service,d,kind)))){status='conflict';message='内訳分割の原本要確認'}
+  else if(conflictCount){status='conflict';message='登録済み明細と原本資料に相違（要確認）'}
+  else if(!count){status='missing';message='銀行明細に候補なし'}
+  else if(count>1||competing){status='ambiguous';message='照合候補'+count+'件（要確認）'+(competing?' ／ 同一候補に複数通知':'')}
+  else if(!r.details.date){status='received-date';message='照合候補1件（受信日±1日・要確認）'}
+  else {status='candidate';message='照合候補1件（要確認）'}
   if(sourceCount)message+=' ／ 原本資料付候補'+sourceCount+'件';
-  result.set(r.id,{count,sourceCount,message});
+  if(balanceSourceCount)message+='（残高記録一致 '+balanceSourceCount+'件）';
+  result.set(r.id,{count,sourceCount,balanceSourceCount,conflictCount,competing,status,message});
  }
  return result;
+}
+// Only the selected, already-validated official file is compared here.
+// This is preview-only: no new bank movement or notification is created.
+function bankStatementReview(combined,s,accountId){
+ const account=(s.bankAccounts||[]).find(a=>a.id===accountId);
+ if(!account||!Bank.statementAccount(account.name,combined.source)||!combined.rows?.length)return new Map();
+ const service=Bank.bankService(account.name),dates=combined.rows.map(r=>r.date).sort(),first=dates[0],last=dates.at(-1);
+ const receipts=(s.notificationRecords||[]).filter(r=>{
+  if(!bankReference(r)||!validBase(r)||r.service!==service)return false;
+  const d=displayDate(r);
+  return r.details.date?d>=first&&d<=last:Date.parse(d)>=Date.parse(first)-86400000&&Date.parse(d)<=Date.parse(last)+86400000;
+ });
+ const rows=combined.rows.map((r,i)=>({...r,id:'preview:'+i,accountId,passbookBalance:r.balance,documentEvidence:[{source:'bankApp',date:r.date,kind:r.kind,amount:r.amount,balance:r.balance}]}));
+ return bankReview({bankAccounts:[account],bankEntries:rows,notificationRecords:receipts});
+}
+function bankReviewSummary(audit,records,service,from='2026-10-01'){
+ const q={total:0,candidate:0,missing:0,review:0,details:0,source:0};
+ for(const r of records||[]){
+  const v=audit.get(r.id);if(!v||r.service!==service||displayDate(r)<from)continue;
+  q.total++;if(v.status==='candidate')q.candidate++;
+  else if(v.status==='missing')q.missing++;
+  else if(v.status==='details-needed'||v.status==='no-account')q.details++;
+  else q.review++;
+  if(v.sourceCount)q.source++;
+ }
+ return q;
 }
 function receiptDate(t){return new Date(t+9*3600000).toISOString().slice(0,10)}
 function dateDiff(a,b){return Math.abs(Date.parse(a)-Date.parse(b))}
@@ -440,5 +483,5 @@ function visibleRecords(s,period,service,includeShipping=false){
   return {...r,...(linked?{reviewRef:key}:{}),reconcileStatus:conflict?'重複・相違の可能性／計上外':'通知参考／計上外'};
  });
 }
-return {YAHOO_SCREEN,bankReference,bankReview,isPurchaseService:s=>purchaseServices.has(s),validRecords,plan,planInbox,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,hasShipping,shippingLabel,shippingEvidence,inferCategory,reconcile,paypayEvidence,paypayReviews,walletPostings,paypayBalance};
+return {YAHOO_SCREEN,bankReference,bankReview,bankStatementReview,bankReviewSummary,isPurchaseService:s=>purchaseServices.has(s),validRecords,plan,planInbox,receiptDate,visibleRecords,displayDate,dateBasis,displayMemo,hasShipping,shippingLabel,shippingEvidence,inferCategory,reconcile,paypayEvidence,paypayReviews,walletPostings,paypayBalance};
 });

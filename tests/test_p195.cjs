@@ -1241,6 +1241,21 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  const withoutRefs=run('purchaseHistoryBook({...state,officialExportReferences:[]},"2026-12")');
  assert.equal(JSON.stringify(purchaseVisible.rows.at(-1)),JSON.stringify(withoutRefs.rows.at(-1)));
  assert.equal(run('cashBalance()'),originalCash);assert.equal(run('JSON.stringify(state.entries)'),originalEntries);
+ // v131: selected-bank official preview and bank coverage are reference-only.
+ c.LedgerBankImport=c.B61;
+ c.bank131={version:1,opening:0,entries:[],bankEntries:[],bankAccounts:[{id:'r131',name:'りそな銀行（自己管理）',opening:0},{id:'other131',name:'埼玉りそな銀行',opening:0},{id:'y131',name:'ゆうちょ銀行',opening:0}],notificationRecords:[{id:'f'.repeat(64),service:'りそなグループ',origin:'りそなグループアプリ',event:'出金',amount:500,receivedAt:Date.parse('2026-12-20T12:00:00+09:00'),disposition:'reference',details:{sourcePackage:'jp.co.resona_gr.ss.SmartApp',date:'2026-12-20',dateBasis:'取引日'}}]};
+ c.file131=[{source:'resona',first:'2026-12-20',last:'2026-12-20',opening:1500,closing:1000,rows:[{date:'2026-12-20',kind:'expense',amount:500,balance:1000,memo:'試験明細'}]}];
+ const stable131=run('JSON.stringify(state)');
+ const result131=run(`(()=>{const old=state;try{state=bank131;const before=JSON.stringify(state);previewBankStatement(file131);
+  const box=$('statementPreview'),account=box.querySelectorAll('select')[0],text=box.textContent;
+  const panel=bankNoticePanel(state).textContent;
+  return {text,panel,values:account.options.map(o=>o.value),unchanged:before===JSON.stringify(state)};
+ }finally{state=old;clearStatementPreview()}})()`);
+ assert.match(result131.text,/選択した原本内：候補 1件/);
+ assert.match(result131.panel,/りそな銀行.*未照合 1件/);
+ assert.deepEqual(JSON.parse(JSON.stringify(result131.values)),['','r131']);
+ assert(result131.unchanged);assert.equal(run('JSON.stringify(state)'),stable131);
+ console.log('PASS: bank statement preview notification audit, exact bank selection, missing-bank alert, unchanged ledger');
  // v102: unified link review reports actual independent outcomes, and return review cannot reopen ChatGPT.
  c.window.ledgerFiles.gmailStatus=async()=>({...gmailSnapshot(),enabled:false,status:'off',rows:[]});
  c.window.ledgerFiles.receiptPoll=async()=>({allowed:false,connected:false,rows:[],full:false});

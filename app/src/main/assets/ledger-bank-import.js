@@ -155,7 +155,7 @@ function resona(pages){
  return {...result,format:'pdf',summaryIncome,summaryExpense,summaryMatches:summaryIncome===null||summaryExpense===null?null:summaryIncome===result.income&&summaryExpense===result.expense};
 }
 function compare(result,state,accountId){
- const bank=(state.bankEntries||[]).filter(r=>r.accountId===accountId),cash=state.entries||[],paypay=state.paypayTransactions||[];
+ const bank=originalMovements(state.bankEntries||[]).rows.filter(r=>r.accountId===accountId),cash=state.entries||[],paypay=state.paypayTransactions||[];
  return result.rows.map(r=>{
   const same=bank.filter(x=>x.date===r.date&&x.kind===r.kind&&x.amount===r.amount);
   const exact=same.filter(x=>(x.passbookBalance??x.balance)===r.balance);
@@ -187,16 +187,52 @@ function combine(results){
  rows.sort((a,b)=>a.date.localeCompare(b.date));
  return {source:results[0].source,rows,files:results.length,duplicates,results};
 }
+// Shared bank identity and original-movement projection. Split ledger entries
+// are accounting allocations, not separate bank transactions.
+function bankService(name){
+ const n=norm(name);
+ return /^(?:りそな銀行|埼玉りそな銀行|関西みらい銀行|みなと銀行)(?:$|[ (（・／/【])/.test(n)?'りそなグループ':
+ /^(?:ゆうちょ銀行|ゆうちょ)(?:$|[ (（・／/【])/.test(n)?'ゆうちょ銀行':null;
+}
+function statementAccount(name,source){
+ const n=norm(name);
+ return source==='resona'?/^りそな銀行(?:$|[ (（・／/【])/.test(n):source==='yucho'&&bankService(n)==='ゆうちょ銀行';
+}
+function originalMovements(entries){
+ const groups=new Map(),rows=[],conflicts=[];
+ for(const e of entries||[]){
+  const group=e.supportSource||e.noteSource?.group||(e.noteSource?e.id:null);
+  if(group==null){if(e.reconcileOriginal)conflicts.push(e);else rows.push(e);continue;}
+  if(!groups.has(group))groups.set(group,[]);groups.get(group).push(e);
+ }
+ for(const [group,parts] of groups){
+  const base=parts.find(e=>e.id===group),o=base?.reconcileOriginal;
+  if(!o||o.id!==group||o.supportSource||o.noteSource||o.reconcileOriginal||
+   !Number.isSafeInteger(o.amount)||o.amount<=0||!date(o.date)||!['income','expense'].includes(o.kind)||
+   parts.some(e=>e.accountId!==o.accountId||e.date!==o.date||e.kind!==o.kind||e.transferId||e.purchaseLink||!Number.isSafeInteger(e.amount)||e.amount<=0)||
+   parts.reduce((n,e)=>n+e.amount,0)!==o.amount){
+    conflicts.push(...parts);continue;
+  }
+  const balances=[...new Set([o.passbookBalance??o.balance,...parts.map(e=>e.passbookBalance??e.balance)].filter(Number.isSafeInteger))];
+  if(balances.length>1){conflicts.push(...parts);continue;}
+  // A one-entry allocation can have acquired new, matching official evidence.
+  const evidence=[...(o.documentEvidence||[]),...(base.documentEvidence||[])];
+  rows.push({...o,...(balances.length?{passbookBalance:balances[0]}:{}),documentEvidence:evidence,splitOriginal:true});
+ }
+ return {rows,conflicts};
+}
 function candidates(combined,state,accountId){
  const bank=state.bankEntries||[],cash=state.entries||[],paypay=state.paypayTransactions||[];
- const recorded=x=>x.passbookBalance??x.balance,identity=(x,r)=>x.date===r.date&&x.kind===r.kind&&x.amount===r.amount;
+ const originals=originalMovements(bank),blockedDays=new Set(originals.conflicts.filter(e=>e.accountId===accountId).map(e=>e.date));
+ const recorded=x=>x.passbookBalance??x.balance,identity=x=>JSON.stringify([x.date,x.kind,x.amount]),sameIndex=new Map();
+ for(const e of originals.rows)if(e.accountId===accountId){const k=identity(e);if(!sameIndex.has(k))sameIndex.set(k,[]);sameIndex.get(k).push(e)}
  return combined.rows.map(r=>{
-  const same=bank.filter(x=>x.accountId===accountId&&identity(x,r));
-  const split=bank.some(x=>x.accountId===accountId&&x.reconcileOriginal&&identity(x.reconcileOriginal,r));
+  const same=sameIndex.get(identity(r))||[];
+  const splitConflict=blockedDays.has(r.date),split=splitConflict||same.some(x=>x.splitOriginal);
   const exact=same.filter(x=>recorded(x)===r.balance);
   const match=same.filter(x=>recorded(x)==null&&!x.reconcileOriginal&&!x.supportSource&&!x.noteSource);
   const other=[...cash.filter(x=>x.amount===r.amount&&Math.abs(Date.parse(x.date)-Date.parse(r.date))<=3*86400000).map(x=>({...x,account:'現金・電子決済'})),...bank.filter(x=>x.accountId!==accountId&&x.amount===r.amount&&Math.abs(Date.parse(x.date)-Date.parse(r.date))<=3*86400000).map(x=>({...x,account:(state.bankAccounts||[]).find(a=>a.id===x.accountId)?.name||'別口座'})),...paypay.filter(x=>(x.inc===r.amount||x.out===r.amount)&&Math.abs(Date.parse(x.date)-Date.parse(r.date))<=3*86400000).map(x=>({...x,account:'PayPay',memo:x.type+' '+(x.merchant||'')}))];
-  return {...r,same,exact,match,split,other,canAdd:!!accountId&&!split&&!exact.length&&!match.length&&!same.some(x=>recorded(x)==null),status:!accountId?'口座未選択':split?'内訳照合済み候補（保留）':exact.length===1?'登録済み候補（追加しない）':exact.length>1?'複数の登録済み候補（保留）':same.length?'同日・同額候補あり':other.length?'関連取引候補あり':'新規候補'};
+  return {...r,same,exact,match,split,splitConflict,other,canAdd:!!accountId&&!split&&!exact.length&&!match.length&&!same.some(x=>recorded(x)==null),status:!accountId?'口座未選択':splitConflict?'内訳分割の原本要確認':split?'内訳照合済み候補（保留）':exact.length===1?'登録済み候補（追加しない）':exact.length>1?'複数の登録済み候補（保留）':same.length?'同日・同額候補あり':other.length?'関連取引候補あり':'新規候補'};
  });
 }
 
@@ -284,7 +320,7 @@ function prepareBulk(combined,state,accountId,categories,makeId,normalizeMemo=x=
  let held=0,already=0;
  for(const r of rows){
   if(choices[r.key])continue;
-  if(r.exact.length===1&&!r.split){already++;continue;}
+  if(r.exact.length===1&&r.same.length===1&&!r.splitConflict&&(!r.split||r.exact[0].splitOriginal)){already++;continue;}
   // Same-bank uncertain duplicates remain held. Unknown classifications go to その他
   // by user request; cross-account candidates remain flagged for later review.
   if(r.canAdd&&!r.same.length){choices[r.key]={action:'add',category:pendingCategory,reviewed:false,bulkUnclassified:true};}
@@ -292,7 +328,8 @@ function prepareBulk(combined,state,accountId,categories,makeId,normalizeMemo=x=
  }
  const cats={income:[...new Set([...(categories.income||[]),pendingCategory])],expense:[...new Set([...(categories.expense||[]),pendingCategory])]};
  const plan=prepareRegistration(combined,state,accountId,choices,cats,makeId,normalizeMemo);
- const next=plan.next,account=(state.bankAccounts||[]).find(a=>a.id===accountId),existing=account.officialBalances||[],observed=new Map(existing.map(x=>[x.date,x.amount])),days=new Map(),all=(next.bankEntries||[]).filter(e=>e.accountId===accountId);
+ const next=plan.next,account=(state.bankAccounts||[]).find(a=>a.id===accountId),existing=account.officialBalances||[],observed=new Map(existing.map(x=>[x.date,x.amount])),days=new Map(),physical=originalMovements((next.bankEntries||[]).filter(e=>e.accountId===accountId)),localDays=new Map(),blockedDays=new Set(physical.conflicts.map(e=>e.date));
+ for(const e of physical.rows){if(!localDays.has(e.date))localDays.set(e.date,[]);localDays.get(e.date).push(e);}
  for(const r of rows){if(!days.has(r.date))days.set(r.date,[]);days.get(r.date).push(r)}
  let observedCount=0,referenceConflicts=0;
  for(const [day,dayRows] of days){
@@ -300,6 +337,7 @@ function prepareBulk(combined,state,accountId,categories,makeId,normalizeMemo=x=
   // guess an order across partial overlapping files with conflicting terminal balances.
   const keys=new Set(dayRows.map(rowKey)),ends=[];
   for(const result of combined.results||[]){
+   if(result.format==='pdf'&&result.summaryMatches===false)continue;
    const inDay=result.rows.filter(r=>r.date===day);
    if(inDay.length===keys.size&&inDay.every(r=>keys.has(rowKey(r))))ends.push(inDay.at(-1).balance);
   }
@@ -307,8 +345,8 @@ function prepareBulk(combined,state,accountId,categories,makeId,normalizeMemo=x=
   const amount=ends[0];
   // A local row absent from the statement may follow the last official record.
   // Do not silently treat a partial-day statement as an end-of-day checkpoint.
-  const local=all.filter(e=>e.date===day);
-  if(local.some(e=>!dayRows.some(r=>e.kind===r.kind&&e.amount===r.amount&&((e.passbookBalance??e.balance)==null||(e.passbookBalance??e.balance)===r.balance)))||
+  const local=localDays.get(day)||[],officialKeys=new Set(dayRows.map(balanceKey)),localKeys=local.map(e=>balanceKey({...e,balance:e.passbookBalance??e.balance}));
+  if(blockedDays.has(day)||localKeys.length!==officialKeys.size||new Set(localKeys).size!==localKeys.length||localKeys.some(k=>!officialKeys.has(k))||
     account.lastVerifiedBalance?.date===day&&account.lastVerifiedBalance.amount!==amount||
     observed.has(day)&&observed.get(day)!==amount){referenceConflicts++;continue}
   if(!observed.has(day)){observed.set(day,amount);observedCount++}
@@ -319,6 +357,6 @@ function prepareBulk(combined,state,accountId,categories,makeId,normalizeMemo=x=
  return {...plan,next:final,changes:plan.changes+observedCount,held,already,pending:plan.added.filter(e=>e.bankImportUnclassified).length,observedCount,referenceConflicts,latest:officialBalances.at(-1)||null};
 }
 
-return {yucho,resona,resonaCsv,compare,combine,candidates,suggestions,sameMemoGroup,prepareRegistration,prepareBulk,pendingCategory};
+return {yucho,resona,resonaCsv,compare,combine,bankService,statementAccount,originalMovements,candidates,suggestions,sameMemoGroup,prepareRegistration,prepareBulk,pendingCategory};
 
 });

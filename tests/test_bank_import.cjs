@@ -107,3 +107,24 @@ assert.equal(conflictPlan.referenceConflicts,1);assert.equal(conflictPlan.next.b
 const related={...bulkState,entries:[{date:'2026-12-02',amount:500}]};
 assert.equal(B.prepareBulk(bulkBatch,related,'a',autoCats,()=> 'rel-'+(++seq)).pending,2);
 console.log('PASS: bulk records ambiguous classification as other income/expense, official residuals, replay protection, conflicts hold and confirmed balances preserve original opening');
+// Official residual checkpoints require a bijection of physical bank movements,
+// not a many-to-one match or ambiguous same-amount rows lacking balances.
+const dup={...bulk.next,bankAccounts:bulkState.bankAccounts,bankEntries:[...bulk.next.bankEntries,{...bulk.next.bankEntries[0],id:'duplicate'}]};
+const dupPlan=B.prepareBulk(bulkBatch,dup,'a',autoCats,()=> 'unexpected');
+assert.equal(dupPlan.added.length,0);assert.equal(dupPlan.observedCount,1);assert.equal(dupPlan.referenceConflicts,1);
+const noBalance={...bulkState,bankEntries:[{id:'unknown',accountId:'a',date:'2026-12-01',kind:'income',amount:1000,category:'その他',memo:'別の摘要'}]};
+const heldAnchor=B.prepareBulk(bulkBatch,noBalance,'a',autoCats,()=> 'hold-'+(++seq));
+assert.equal(heldAnchor.held,1);assert.equal(heldAnchor.referenceConflicts,1);assert.equal(heldAnchor.observedCount,1);
+const original={...bulk.next.bankEntries[1],amount:500},split=[{...original,amount:300,supportSource:original.id,reconcileOriginal:original,passbookBalance:undefined},{id:'split-2',accountId:'a',kind:'expense',date:original.date,amount:200,supportSource:original.id,passbookBalance:10500}];
+const splitState={...bulk.next,bankAccounts:bulkState.bankAccounts,bankEntries:[bulk.next.bankEntries[0],...split]};
+const splitPlan=B.prepareBulk(bulkBatch,splitState,'a',autoCats,()=> 'unexpected');
+assert.equal(splitPlan.already,2);assert.equal(splitPlan.added.length,0);assert.equal(splitPlan.observedCount,2);
+assert.deepEqual(splitPlan.next.bankEntries,splitState.bankEntries);
+const invalidSplit={...splitState,bankEntries:[bulk.next.bankEntries[0],split[0],{...split[1],amount:199}]};
+const invalidPlan=B.prepareBulk(bulkBatch,invalidSplit,'a',autoCats,()=> 'unexpected');
+assert.equal(invalidPlan.held,1);assert.equal(invalidPlan.referenceConflicts,1);
+const mismatchedPdf=B.combine([{...B.yucho(header+data),format:'pdf',summaryMatches:false}]);
+const pdfPlan=B.prepareBulk(mismatchedPdf,bulkState,'a',autoCats,()=> 'pdf-'+(++seq));
+assert.equal(pdfPlan.added.length,2);assert.equal(pdfPlan.observedCount,0);assert.equal(pdfPlan.referenceConflicts,2);
+assert(B.statementAccount('りそな銀行（自己管理）','resona'));assert(!B.statementAccount('埼玉りそな銀行','resona'));assert(B.statementAccount('ゆうちょ銀行（社協管理）','yucho'));assert(!B.statementAccount('ゆうちょ銀行','resona'));
+console.log('PASS: one-to-one statement balance anchors, split-original replay, unresolved or contradictory statement held, bank identity scope');
