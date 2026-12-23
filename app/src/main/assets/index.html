@@ -1241,7 +1241,7 @@ function detailLogoProjection(s,kind,category,ref,memo,merchant='',service=''){
 function shippingDetail(value){
  const v=reviewText(shippingMemo(value)).trim(),m=v.match(/^送料(?:【([^】]+)】)?(?:（要確認）)?(?=$|[ 　:：／・])([\s\S]*)$/u);if(!m)return null;
  const carrier=shippingCarrierNames[m[1]]||'',tail=m[2].trim();
- return {carrier,text:'【送料'+(tail?' '+tail:'')+(!carrier||/要確認/.test(v)?'（要確認）':'')+'】'};
+ return {carrier,text:'【送料'+(tail?' '+tail:'')+'】'};
 }
 function splitDetailShipping(value){
  // Split only at a shipping/handling boundary, never a slash inside a model specification.
@@ -1303,13 +1303,13 @@ function ledgerDetailCell(value,cls='',meta={}){
  if(image||meta.shipping){
   const wrap=el('div',undefined,'ledger-detail-artwork'),mark=el('span',undefined,'merchant-plate');
   if(image)mark.append(withBadgeContext(meta.editRef,meta.detailLogoSlot||'内訳',()=>storeBadge(brand,meta.detailLogoBranch??merchantParts(brand).branch,image)));
-  else mark.append(el('span',meta.shippingCarrier||'配送業者要確認','ledger-carrier-plate'));
+  else mark.append(el('span',meta.shippingCarrier||'配送業者','ledger-carrier-plate'));
   bindLedgerCellAction(mark,meta.editRef,'内訳のロゴを選択',()=>editLedgerCellLogo(meta.editRef,meta.detailCellSlot||'detail',value,meta.detailLogoKey));
-  const product=el('span',text,'ledger-detail-product');bindLedgerCellAction(product,meta.editRef,'内訳の文字を編集',()=>editLedgerDetailText(meta.editRef,value,meta));wrap.append(mark,product);td.append(wrap);
+  const product=el('span',text,'ledger-detail-product');bindLedgerCellAction(product,meta.editRef,'内訳の文字を編集',()=>editableProductSource(state,meta.editRef,meta)?editLedgerProductRow(meta.editRef,meta):editLedgerDetailText(meta.editRef,value,meta));wrap.append(mark,product);td.append(wrap);
  }else if(meta.editRef){
   const wrap=el('div',undefined,'ledger-detail-plain'),word=el('span',text,'ledger-detail-product'),pick=el('button','ロゴ','ledger-inline-logo');
   pick.type='button';bindLedgerCellAction(pick,meta.editRef,'内訳のロゴを選択',()=>editLedgerCellLogo(meta.editRef,meta.detailCellSlot||'detail',value,meta.detailLogoKey));
-  bindLedgerCellAction(word,meta.editRef,'内訳の文字を編集',()=>editLedgerDetailText(meta.editRef,value,meta));wrap.append(pick,word);td.append(wrap);
+  bindLedgerCellAction(word,meta.editRef,'内訳の文字を編集',()=>editableProductSource(state,meta.editRef,meta)?editLedgerProductRow(meta.editRef,meta):editLedgerDetailText(meta.editRef,value,meta));wrap.append(pick,word);td.append(wrap);
  }else td.textContent=text;
  return td;
 }
@@ -1346,6 +1346,9 @@ function bindCategoryTextEdit(node,value,ref,kind,registeredOnly=false){
  return node;
 }
 function categoryEntryCell(value,cls,brand,ref,kind,registeredOnly=false,item=null){
+ if(ref&&kind==='expense'&&editableProductSource(state,ref,item)){
+  return bindLedgerCellAction(categoryTextNode('td',value,cls+' category-text-selectable'),ref,'商品の勘定科目を変更：'+value,()=>editLedgerProductRow(ref,item))
+ }
  if(item?.itemKey&&ref&&kind==='expense'){
   const node=categoryTextNode('td',value,cls);node.className+=' category-text-selectable';
   return bindLedgerCellAction(node,ref,'商品の勘定科目を変更：'+value,()=>editProductCategory(ref,item,value))
@@ -1817,39 +1820,103 @@ function ledgerProductCategory(s,e,item,index=-1){
 }
 function productMemoParts(value){return splitDetailShipping(value).flatMap(p=>shippingDetail(p)?[p]:splitLedgerProductLines(p))}
 function ledgerItemGroups(e,s=null){
- const map=new Map(),add=(category,row)=>{if(!map.has(category))map.set(category,[]);map.get(category).push(row)};
- const raw=e.items?.length?e.items:null,ref=e.editRef||ledgerEditRef(e);
+ // A stored payment is the authority. Unallocated yen are projected on one
+ // product row only, never persisted as a guessed price or a third total row.
+ const raw=e.items?.length?e.items:null,rows=[],amount=e.amount;
  const name=bankDisplayMemo(e)||e.category;
- const addMoney=(category,item)=>add(category,{...item,singleItem:true});
- const addUnknown=(category,item)=>addMoney(category,{...item,amount:null,displayOnly:true});
- const amount=e.amount;
- const isInclusive=v=>/[（(]送料(?:等)?込み[・･、,\s]*(?:内訳(?:未|要)確認)?[）)]\s*$/u.test(v);
- const expanded=(item,category,index,confirmed)=>{
-  const memo=shippingItem(item.name,confirmed?item.amount:null),parts=productMemoParts(memo);
-  const metadata=index>=0?{itemIndex:index,itemKey:itemCategoryKey(item,index)}:{};
-  if(isInclusive(item.name)||parts.length>1&&(!raw||raw.length===1)){
-   for(const part of parts)addUnknown(shippingDetail(part)?category:ledgerProductCategory(s,e,{name:part,category},-1),{name:part.replace('（送料込み総額）',''),...metadata});
-   if(confirmed)addMoney(category,{name:isInclusive(item.name)?'支払総額（送料込み・内訳要確認）':'支払総額（内訳要確認）',amount:item.amount,totalOnly:true});
-  }else if(confirmed)addMoney(category,{name:memo,amount:item.amount,...metadata});
-  else addUnknown(category,{name:memo,...metadata});
+ const inclusive=v=>/[（(]送料(?:等)?込み[・･、,\s]*(?:内訳(?:未|要)確認)?[）)]\s*$/u.test(v);
+ const known=raw?.filter(r=>Number.isSafeInteger(r.amount)&&r.amount>=0)||[];
+ const sum=known.reduce((n,r)=>n+r.amount,0),trustRaw=!raw||sum<=amount&&(known.length<raw.length||sum===amount);
+ const expanded=(item,category,index,confirmed,allowSplit)=>{
+  const memo=shippingItem(item.name,confirmed?item.amount:null),parts=allowSplit?productMemoParts(memo):[memo];
+  const split=parts.length>1;
+  for(const [partIndex,part] of parts.entries()){
+   const rowName=part.replace('（送料込み総額）','');
+   const cat=split&&!shippingDetail(rowName)?ledgerProductCategory(s,e,{name:rowName,category},-1):category;
+   const price=confirmed&&!split?item.amount:null;
+   rows.push({name:rowName,sourceName:split?rowName:item.name,amount:price,confirmedAmount:price,category:cat,singleItem:true,itemIndex:index,partIndex,...(index>=0&&!split?{itemKey:itemCategoryKey(item,index)}:{})});
+  }
  };
  if(!raw){
   const cat=ledgerProductCategory(s,e,{name,category:e.category}),display=cat==='ジュース'&&(!name||/^(?:ジュース(?:（手書き家計簿）)?|自販機)$/.test(name))?(e.store||'自販機'):name;
-  if(e.kind==='expense'&&!e.accountId&&!e.transfer)expanded({name:display,amount},cat,-1,true);
-  else addMoney(cat,{name:display,amount});
+  expanded({name:display,amount},cat,-1,true,e.kind==='expense'&&!e.accountId&&!e.transfer);
  }else{
-  const known=raw.filter(r=>Number.isSafeInteger(r.amount)&&r.amount>=0),sum=known.reduce((n,r)=>n+r.amount,0),complete=known.length===raw.length,matched=complete&&sum===amount,partial=!complete&&sum<=amount;
-  for(const [index,item] of raw.entries()){
-   const cat=ledgerProductCategory(s,e,item,index),confirmed=(matched||partial)&&Number.isSafeInteger(item.amount)&&item.amount>=0;
-   expanded(item,cat,index,confirmed);
-  }
-  if(!matched){const remaining=partial?amount-sum:amount;addMoney(e.category,{name:partial?'未配分額（内訳要確認）':'支払総額（内訳未照合）',amount:remaining,totalOnly:true})}
+  for(const [index,item] of raw.entries())expanded(item,ledgerProductCategory(s,e,item,index),index,trustRaw&&Number.isSafeInteger(item.amount)&&item.amount>=0,inclusive(item.name)||raw.length===1||productMemoParts(item.name).length>1);
  }
- if(raw&&e.category==='その他'&&String(e.memo).startsWith('その他（要確認）')){const g=map.get('その他');if(g?.length)g[0]={...g[0],name:reviewMemo(g[0].name)}}
- return [...map].map(([category,items])=>({category,items}))
+ const allocated=rows.reduce((n,r)=>n+(r.amount??0),0),unknown=rows.filter(r=>r.amount===null);
+ if(unknown.length){const anchor=unknown.find(r=>!shippingDetail(r.name))||unknown[0];anchor.amount=amount-allocated;anchor.provisional=true}
+ for(const [rowIndex,r] of rows.entries()){r.rowIndex=rowIndex;r.displayOnly=r.amount===null}
+ if(raw&&e.category==='その他'&&String(e.memo).startsWith('その他（要確認）')){const first=rows.find(r=>r.category==='その他');if(first)first.name=reviewMemo(first.name)}
+ const groups=[];
+ for(const r of rows){const {category,...item}=r;const g=groups.at(-1);if(g?.category===category)g.items.push(item);else groups.push({category,items:[item]})}
+ return groups;
 }
-function itemRowMemo(e,item){return item.totalOnly?item.name:itemLedgerMemo(e.store?groupedProductMemo([item.name],e.store):item.name)}
+function itemRowMemo(e,item){return itemLedgerMemo(e.store?groupedProductMemo([item.name],e.store):item.name)}
 function ledgerProductRows(e,s=null){return ledgerItemGroups(e,s).flatMap(g=>g.items.map(item=>({...item,category:g.category,memo:itemRowMemo(e,item)})))}
+function editableProductSource(s,ref,row){
+ if(!ref?.startsWith('entry:')||!Number.isInteger(row?.rowIndex))return null;
+ const e=ledgerSource(s,ref);
+ if(!e||e.personalReceipt||e.kind!=='expense'||e.transfer||e.transferId||e.flowExcluded||excludedFlow(e.category)||e.walletMode==='cash-charge')return null;
+ const rows=ledgerProductRows(e,s),target=rows[row.rowIndex];
+ if(!target||target.sourceName!==row.sourceName||target.itemIndex!==row.itemIndex||target.partIndex!==row.partIndex||(!e.items?.length&&rows.length<2))return null;
+ return {e,rows,target};
+}
+function updateProductRow(s,ref,row,change){
+ const source=editableProductSource(s,ref,row);if(!source)throw Error('明細が更新されました。開き直してください。');
+ const {e,rows,target}=source,idx=target.rowIndex;
+ const stored=e.items||[],storedKnown=stored.filter(x=>Number.isSafeInteger(x.amount)&&x.amount>=0),storedSum=storedKnown.reduce((n,x)=>n+x.amount,0);
+ if(storedSum>e.amount||storedKnown.length===stored.length&&stored.length&&storedSum!==e.amount)throw Error('原本の商品別合計に差額があります。取引全体の編集で照合してください。');
+ const name=String(change.name||'').trim(),category=change.category,price=change.amount;
+ if(!name||name.length>8192||name!==target.sourceName&&productMemoParts(name).length>1||!validCategoryName(category)||excludedFlow(category)||[SOCIAL_RECEIPT,SOCIAL_MOVE_IN,SOCIAL_MOVE_OUT].includes(category)||price!==null&&(!Number.isSafeInteger(price)||price<0||price>e.amount))throw Error('商品名・科目・金額を確認してください。');
+ // Preserve the original payment total and raw memo. The unpriced row is not
+ // confirmed until an explicit amount is entered or a sole remainder follows it.
+ const items=rows.map((r,i)=>{
+  const old=e.items?.[r.itemIndex],unsplit=old&&rows.filter(x=>x.itemIndex===r.itemIndex).length===1;
+  return {...(unsplit?old:{}),name:i===idx?name:r.sourceName,category:i===idx?category:r.category,amount:i===idx?price:r.confirmedAmount};
+ });
+ let remaining=e.amount-items.reduce((n,x)=>n+(x.amount??0),0);
+ let missing=items.map((x,i)=>x.amount===null?i:-1).filter(i=>i>=0);
+ // In a two-line product + shipping split, a later correction to either
+ // confirmed line may rebalance the counterpart, but never the payment.
+ if(price!==target.confirmedAmount&&items.length===2&&!missing.length&&remaining!==0&&rows.some(r=>shippingDetail(r.name))){
+  const other=1-idx;items[other].amount=e.amount-price;remaining=0;
+ }
+ if(remaining<0||!missing.length&&remaining!==0)throw Error('支払総額を超えるか、内訳の合計が一致しません。金額を確認してください。');
+ if(price!==null&&price!==target.confirmedAmount&&missing.length===1){items[missing[0]].amount=remaining}
+ const updated={...e,items,itemRowsManuallyEdited:true};
+ let next={...s,entries:s.entries.map(x=>x.id===e.id?updated:x)};
+ // Preserve per-product category settings if the source item was split or its
+ // index shifted. The selected row is independent, including repeated names.
+ for(const [i,item] of items.entries()){
+  const key=itemCategoryKey(item,i);
+  if(ledgerProductCategory(next,updated,item,i)!==item.category)next=withLedgerTextOverride(next,ref,key,item.category);
+ }
+ // A renamed product keeps its selected logo; other rows keep their own keys.
+ if(name!==target.sourceName){
+  const oldMeta=detailLogoProjection(s,e.kind,target.category,ref,target.memo,e.store),newMemo=itemRowMemo(updated,{name}),newMeta=detailLogoProjection(next,e.kind,category,ref,newMemo,e.store);
+  const brand=ledgerCellLogoSelection(s,ref,oldMeta.detailCellSlot);
+  if(brand!==undefined&&newMeta.detailCellSlot!==oldMeta.detailCellSlot)next=withLedgerCellLogo(next,ref,newMeta.detailCellSlot,brand);
+ }
+ if(!valid(next))throw Error('保存データの形式を確認してください。');
+ return next;
+}
+function editLedgerProductRow(ref,row){
+ const source=editableProductSource(state,ref,row);if(!source)return openLedgerRef(ref);
+ const {e,target,rows}=source,ship=!!shippingDetail(target.name);
+ bankDialog(ship?'送料を編集':'商品明細を編集',(f,d)=>{
+  f.append(el('p','支払総額：'+yen(e.amount),'muted'));
+  const shownName=ship?target.sourceName.replace(/（(?:未|要)確認）/g,'').replace(/配送業者(?:未|要)確認/g,'配送業者'):target.sourceName;
+  const name=bankField(f,ship?'送料・配送業者':'商品名','text',shownName),price=bankField(f,'この行の金額（¥）','number',target.confirmedAmount??'');
+  price.min=0;price.max=e.amount;price.step=1;
+  if(target.provisional)price.placeholder=yen(target.amount)+'（配分前）';
+  const cat=el('select');cat.setAttribute('aria-label','登録済み勘定科目');cat.append(...[...new Set([...categoryChoicesFor(state,'expense'),target.category])].filter(n=>validCategoryName(n)&&!excludedFlow(n)&&![SOCIAL_RECEIPT,SOCIAL_MOVE_IN,SOCIAL_MOVE_OUT].includes(n)).map(n=>option(n,n)));cat.value=target.category;
+  f.append(el('label','勘定科目'),cat,el('p',rows.length===2&&rows.some(r=>shippingDetail(r.name))?'商品と送料の合計は変えません。金額を入力すると残りの行に差額を配分します。':'空欄は未入力です。配分前の金額は商品行に表示します。支払総額は変えません。','muted'),button('保存',()=>{
+   if(ledgerSource(state,ref)!==e)return alert('明細が更新されました。開き直してください。');
+   try{const next=updateProductRow(state,ref,row,{name:name.value===shownName?target.sourceName:name.value,category:cat.value,amount:price.value===''?null:Number(price.value)});if(commit(next))d.close()}catch(x){alert(x.message)}
+  }),button('取引全体を編集',()=>{d.close();openLedgerRef(ref)}),button('内訳の表示・記憶を編集',()=>{d.close();editLedgerDetailText(ref,target.memo,{...target,...detailLogoProjection(state,e.kind,target.category,ref,target.memo,e.store)})}));
+ });
+}
+function openLedgerRow(ref,row){return editableProductSource(state,ref,row)?editLedgerProductRow(ref,row):openLedgerRef(ref)}
 function itemEvidenceIdentity(e){return JSON.stringify([e.id,e.date,e.time||'',e.kind,e.amount,e.memo||'',e.store||'',e.payment||''])}
 function itemEvidenceComplete(e){return Array.isArray(e.items)&&e.items.length>=2&&e.items.length<=100&&e.items.every(x=>typeof x.name==='string'&&x.name.trim()&&x.name.length<=8192&&Number.isSafeInteger(x.amount)&&x.amount>=0&&x.amount<=999999999&&(!x.category||validCategoryName(x.category)))&&e.items.reduce((a,x)=>a+x.amount,0)===e.amount&&!e.items.some(x=>/[（(]送料(?:等)?込み/.test(x.name))}
 function itemEvidenceCompact(v){return String(v||'').normalize('NFKC').replace(/[\s・･／/【】（）()]/g,'')}
@@ -1882,7 +1949,7 @@ function itemEvidencePlan(s,packet,auto=false,receipts=new Set()){
  const updates=new Map(),handled=[],held=[];
  for(const e of s.entries){
   const key=itemEvidenceIdentity(e),proof=candidates.get(key);if(receipts.has(e.id))continue;
-  if(!proof||duplicate.has(key)||e.kind!=='expense'||e.transfer||e.transferId||e.flowExcluded||excludedFlow(e.category)||e.walletMode==='cash-charge'){if(auto&&candidateIds.has(e.id))held.push(e.id);continue;}
+  if(!proof||duplicate.has(key)||e.itemRowsManuallyEdited||e.kind!=='expense'||e.transfer||e.transferId||e.flowExcluded||excludedFlow(e.category)||e.walletMode==='cash-charge'){if(auto&&candidateIds.has(e.id))held.push(e.id);continue;}
   const current=e.items||[],known=proof.items;
   if(itemEvidenceComplete(e)){if(auto)handled.push(e.id);continue;} // Never overwrite a complete currently saved split.
   const ordered=current.length===known.length&&current.every((x,i)=>itemEvidenceCompact(x.name)===itemEvidenceCompact(known[i].name)&&(x.amount==null||x.amount===known[i].amount));
@@ -1932,7 +1999,7 @@ function eachFlowAmount(e,add){if(e.kind==='expense'){for(const g of ledgerItemG
 function summaryFlowTotals(a){const totals={income:a.totals.income,expense:new Map()};for(const e of a.flowRows)if(e.kind==='expense'&&summaryFlowIncluded(e))eachFlowAmount(e,(name,amount)=>totals.expense.set(name,(totals.expense.get(name)||0)+amount));return totals}
 function combinedFlow(s,period){const totals=summaryFlowTotals(accounting(s,period));return flowPair([...totals.income.values()].reduce((n,v)=>n+v,0),[...totals.expense.values()].reduce((n,v)=>n+v,0))}
 function renderLedger(t,periodOverride){return withLedgerReadScope(()=>renderLedgerRead(t,periodOverride))}
-function renderLedgerRead(t,periodOverride){if(t==='home'){const last=state.cashCountReference;$('home').replaceChildren(...(last?[balanceCard('実測手持ち現金（'+last.date+' 照合時）',last.amount)]:[]),balanceCard('帳簿上の現金残高',cashBalance(),true),...(last?[el('p','照合時の帳簿との差額：'+netYen(last.amount-last.book),'muted')]:[]),balanceCard('自己管理資産合計',assetBalance(),true),el('h2','今月の総合収支'),combinedFlow(state,today().slice(0,7)),el('p','支出：自己管理の預金・現金・電子決済（実際の資金移動・ポイント獲得は対象外）','muted'),card('今月のAmazon注文額（支払と別集計）',yen(amazonOrderTotal(state,today().slice(0,7)))));if(cashBalance()<0)$('home').append(cashBalanceNotice(cashBalance()));const w=walletData(state,today());for(const [n,b] of w.autoBalances)$('home').append(balanceCard(n+'残高（確認済み起点）',b.amount));for(const n of w.unknownAuto)$('home').append(el('p',n+'残高未確認（資産合計に含めていません）','muted'));return}if(t==='settings'){$('opening').value=state.opening;const v=supportSettings(state);$('supportWeekly').value=v.weekly;$('supportWeeks').value=v.weeks;updateSupportEstimate();return}const period=periodOverride||$('month').value;let es=monthly(period);if(t==='ledger'){const cashIds=new Set(actualCash(state).map(x=>x.id));const monthTransfers=cashTransfers().filter(e=>e.date.startsWith(period+'-'));let cashRows=es.filter(e=>cashIds.has(e.id)).concat(monthTransfers);$('totals').replaceChildren(pair(cashRows));let list=$('entries');list.replaceChildren();let wrap=el('div',undefined,'ledger-scroll'),table=el('table',undefined,'ledger-table'),head=el('thead'),hr=el('tr');for(let label of ['日付','口座','勘定科目','内訳','入金（¥）','出金（¥）'])hr.append(el('th',label));head.append(hr);table.append(head);let body=el('tbody'),fmt=yen;function line(values){let tr=el('tr');values.forEach((v,i)=>tr.append(el('td',v,i>=4?'num':'')));body.append(tr);return tr}let rows=cashRows.map(e=>({date:e.date,e})).sort((a,b)=>a.date.localeCompare(b.date));for(let row of rows){let e=row.e;let edit=()=>e.personalReceipt?alert('引継ぎ済みの生活費受取です。原本は保管されています。'):e.transfer?editBankEntry(state.bankAccounts.find(a=>a.id===e.accountId),state.bankEntries.find(x=>x.id===e.id)):openEdit(e);let groups=ledgerItemGroups(e,state),count=groups.reduce((n,g)=>n+g.items.length,0),first=true;for(let g of groups){let firstCat=true;for(let item of g.items){let tr=el('tr',undefined,flowRowClass(e.kind,excludedFlow(g.category))+(ledgerTransferGreen(state,ledgerEditRef(e),g.category)?' entry-transfer-display':''));let cell=(v,span=1,cls='',serviceLabel=false)=>{let td=serviceLabel?categoryEntryCell(v,cls,categoryLogoFor(state,e.kind,v,ledgerEditRef(e),e.memo,e.store),ledgerEditRef(e),e.kind,false,item):cls==='account-cell'?ledgerAccountCell(v,cls,ledgerEditRef(e),v):cls==='detail-cell'?ledgerDetailCell(v,cls,{singleItem:true,editRef:ledgerEditRef(e),...detailLogoProjection(state,e.kind,g.category,ledgerEditRef(e),v,e.store)}):el('td',v,cls);td.rowSpan=span;tr.append(td)};if(first){cell(ledgerDate(e.date,e.time),count,'book-date');cell('現金',count,'account-cell');first=false}cell(g.category,1,'category-cell',true);cell(itemRowMemo(e,item),1,'detail-cell');cell(e.kind==='income'&&item.amount!==null?fmt(item.amount):'',1,'num');cell(e.kind==='expense'?(item.amount!==null?yen(item.amount):'要確認'):'',1,'num');bindLedgerEdit(tr,edit);body.append(tr)}}}for(let i=rows.length;i<5;i++)line(['','','','','','']);let foot=el('tr',undefined,'ledger-total'),totalLabel=el('td','入出金合計','total-label');totalLabel.colSpan=4;foot.append(totalLabel,el('td',fmt(sum(cashRows,'income')),'num account-blue'),el('td',yen(sum(cashRows,'expense')),'num account-red'));body.append(foot);appendFlowNet(body,(period.length===4?'年間':'月間')+'入出金差額（入金－出金）',sum(cashRows,'income')-sum(cashRows,'expense'),4,2);table.append(body);wrap.append(table);list.append(el('h2',period+' 現金出納帳'),el('p','入出金には現金振替を含みます。資金移動は総合収支の対象外。','muted'),...(period.length===7?[button('ジュース代の照合候補',()=>juiceReview(period))]:[]),button('商品別金額の照合（JSON）',()=>openItemEvidenceImport()),wrap);return}if(t!=='summary')return;let s=$('summary');let sm=el('input');sm.type='month';sm.value=$('month').value;sm.onchange=()=>{if(sm.value){$('month').value=sm.value;render()}};s.replaceChildren(el('h2',$('month').value+' 勘定科目別入出金'),sm,categoryFlowTable(state,$('month').value),card('Amazon注文額（支払と別集計）',yen(amazonOrderTotal(state,$('month').value))));}
+function renderLedgerRead(t,periodOverride){if(t==='home'){const last=state.cashCountReference;$('home').replaceChildren(...(last?[balanceCard('実測手持ち現金（'+last.date+' 照合時）',last.amount)]:[]),balanceCard('帳簿上の現金残高',cashBalance(),true),...(last?[el('p','照合時の帳簿との差額：'+netYen(last.amount-last.book),'muted')]:[]),balanceCard('自己管理資産合計',assetBalance(),true),el('h2','今月の総合収支'),combinedFlow(state,today().slice(0,7)),el('p','支出：自己管理の預金・現金・電子決済（実際の資金移動・ポイント獲得は対象外）','muted'),card('今月のAmazon注文額（支払と別集計）',yen(amazonOrderTotal(state,today().slice(0,7)))));if(cashBalance()<0)$('home').append(cashBalanceNotice(cashBalance()));const w=walletData(state,today());for(const [n,b] of w.autoBalances)$('home').append(balanceCard(n+'残高（確認済み起点）',b.amount));for(const n of w.unknownAuto)$('home').append(el('p',n+'残高未確認（資産合計に含めていません）','muted'));return}if(t==='settings'){$('opening').value=state.opening;const v=supportSettings(state);$('supportWeekly').value=v.weekly;$('supportWeeks').value=v.weeks;updateSupportEstimate();return}const period=periodOverride||$('month').value;let es=monthly(period);if(t==='ledger'){const cashIds=new Set(actualCash(state).map(x=>x.id));const monthTransfers=cashTransfers().filter(e=>e.date.startsWith(period+'-'));let cashRows=es.filter(e=>cashIds.has(e.id)).concat(monthTransfers);$('totals').replaceChildren(pair(cashRows));let list=$('entries');list.replaceChildren();let wrap=el('div',undefined,'ledger-scroll'),table=el('table',undefined,'ledger-table'),head=el('thead'),hr=el('tr');for(let label of ['日付','口座','勘定科目','内訳','入金（¥）','出金（¥）'])hr.append(el('th',label));head.append(hr);table.append(head);let body=el('tbody'),fmt=yen;function line(values){let tr=el('tr');values.forEach((v,i)=>tr.append(el('td',v,i>=4?'num':'')));body.append(tr);return tr}let rows=cashRows.map(e=>({date:e.date,e})).sort((a,b)=>a.date.localeCompare(b.date));for(let row of rows){let e=row.e;let edit=()=>e.personalReceipt?alert('引継ぎ済みの生活費受取です。原本は保管されています。'):e.transfer?editBankEntry(state.bankAccounts.find(a=>a.id===e.accountId),state.bankEntries.find(x=>x.id===e.id)):openEdit(e);let groups=ledgerItemGroups(e,state),count=groups.reduce((n,g)=>n+g.items.length,0),first=true;for(let g of groups){let firstCat=true;for(let item of g.items){let tr=el('tr',undefined,flowRowClass(e.kind,excludedFlow(g.category))+(ledgerTransferGreen(state,ledgerEditRef(e),g.category)?' entry-transfer-display':''));let cell=(v,span=1,cls='',serviceLabel=false)=>{let td=serviceLabel?categoryEntryCell(v,cls,categoryLogoFor(state,e.kind,v,ledgerEditRef(e),e.memo,e.store),ledgerEditRef(e),e.kind,false,item):cls==='account-cell'?ledgerAccountCell(v,cls,ledgerEditRef(e),v):cls==='detail-cell'?ledgerDetailCell(v,cls,{...item,singleItem:true,editRef:ledgerEditRef(e),...detailLogoProjection(state,e.kind,g.category,ledgerEditRef(e),v,e.store)}):el('td',v,cls);td.rowSpan=span;tr.append(td)};if(first){cell(ledgerDate(e.date,e.time),count,'book-date');cell('現金',count,'account-cell');first=false}cell(g.category,1,'category-cell',true);cell(itemRowMemo(e,item),1,'detail-cell');cell(e.kind==='income'&&item.amount!==null?fmt(item.amount):'',1,'num');cell(e.kind==='expense'?(item.amount!==null?yen(item.amount):''):'',1,'num');bindLedgerEdit(tr,editableProductSource(state,ledgerEditRef(e),item)?()=>editLedgerProductRow(ledgerEditRef(e),item):edit);body.append(tr)}}}for(let i=rows.length;i<5;i++)line(['','','','','','']);let foot=el('tr',undefined,'ledger-total'),totalLabel=el('td','入出金合計','total-label');totalLabel.colSpan=4;foot.append(totalLabel,el('td',fmt(sum(cashRows,'income')),'num account-blue'),el('td',yen(sum(cashRows,'expense')),'num account-red'));body.append(foot);appendFlowNet(body,(period.length===4?'年間':'月間')+'入出金差額（入金－出金）',sum(cashRows,'income')-sum(cashRows,'expense'),4,2);table.append(body);wrap.append(table);list.append(el('h2',period+' 現金出納帳'),el('p','入出金には現金振替を含みます。資金移動は総合収支の対象外。','muted'),...(period.length===7?[button('ジュース代の照合候補',()=>juiceReview(period))]:[]),button('商品別金額の照合（JSON）',()=>openItemEvidenceImport()),wrap);return}if(t!=='summary')return;let s=$('summary');let sm=el('input');sm.type='month';sm.value=$('month').value;sm.onchange=()=>{if(sm.value){$('month').value=sm.value;render()}};s.replaceChildren(el('h2',$('month').value+' 勘定科目別入出金'),sm,categoryFlowTable(state,$('month').value),card('Amazon注文額（支払と別集計）',yen(amazonOrderTotal(state,$('month').value))));}
 let cashManagementPeriod={mode:'month',year:today().slice(0,4),month:today().slice(0,7)};
 function renderCashManagement(){return withLedgerReadScope(()=>{
  const root=$('cashManagement'),{root:controls,period,yearly}=ledgerPeriodControls(cashManagementPeriod,next=>{cashManagementPeriod=next;renderCashManagement()},'row','手持ち資金の期間');
@@ -2555,7 +2622,7 @@ function separateUnpricedElectronicRows(rows){
  return rows.flatMap(r=>{
   if(r.singleItem||r.kind!=='expense'||r.notificationReference||r.order)return [r];
   const parts=productMemoParts(r.memo);if(parts.length<2)return [r];
-  return [...parts.map(memo=>({...r,singleItem:true,displayOnly:true,memo,out:null,inc:0})),{...r,singleItem:true,totalOnly:true,memo:'支払総額（内訳要確認）'}]
+  const anchor=Math.max(0,parts.findIndex(p=>!shippingDetail(p)));return parts.map((memo,i)=>({...r,singleItem:true,displayOnly:i!==anchor||r.out==null,provisional:i===anchor&&r.out!=null,memo,out:i===anchor?r.out:null,inc:0}))
  });
 }
 function electronicRows(s,period,service){s=personalScope(s);
@@ -2581,9 +2648,9 @@ function electronicLedgerTable(rows,totals,net,netLabel='明細収支（注文�
  const wrap=el('div',undefined,'ledger-scroll'),table=el('table',undefined,'ledger-table pay-table'),head=el('tr');
  for(const name of ['日付','口座','勘定科目','内訳','入金','出金','照合'])head.append(el('th',name));table.append(head);
  for(const r of rows){
-  const tr=el('tr',undefined,flowRowClass(r.kind,r.excluded)+(ledgerTransferGreen(state,r.editRef,r.category||r.service)?' entry-transfer-display':'')),badge=ledgerAccountCell('電子決済','account-cell',r.editRef,r.service),kind=r.kind==='income'?'income':'expense',category=r.category||r.service,memoCell=ledgerDetailCell(generalLedgerMemo(r.memo),'account-memo',{singleItem:r.singleItem,editRef:r.editRef,...detailLogoProjection(state,kind,category,r.editRef,r.memo,'',r.service)});
-  tr.append(el('td',ledgerDate(r.date,r.time,r.notificationReference?r.dateBasis:''),'book-date'),badge,categoryEntryCell(category,'category-cell',undefined,r.editRef,kind,true,r),memoCell,el('td',r.inc?yen(r.inc):'',r.excluded||r.kind==='reward'?'num account-green':'num account-blue'),el('td',r.out==null?'未確認':r.out?yen(r.out):'','num account-red'),el('td',r.status,'muted reconcile-cell'));
-  if(r.edit)bindLedgerEdit(tr,r.edit);else if(r.editRef)bindLedgerEdit(tr,()=>openLedgerRef(r.editRef));
+  const tr=el('tr',undefined,flowRowClass(r.kind,r.excluded)+(ledgerTransferGreen(state,r.editRef,r.category||r.service)?' entry-transfer-display':'')),badge=ledgerAccountCell('電子決済','account-cell',r.editRef,r.service),kind=r.kind==='income'?'income':'expense',category=r.category||r.service,memoCell=ledgerDetailCell(generalLedgerMemo(r.memo),'account-memo',{...r,singleItem:r.singleItem,editRef:r.editRef,...detailLogoProjection(state,kind,category,r.editRef,r.memo,'',r.service)});
+  tr.append(el('td',ledgerDate(r.date,r.time,r.notificationReference?r.dateBasis:''),'book-date'),badge,categoryEntryCell(category,'category-cell',undefined,r.editRef,kind,true,r),memoCell,el('td',r.inc?yen(r.inc):'',r.excluded||r.kind==='reward'?'num account-green':'num account-blue'),el('td',r.out==null?(r.displayOnly?'':'未確認'):r.out?yen(r.out):'','num account-red'),el('td',r.status,'muted reconcile-cell'));
+  if(editableProductSource(state,r.editRef,r))bindLedgerEdit(tr,()=>editLedgerProductRow(r.editRef,r));else if(r.edit)bindLedgerEdit(tr,r.edit);else if(r.editRef)bindLedgerEdit(tr,()=>openLedgerRow(r.editRef,r));
   table.append(tr);
  }
  for(const [label,amount,income] of totals){
@@ -2802,7 +2869,7 @@ function generalLedgerRows(rows,s=state){
   return [make(e.category,accountingMemo(e),e.amount)];
  });
 }
-function renderAccounts(){const root=$('accounts'),{root:controls,yearly,period}=ledgerPeriodControls({mode:accountingMode,year:accountingYear,month:accountingMonth},next=>{accountingMode=next.mode;accountingYear=next.year;accountingMonth=next.month;renderAccounts()}),a=accounting(state,period),summaryTotals=summaryFlowTotals(a);root.replaceChildren(controls,el('p',(yearly?period+'年（1月〜12月）・年末時点。':'月末時点。')+'振替は元帳に両側を表示し損益から除外。総合支出は自己管理の預金・現金・電子決済の実支出。未分類の銀行入金は「その他」の収入に暫定計上（確認済みの振替を除く）。初期残高は資産・繰越にのみ計上し、収支には含めません。口座残高は確認済み通帳残高を優先し、差額は収支に計上しません。PayPay支払額（ポイント含む）は収支に計上します。Amazon注文額は支払と別集計。開始残高が未確認の場合、PayPay公式明細の期間増減を総資産に加算しません。未払金は予定からの参考値です。','muted'));if(a.unknownAuto.size)root.append(el('p','残高未確認（資産集計外）：'+[...a.unknownAuto].join('・'),'muted'));if(historicalWalletBalanceUnknown(state,accountingEnd(period)))root.append(el('p','Google Playの当時の残高・チャージは未照合のため資産に含めません。確認済み支出のみ計上。','muted'));function table(title,headers,rows){let w=el('div',undefined,'ledger-scroll'),t=el('table',undefined,'ledger-table'+(headers.includes('内訳')?' general-ledger':title.startsWith('収支計算書')?' income-statement':'')),h=el('tr');for(let x of headers)h.append(el('th',x));t.append(h);for(let x of rows){let kind=x.kind||'',r=el('tr',undefined,x.excluded?'entry-excluded':kind==='reward'?'entry-reward':kind==='income'?'entry-income':kind==='expense'?'entry-expense':kind==='total'?'account-total':kind==='net'?'account-net':'');const span=headers.includes('内訳')&&['total','net'].includes(kind)?bookFooterLabelSpan(headers):0;if(span)r.append(bookTotalCell(x,headers).td);for(const [i,v] of (Array.isArray(x)?x:x.values).entries()){if(i<span)continue;const numeric=typeof v==='number'||['金額','入金','出金'].includes(headers[i]),expenseTotal=kind==='total'&&numeric&&(headers[i]==='出金'||x.values[0]==='支出合計'),signed=typeof v==='number'&&(kind==='net'||v<0),color=x.excluded||kind==='reward'?'account-green':kind==='expense'?'account-red':kind==='income'?'account-blue':expenseTotal?'account-red':signed?(v<0?'account-red':'account-blue'):headers[i]==='入金'&&v!==''||(kind==='total'&&i===1&&x.values[0]==='収入合計')?'account-blue':'';const cellText=typeof v==='number'?(kind==='net'&&x.flow?netYen(v):ledgerYen(v)):String(v),cls=[headers[i]==='内訳'?'account-memo':'',headers[i]==='科目'||headers[i]==='勘定科目'||headers[i]==='区分'?'category-cell':headers[i]==='口座'?'account-cell':headers[i]==='日付'?'book-date':'',numeric?'num':'',color].join(' ');r.append(headers[i]==='内訳'?ledgerDetailCell(cellText,cls,x):headers[i]==='口座'&&x.editRef?ledgerAccountCell(cellText,cls,x.editRef,x.sourceAccount||cellText,x):!numeric&&['科目','勘定科目'].includes(headers[i])?categoryEntryCell(cellText,cls,x.categoryLogo,x.editRef,x.kind,false,x):!numeric&&['口座','区分'].includes(headers[i])?el('td',displayPaymentLabel(cellText),cls):el('td',x.displayOnly&&headers[i]==='出金'&&!cellText?'要確認':cellText,cls))}if(x.green)r.className+=' entry-transfer-display';if(x.editRef)bindLedgerEdit(r,()=>openLedgerRef(x.editRef));t.append(r)}w.append(t);root.append(el('h3',title),w)}const total=(label,value)=>({kind:'total',values:[label,value]});const netRow=(label,value,flow=true)=>({kind:'net',flow,values:[label,value]});table('貸借対照表（参考）',['区分','金額'],[...a.assets.map(([k,v])=>[k,v]),total('資産合計',a.asset),['Paidy',a.debt],netRow('純資産（参考）',a.asset-a.debt,false),total('負債・純資産合計',a.asset)]);root.append(el('h3','対象期間の総合入出金（振替・確認済み重複を除く）'),flowPair([...summaryTotals.income.values()].reduce((n,v)=>n+v,0),[...summaryTotals.expense.values()].reduce((n,v)=>n+v,0)));root.append(el('h3','勘定科目別入出金'),categoryFlowTable(state,period,a));if(a.pp.held.size)root.append(el('p','PayPayの既存明細との重複候補 '+a.pp.held.size+'件は追加計上保留。','muted'));const groups=[...managedAssets(state,accountingEnd(period))];table('管理主体別資産',['区分','金額'],[...groups,total('合計',groups.reduce((n,x)=>n+x[1],0))]);root.append(el('p','管理資産は負債控除前の金額であり、使用可能予算ではありません。','muted'));const actual=bankBalances(state,today()),bankRows=(state.bankAccounts||[]).map(a=>[a.name,actual.get(a.id)]);if(bankRows.length)table('現在の口座残高（通帳確認優先）',['口座','金額'],[...bankRows,total('預金合計',bankRows.reduce((n,x)=>n+x[1],0))]);if(a.estimatedDebt)root.append(el('p','未照合予定のうち推定額：'+yen(a.estimatedDebt),'muted'));if(a.pending)root.append(el('p',`支払予定未確定 ${a.pending}件は確定負債に含めていません。金額確認済みの参考額：${yen(a.pendingAmount)}。`,'muted'));let pl=[],net=0;for(let k of ['income','expense'])for(let [name,v] of summaryTotals[k]){pl.push({kind:k,values:[name,yen(v)]});net+=(k==='income'?v:-v)}pl.push({kind:'total',values:['収入合計',yen([...summaryTotals.income].reduce((n,x)=>n+x[1],0))]},{kind:'total',values:['支出合計',yen([...summaryTotals.expense].reduce((n,x)=>n+x[1],0))]},netRow('収支差額',net));table('収支計算書（Paidy購入時計上）',['科目','金額'],pl);const ledgerRows=generalLedgerRows(a.rows);const ledgerTotals=ledgerPeriodTotals(a.rows);ledgerRows.push({kind:'total',values:['入出金合計','','','',yen(ledgerTotals.income),yen(ledgerTotals.expense)]});ledgerRows.push({kind:'net',flow:true,values:['元帳差額（振替等含む）','','','','',ledgerTotals.net]});table('総勘定元帳（'+(yearly?'年別':'月別')+'・日付順）',['科目','日付','口座','内訳','入金','出金'],ledgerRows);root.append(internalNote(/* 明細のセルをタップして元の取引を編集できます。集計欄は自動再計算します。 */))}
+function renderAccounts(){const root=$('accounts'),{root:controls,yearly,period}=ledgerPeriodControls({mode:accountingMode,year:accountingYear,month:accountingMonth},next=>{accountingMode=next.mode;accountingYear=next.year;accountingMonth=next.month;renderAccounts()}),a=accounting(state,period),summaryTotals=summaryFlowTotals(a);root.replaceChildren(controls,el('p',(yearly?period+'年（1月〜12月）・年末時点。':'月末時点。')+'振替は元帳に両側を表示し損益から除外。総合支出は自己管理の預金・現金・電子決済の実支出。未分類の銀行入金は「その他」の収入に暫定計上（確認済みの振替を除く）。初期残高は資産・繰越にのみ計上し、収支には含めません。口座残高は確認済み通帳残高を優先し、差額は収支に計上しません。PayPay支払額（ポイント含む）は収支に計上します。Amazon注文額は支払と別集計。開始残高が未確認の場合、PayPay公式明細の期間増減を総資産に加算しません。未払金は予定からの参考値です。','muted'));if(a.unknownAuto.size)root.append(el('p','残高未確認（資産集計外）：'+[...a.unknownAuto].join('・'),'muted'));if(historicalWalletBalanceUnknown(state,accountingEnd(period)))root.append(el('p','Google Playの当時の残高・チャージは未照合のため資産に含めません。確認済み支出のみ計上。','muted'));function table(title,headers,rows){let w=el('div',undefined,'ledger-scroll'),t=el('table',undefined,'ledger-table'+(headers.includes('内訳')?' general-ledger':title.startsWith('収支計算書')?' income-statement':'')),h=el('tr');for(let x of headers)h.append(el('th',x));t.append(h);for(let x of rows){let kind=x.kind||'',r=el('tr',undefined,x.excluded?'entry-excluded':kind==='reward'?'entry-reward':kind==='income'?'entry-income':kind==='expense'?'entry-expense':kind==='total'?'account-total':kind==='net'?'account-net':'');const span=headers.includes('内訳')&&['total','net'].includes(kind)?bookFooterLabelSpan(headers):0;if(span)r.append(bookTotalCell(x,headers).td);for(const [i,v] of (Array.isArray(x)?x:x.values).entries()){if(i<span)continue;const numeric=typeof v==='number'||['金額','入金','出金'].includes(headers[i]),expenseTotal=kind==='total'&&numeric&&(headers[i]==='出金'||x.values[0]==='支出合計'),signed=typeof v==='number'&&(kind==='net'||v<0),color=x.excluded||kind==='reward'?'account-green':kind==='expense'?'account-red':kind==='income'?'account-blue':expenseTotal?'account-red':signed?(v<0?'account-red':'account-blue'):headers[i]==='入金'&&v!==''||(kind==='total'&&i===1&&x.values[0]==='収入合計')?'account-blue':'';const cellText=typeof v==='number'?(kind==='net'&&x.flow?netYen(v):ledgerYen(v)):String(v),cls=[headers[i]==='内訳'?'account-memo':'',headers[i]==='科目'||headers[i]==='勘定科目'||headers[i]==='区分'?'category-cell':headers[i]==='口座'?'account-cell':headers[i]==='日付'?'book-date':'',numeric?'num':'',color].join(' ');r.append(headers[i]==='内訳'?ledgerDetailCell(cellText,cls,x):headers[i]==='口座'&&x.editRef?ledgerAccountCell(cellText,cls,x.editRef,x.sourceAccount||cellText,x):!numeric&&['科目','勘定科目'].includes(headers[i])?categoryEntryCell(cellText,cls,x.categoryLogo,x.editRef,x.kind,false,x):!numeric&&['口座','区分'].includes(headers[i])?el('td',displayPaymentLabel(cellText),cls):el('td',cellText,cls))}if(x.green)r.className+=' entry-transfer-display';if(x.editRef)bindLedgerEdit(r,()=>openLedgerRow(x.editRef,x));t.append(r)}w.append(t);root.append(el('h3',title),w)}const total=(label,value)=>({kind:'total',values:[label,value]});const netRow=(label,value,flow=true)=>({kind:'net',flow,values:[label,value]});table('貸借対照表（参考）',['区分','金額'],[...a.assets.map(([k,v])=>[k,v]),total('資産合計',a.asset),['Paidy',a.debt],netRow('純資産（参考）',a.asset-a.debt,false),total('負債・純資産合計',a.asset)]);root.append(el('h3','対象期間の総合入出金（振替・確認済み重複を除く）'),flowPair([...summaryTotals.income.values()].reduce((n,v)=>n+v,0),[...summaryTotals.expense.values()].reduce((n,v)=>n+v,0)));root.append(el('h3','勘定科目別入出金'),categoryFlowTable(state,period,a));if(a.pp.held.size)root.append(el('p','PayPayの既存明細との重複候補 '+a.pp.held.size+'件は追加計上保留。','muted'));const groups=[...managedAssets(state,accountingEnd(period))];table('管理主体別資産',['区分','金額'],[...groups,total('合計',groups.reduce((n,x)=>n+x[1],0))]);root.append(el('p','管理資産は負債控除前の金額であり、使用可能予算ではありません。','muted'));const actual=bankBalances(state,today()),bankRows=(state.bankAccounts||[]).map(a=>[a.name,actual.get(a.id)]);if(bankRows.length)table('現在の口座残高（通帳確認優先）',['口座','金額'],[...bankRows,total('預金合計',bankRows.reduce((n,x)=>n+x[1],0))]);if(a.estimatedDebt)root.append(el('p','未照合予定のうち推定額：'+yen(a.estimatedDebt),'muted'));if(a.pending)root.append(el('p',`支払予定未確定 ${a.pending}件は確定負債に含めていません。金額確認済みの参考額：${yen(a.pendingAmount)}。`,'muted'));let pl=[],net=0;for(let k of ['income','expense'])for(let [name,v] of summaryTotals[k]){pl.push({kind:k,values:[name,yen(v)]});net+=(k==='income'?v:-v)}pl.push({kind:'total',values:['収入合計',yen([...summaryTotals.income].reduce((n,x)=>n+x[1],0))]},{kind:'total',values:['支出合計',yen([...summaryTotals.expense].reduce((n,x)=>n+x[1],0))]},netRow('収支差額',net));table('収支計算書（Paidy購入時計上）',['科目','金額'],pl);const ledgerRows=generalLedgerRows(a.rows);const ledgerTotals=ledgerPeriodTotals(a.rows);ledgerRows.push({kind:'total',values:['入出金合計','','','',yen(ledgerTotals.income),yen(ledgerTotals.expense)]});ledgerRows.push({kind:'net',flow:true,values:['元帳差額（振替等含む）','','','','',ledgerTotals.net]});table('総勘定元帳（'+(yearly?'年別':'月別')+'・日付順）',['科目','日付','口座','内訳','入金','出金'],ledgerRows);root.append(internalNote(/* 明細のセルをタップして元の取引を編集できます。集計欄は自動再計算します。 */))}
 
 const statementPalette=['#8c2034','#a07024','#31594f','#594477','#9b5631','#3c587d','#777461'];
 let reportMonth=today().slice(0,7),reportEndMonth=reportMonth,reportStartDay='',reportEndDay='';
@@ -2848,8 +2915,8 @@ function purchaseHistoryBook(s,period){
   if(r.amount!==null)totals[r.kind]+=r.amount;
   const display=purchaseHistoryDisplay(r,s,supplements),pendingRef=r.links?.find(ref=>pending.has(ref)),editRef=pendingRef||r.editRef||r.links?.[0];
   const entryRef=r.links?.length===1&&r.links[0].startsWith('entry:')?r.links[0]:null,entry=entryRef&&ledgerSource(s,entryRef);
-  const make=(memo,amount,item={},ref=editRef)=>({...item,kind:r.kind,editRef:ref,...detailLogoProjection(s,r.kind,item.category||purchaseLinkedCategory(ref,s),ref,memo,display.site),values:[ledgerDate(r.date,display.time,r.dateBasis),display.site,reviewText(ledgerDetailLayout(pendingRef?reviewMemo(memo):memo)),r.kind==='income'?(amount===null?'未確認':yen(amount)):'',r.kind==='expense'?(amount===null?'未確認':yen(amount)):'',amount===null?'未確認':yen(amount)]});
-  if(entry&&entry.kind===r.kind&&entry.amount===r.amount&&entry.items?.length)return ledgerProductRows(entry,s).map(item=>make(item.memo,item.amount,item,entryRef));
+  const make=(memo,amount,item={},ref=editRef)=>({...item,kind:r.kind,editRef:ref,...detailLogoProjection(s,r.kind,item.category||purchaseLinkedCategory(ref,s),ref,memo,display.site),values:[ledgerDate(r.date,display.time,r.dateBasis),display.site,reviewText(ledgerDetailLayout(pendingRef?reviewMemo(memo):memo)),r.kind==='income'?(amount===null?(item.displayOnly?'':'未確認'):yen(amount)):'',r.kind==='expense'?(amount===null?(item.displayOnly?'':'未確認'):yen(amount)):'',amount===null?(item.displayOnly?'':'未確認'):yen(amount)]});
+  if(entry&&entry.kind===r.kind&&entry.amount===r.amount&&(entry.items?.length||ledgerProductRows(entry,s).length>1))return ledgerProductRows(entry,s).map(item=>make(item.memo,item.amount,item,entryRef));
   return [make(display.memo,r.amount)];
  });
  for(const r of LedgerNotifications.visibleRecords(s,period,undefined,true).filter(r=>['注文','支払い','返金','代引き'].includes(r.event))){
@@ -2886,7 +2953,7 @@ function renderPaymentPurchaseHistory(root,period){
  for(const h of book.headers)head.append(el('th',h));table.append(head);
  for(const r of book.rows){const tr=el('tr',undefined,r.kind==='total'?'ledger-total':r.kind==='income'?'entry-income':'entry-expense');
   const foot=r.kind==='total'||r.kind==='net',span=foot?bookFooterLabelSpan(book.headers):0;if(foot)tr.append(bookTotalCell(r,book.headers).td);
-  r.values.forEach((v,i)=>{if(i<span)return;const td=i===2?ledgerDetailCell(v,'purchase-detail',r):el('td',i===1?'':v,i===0?'purchase-date':i===1?'purchase-site':'num'+(i===3?' account-blue':i===4?' account-red':foot?(v.startsWith('▲')?' account-red':' account-blue'):r.kind==='expense'?' account-red':' account-blue'));if(i===1&&v)td.append(purchaseBadge(v));if(i===2&&!foot){const c=purchaseLinkedCategory(r.editRef);if(c){const kind=r.kind==='income'?'income':'expense';for(const category of c.split('・'))td.append(categoryLogoNote(category,categoryLogoFor(state,kind,category,r.editRef,v,r.values[1]),r.editRef,kind))}}tr.append(td)});if(r.editRef)bindLedgerEdit(tr,()=>openLedgerRef(r.editRef));table.append(tr);
+  r.values.forEach((v,i)=>{if(i<span)return;const td=i===2?ledgerDetailCell(v,'purchase-detail',r):el('td',i===1?'':v,i===0?'purchase-date':i===1?'purchase-site':'num'+(i===3?' account-blue':i===4?' account-red':foot?(v.startsWith('▲')?' account-red':' account-blue'):r.kind==='expense'?' account-red':' account-blue'));if(i===1&&v)td.append(purchaseBadge(v));if(i===2&&!foot){const c=purchaseLinkedCategory(r.editRef);if(c){const kind=r.kind==='income'?'income':'expense';for(const category of c.split('・'))td.append(categoryLogoNote(category,categoryLogoFor(state,kind,category,r.editRef,v,r.values[1]),r.editRef,kind))}}tr.append(td)});if(r.editRef)bindLedgerEdit(tr,()=>openLedgerRow(r.editRef,r));table.append(tr);
  }
  if(book.rows.length===1)root.append(el('p','対象期間の購入履歴はありません。','muted'));
  wrap.append(table);root.append(wrap);return root;
@@ -2938,7 +3005,7 @@ function withDetailArtworkText(book,s=state){
   if(['total','net','balance','category'].includes(r.kind))return r;
   const ci=book.headers.findIndex(h=>h==='勘定科目'||h==='科目'),label=ci>=0?ledgerShownText(r.singleItem?r.values[ci]:ledgerCategoryLabel(s,r.editRef,r.values[ci])):undefined;
   const memo=i>=0?r.values[i]:'',ship=shippingDetail(memo),{detailLogo,detailLogoBranch,detailLogoSlot,...rest}=r,m=ship?{...rest,...detailLogoProjection(s,r.kind,ci>=0?r.values[ci]:'',r.editRef,memo)}:r;
-  return {...m,green:r.green||ci>=0&&ledgerTransferGreen(s,r.editRef,r.values[ci]),...(i>=0?{detailText:detailDisplayText(s,memo,m)+(r.displayOnly?'（金額要確認）':''),detailDisplay:ship?(m.shippingCarrier||'配送業者要確認')+' '+detailDisplayText(s,memo,m)+(r.displayOnly?'（金額要確認）':''):detailDisplayText(s,memo,{...m,detailLogo:undefined})+(r.displayOnly?'（金額要確認）':'')}:{}),...(ci>=0&&label!==r.values[ci]?{categoryDisplay:label}:{}),...(ai>=0?accountLogoProjection(s,r.editRef,r.values[ai],r.sourceAccount||r.values[ai]):{})}
+  return {...m,green:r.green||ci>=0&&ledgerTransferGreen(s,r.editRef,r.values[ci]),...(i>=0?{detailText:detailDisplayText(s,memo,m),detailDisplay:ship?(m.shippingCarrier||'配送業者')+' '+detailDisplayText(s,memo,m):detailDisplayText(s,memo,{...m,detailLogo:undefined})}:{}),...(ci>=0&&label!==r.values[ci]?{categoryDisplay:label}:{}),...(ai>=0?accountLogoProjection(s,r.editRef,r.values[ai],r.sourceAccount||r.values[ai]):{})}
  })};
 }
 function statementData(s,month){return withLedgerReadScope(()=>statementDataRead(s,month))}
@@ -3023,8 +3090,8 @@ function statementBookTable(book){
   const foot=r.kind==='total'||r.kind==='net',span=foot?bookFooterLabelSpan(book.headers):0;if(foot)tr.append(bookTotalCell(r,book.headers).td);
   r.values.forEach((v,i)=>{if(i<span)return;const h=book.headers[i],numeric=statementMoneyHeaders.has(h),isService=['決済サービス','勘定科目','科目','口座'].includes(h),cls=numeric?'num'+(r.kind==='net'?((v.startsWith('▲')||v.startsWith('−')||h==='出金'||h==='支出'||h==='注文額（参考）')?' account-red':' account-blue'):r.kind==='category'?(['入金','収入'].includes(h)?' account-blue':['出金','支出'].includes(h)?' account-red':''):r.kind==='total'?(h==='合計'?(v.startsWith('▲')?' account-red':' account-blue'):['入金','収入'].includes(h)?' account-blue':['出金','支出','注文額（参考）'].includes(h)?' account-red':''):''):h==='日付'?'book-date':h==='内訳'?'book-memo':h==='勘定科目'||h==='科目'?'category-cell':h==='口座'?'account-cell':h==='店名'||h==='購入サイト'?'store-display-cell':h==='照合'?'reconcile-cell':'';
    const groupKey=h==='勘定科目'?'categoryGroup':h==='日付'||h==='店名'||h==='口座'?'group':'',group=groupKey&&r[groupKey];if(group&&book.rows[ri-1]?.[groupKey]===group)return;
-   const td=withBadgeContext(r.editRef,h==='勘定科目'||h==='科目'?'category:'+v:h,()=>h==='勘定科目'&&book.title==='勘定科目別入出金帳'&&r.summaryCategory?summaryCategoryCell(state,v,r.summaryCategory,cls):h==='購入サイト'?merchantCell(v,cls):h==='店名'?el('td',v,cls):h==='口座'&&v?ledgerAccountCell(v,cls,r.editRef,r.sourceAccount||v,r):h==='内訳'?(ledgerDetailCell(v,cls,r)):(h==='勘定科目'||h==='科目')&&v?categoryEntryCell(v,cls,r.categoryLogo,r.editRef,r.kind,book.title.startsWith('電子決済帳'),r):isService&&v?el('td',reviewText(displayPaymentLabel(v)),cls):el('td',r.displayOnly&&['出金','支出'].includes(h)&&!v?'要確認':numeric&&h.includes('残高')?v.replace(/−(?=¥)/g,''):v,cls+(numeric&&h.includes('残高')&&v.startsWith('−')?' negative-balance':'')));
-   if(group){let end=ri+1;while(book.rows[end]?.[groupKey]===group)end++;td.rowSpan=end-ri}tr.append(td)});if(r.editRef)bindLedgerEdit(tr,()=>openLedgerRef(r.editRef));table.append(tr);
+   const td=withBadgeContext(r.editRef,h==='勘定科目'||h==='科目'?'category:'+v:h,()=>h==='勘定科目'&&book.title==='勘定科目別入出金帳'&&r.summaryCategory?summaryCategoryCell(state,v,r.summaryCategory,cls):h==='購入サイト'?merchantCell(v,cls):h==='店名'?el('td',v,cls):h==='口座'&&v?ledgerAccountCell(v,cls,r.editRef,r.sourceAccount||v,r):h==='内訳'?(ledgerDetailCell(v,cls,r)):(h==='勘定科目'||h==='科目')&&v?categoryEntryCell(v,cls,r.categoryLogo,r.editRef,r.kind,book.title.startsWith('電子決済帳'),r):isService&&v?el('td',reviewText(displayPaymentLabel(v)),cls):el('td',numeric&&h.includes('残高')?v.replace(/−(?=¥)/g,''):v,cls+(numeric&&h.includes('残高')&&v.startsWith('−')?' negative-balance':'')));
+   if(group){let end=ri+1;while(book.rows[end]?.[groupKey]===group)end++;td.rowSpan=end-ri}tr.append(td)});if(r.editRef)bindLedgerEdit(tr,()=>openLedgerRow(r.editRef,r));table.append(tr);
  }
  wrap.append(table);detail.append(wrap);return detail;
 }

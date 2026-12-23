@@ -163,6 +163,18 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(rows147.length===3&&rows147.map(row=>row.cells[5].textContent).join('|')==='¥167|¥250|¥3'&&rows147.every(row=>row.cells[5].rowSpan===1),'each product has own expense cell');
    check(rows147.map(row=>row.cells[2].textContent).join('|')==='ジュース|食料品|その他','per-product categories shown');
 
+   const prev149=state,restored149={id:'restore-ui-149',date:'2026-12-19',kind:'expense',category:'趣味',memo:'模型（送料等込み・内訳未確認）',store:'ホビーセンターカトー',amount:2900,items:[{name:'模型（送料等込み・内訳未確認）',amount:2900}]};
+   state={...state,entries:[restored149]};
+   const render149=()=>statementBookTable(statementRange(state,'2026-12','2026-12').books.find(b=>b.title==='現金出納帳'));
+   const table149=render149();let lines149=[...table149.querySelectorAll('tr')].filter(r=>r.cells.length===6&&r.classList.contains('entry-expense'));
+   check(lines149.length===2&&lines149[0].cells[5].textContent==='¥2,900'&&lines149[1].cells[5].textContent===''&&!lines149[1].textContent.includes('要確認'),'restored product/shipping exactly two expense rows');
+   lines149[1].cells[5].click();let dlg149=document.querySelector('dialog[open]');
+   check(dlg149.querySelector('h2').textContent==='送料を編集'&&dlg149.querySelector('input[type=number]').value==='','blank shipping amount opens row-specific editor');
+   dlg149.querySelector('input[type=number]').value='700';[...dlg149.querySelectorAll('button')].find(b=>b.textContent==='保存').click();
+   check(state.entries[0].amount===2900&&state.entries[0].items.map(x=>x.amount).join('|')==='2200|700','row save preserved total and resolved counterpart');
+   lines149=[...render149().querySelectorAll('tr')].filter(r=>r.cells.length===6&&r.classList.contains('entry-expense'));
+   check(lines149.map(r=>r.cells[5].textContent).join('|')==='¥2,200|¥700','saved row amounts displayed');
+   state=prev149;
    // A category with no associated logo can choose directly from the global artwork catalog.
    for(const [kind,category] of [['expense','書籍'],['income','給与']]){
      const sample={id:'all-logo-'+kind,date:'2026-12-20',kind,category,memo:'検証用',amount:100};
