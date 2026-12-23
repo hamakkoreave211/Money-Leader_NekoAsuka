@@ -1796,7 +1796,7 @@ console.log('PASS: v142 deleted category does not reappear from archived records
  assert.equal(r.accountLogo,'PayPay');assert.equal(r.detailLogo,'モノタロウ');assert.equal(r.values[1],'現金');assert.equal(r.values[2],'日用品');
  assert.equal(run("detailProductText('工具（モノタロウ） OSG A-12【モノタロウ】','モノタロウ','オンライン')"),'（工具 OSG A-12）');
  assert.equal(run("detailProductText('鉄道模型【Nゲージ／6個入 ／ セブンイレブン南海天下茶屋駅店】','セブンイレブン','南海天下茶屋駅店')"),'（鉄道模型\n【Nゲージ／6個入】）');
- assert.deepEqual(Array.from(run("categoryTextParts('その他（要確認）')")),['その他','（要確認）']);
+ assert.deepEqual(Array.from(run("categoryTextParts('その他（要確認）')")),['その他']);
  assert.equal(run("ledgerCellLogoSelection(withLedgerCellLogo(art143,'entry:logo116-cash','detail',''),'entry:logo116-cash','detail')"),'');
  c.changed143=run("withLedgerCategory(art143,categoryEditSource(art143,'entry:logo116-cash','expense','日用品'),'その他')");
  const prior=run("art143.entries.find(e=>e.id==='logo116-cash')"),next=run("changed143.entries.find(e=>e.id==='logo116-cash')");
@@ -1860,3 +1860,36 @@ console.log('PASS: v144 global logo priority, separate shipping, ATM normalizati
  function categoryTestLayout(){return html.includes('flex-wrap:nowrap!important')&&html.includes('font-synthesis:none')}
 }
 console.log('PASS: v145 reserved actual-flow labels, independent summary logo, product segmentation, conservative ATM classification');
+// v146: confirmed identities share presentation, not accounting originals.
+{
+ c.v146=run(`(()=>{const e={id:'link-e146',date:'2026-11-20',kind:'expense',category:'趣味',memo:'模型品番A',store:'ホビーセンターカトー',payment:'Google Play',amount:321},b={id:'link-b146',accountId:'a146',date:e.date,kind:'expense',category:'趣味',memo:'出金(Google Play代)',amount:e.amount};b.purchaseLink={id:e.id,signature:purchaseSignature(e),bankSignature:purchaseSignature(b)};return {...logo116,entries:[...logo116.entries,e,{...e,id:'unrelated-e146',date:'2026-12-20'}],bankAccounts:[...(logo116.bankAccounts||[]),{id:'a146',name:'りそな銀行',opening:0}],bankEntries:[...(logo116.bankEntries||[]),b]}})()`);
+ assert.deepEqual(Array.from(run("ledgerLinkedRefs(v146,'entry:link-e146')")),['entry:link-e146','bank:link-b146']);
+ c.v146edited=run("withLedgerCategoryChoice(v146,'entry:link-e146','expense','趣味','書籍')");
+ assert.equal(run("ledgerCategoryLabel(v146edited,'bank:link-b146','趣味')"),'書籍');
+ assert.equal(run("ledgerCategoryLabel(v146edited,'entry:unrelated-e146','趣味')"),'趣味');
+ assert.equal(run('JSON.stringify(v146edited.entries)'),run('JSON.stringify(v146.entries)'));
+ assert.equal(run('JSON.stringify(v146edited.bankEntries)'),run('JSON.stringify(v146.bankEntries)'));
+ assert.equal(run("confirmedPurchasesUncached(v146edited).get('link-b146')"),'link-e146');
+ c.v146learn=run("withDetailTextChoice(v146edited,'entry:link-e146','模型品番A','模型A（正式品名）',true)");
+ assert.equal(run("detailTextOverride(v146learn,'entry:unrelated-e146','模型品番A')"),'模型A（正式品名）');
+ assert.equal(run("detailTextOverride(v146learn,'bank:link-b146','模型品番A')"),'模型A（正式品名）');
+ c.v146one=run("withDetailTextChoice(v146learn,'entry:unrelated-e146','模型品番A','個別品名',false)");
+ assert.equal(run("detailTextOverride(v146one,'entry:unrelated-e146','模型品番A')"),'個別品名');
+ assert.equal(run("detailTextOverride(v146one,'entry:link-e146','模型品番A')"),'模型A（正式品名）');
+ assert.equal(run("detailLearningKey('送料【配送業者】（要確認）')"),'');
+ assert(run('validLedgerTextDefaults(v146learn.ledgerTextDefaults)'));
+ c.v146logo=run("withLedgerCellLogo(v146learn,'entry:link-e146','detail:00000123','Amazon')");
+ assert.equal(run("ledgerCellLogoSelection(v146logo,'bank:link-b146','detail:00000123')"),'Amazon');
+ assert.equal(run("ledgerCellLogoSelection(v146logo,'entry:unrelated-e146','detail:00000123')"),undefined);
+ const g=run("ledgerItemGroups({kind:'expense',category:'趣味',amount:1700,items:[{name:'模型（送料等込み・内訳未確認）',amount:1700}]})")[0];
+ assert.equal(g.items.length,2);assert.equal(g.items[0].amount,1700);assert.equal(g.items[1].amount,null);
+ assert.equal(run("splitDetailShipping('模型（送料等込み・内訳未確認）【ホビーセンターカトー】').length"),2);
+ for(const name of ['カード 阿部野橋','カード 阿倍野橋','カード セブン-001','カード LANS-123']){
+  c.atm146={accountId:'a146',category:'その他',kind:'expense',memo:name,amount:1000};
+  assert.equal(run('bankDisplayMemo(atm146)'),'出金（ATM）');
+  assert.equal(run('projectedConvenienceATM(atm146).category'),'現金振替');
+ }
+ assert.equal(run("ledgerTransferGreen(v145,'entry:logo116-cash','日用品')"),true);
+ assert.equal(run("ledgerShownText('その他（要確認） 手数料')"),'その他 手数料');
+}
+console.log('PASS: v146 exact confirmed links, cross-month learning, individual priority, no amount/source edits, unknown shipping and ATM aliases');
