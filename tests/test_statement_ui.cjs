@@ -122,9 +122,9 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    const logoBook=statementRange(state,'2026-12-01','2026-12-31').books.find(b=>b.title==='現金出納帳');
    check(logoBook.rows.find(r=>r.editRef==='entry:logo-ui-test-116').categoryLogo==='Amazon','report projection uses selected logo');
    const logoTable=statementBookTable(logoBook);
-   check([...logoTable.querySelectorAll('.category-ledger-logo img')].some(i=>i.alt==='Amazon'),'actual ledger category includes selected logo');
-   const target=[...logoTable.querySelectorAll('.category-logo-selectable')].find(e=>e.querySelector('img[alt="Amazon"]'));
-   check(!target.textContent.includes('日用品'),'selected badge replaces visible category text');
+   check([...logoTable.querySelectorAll('.ledger-detail-artwork img')].some(i=>i.alt==='Amazon'),'selected logo in detail');
+   const target=[...logoTable.querySelectorAll('.category-logo-selectable')].find(e=>e.textContent==='日用品'&&e.parentElement.querySelector('img[alt="Amazon"]'));
+   check(target.textContent==='日用品'&&!target.querySelector('img'),'category remains text');
    check(categoryLogoContent('日用品','',null,'expense').textContent==='日用品','no-logo fallback retains category');
    check(categoryLogoContent('日用品','missing logo',null,'expense').textContent==='日用品','missing artwork fallback retains category');
    check(state.entries.find(e=>e.id===logoTestEntry.id).category==='日用品','stored category remains unchanged');
@@ -142,7 +142,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
      check(categoryLogoBrands(state,kind,category).includes('Amazon'),'new selection adds category association');
      check(categoryLogoFor(state,kind,category,'entry:'+sample.id)==='Amazon','new selection visible in ledger');
      const bare=categoryEntryCell(category,'category-cell','', 'entry:'+sample.id,kind);
-     check(!!bare.querySelector('.category-logo-selectable'),'all category cells retain logo editing access');
+     check(bare.classList.contains('category-logo-selectable'),'all category cells retain logo editing access');
      check(state.entries.find(e=>e.id===sample.id).category===category,'category name retained');
      state={...state,entries:state.entries.filter(e=>e.id!==sample.id)};
    }
