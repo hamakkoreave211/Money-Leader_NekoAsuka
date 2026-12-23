@@ -34,7 +34,7 @@ assert(html.includes("window.ledgerReceiptSignal=()=>automaticReviewTick()")&&ht
 assert(html.includes("receiptSyncPromise=Promise.all([syncNotificationInbox(),syncGmail().catch"));
 assert(html.includes("await receiptSyncPromise;"));
 assert(html.includes("if(receiptSyncRunning)return receiptSyncPromise;"));
-assert(files.includes("slots={main:null,notification:null,gmail:null,chatStatus:null}"));
+assert(files.includes("slots={main:null,notification:null,gmail:null,chatStatus:null,deltaStatus:null}"));
 assert(!/turn-next|turn-prev|rotateY\(/.test(html));
 
 // Exercise the real bridge with overlapping channels, out-of-order delivery and invalid messages.

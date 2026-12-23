@@ -1,11 +1,11 @@
 (function(root){
 'use strict';
-const native=root.NekoLedgerFiles;const slots={main:null,notification:null,gmail:null,chatStatus:null};
+const native=root.NekoLedgerFiles;const slots={main:null,notification:null,gmail:null,chatStatus:null,deltaStatus:null};
 const available=()=>typeof native?.postMessage==='function';
 function request(type,data){
  return new Promise((resolve,reject)=>{
   if(!available())return reject(Error('端末のファイル機能を利用できません。'));
-  const channel=type==="receiptPoll"||type==="receiptAck"?"notification":type==="gmailStatus"||type==="gmailAck"?"gmail":type==="chatSyncStatus"?"chatStatus":"main";
+  const channel=type==="receiptPoll"||type==="receiptAck"?"notification":type==="gmailStatus"||type==="gmailAck"?"gmail":type==="chatSyncStatus"?"chatStatus":type==="autoDeltaStatus"?"deltaStatus":"main";
   const getSlot=()=>slots[channel];
   const setSlot=slot=>{slots[channel]=slot};
   if(getSlot())return reject(Error('別の処理が実行中です。'));
@@ -13,6 +13,14 @@ function request(type,data){
   setSlot({id,timer,resolve,reject,type,expectedRows:['paypayRustPreview','serviceRustPreview'].includes(type)?data?.incoming?.length:undefined});
   try{native.postMessage(JSON.stringify({id,type,...(data===undefined?{}:{data})}))}catch(e){clearTimeout(timer);setSlot(null);reject(e)}
  });
+}
+function validDeltaBackground(v){
+ const keys=['backgroundScheduled','backgroundAttempt','backgroundRead','backgroundRevision','backgroundResult'];
+ if(keys.every(k=>!Object.hasOwn(v,k)))return true; // previous native bridge
+ return typeof v.backgroundScheduled==='boolean'&&[v.backgroundAttempt,v.backgroundRead].every(x=>Number.isSafeInteger(x)&&x>=0)
+  &&Number.isInteger(v.backgroundRevision)&&v.backgroundRevision>=-1&&v.backgroundRevision<=2147483647
+  &&['not_checked','checking','invalid','read_error','older_candidate','same_candidate','changed_candidate','connection_seed','new_candidate'].includes(v.backgroundResult)
+  &&(v.linked||!v.backgroundScheduled&&v.backgroundAttempt===0&&v.backgroundRead===0&&v.backgroundRevision===-1&&v.backgroundResult==='not_checked');
 }
 function validStatement(v){
  return !!v&&(['csv','json'].includes(v.kind)&&typeof v.data==='string'&&v.data.length<=Math.ceil(5*1024*1024/3)*4
@@ -45,7 +53,7 @@ if(available())native.onmessage=e=>{
  else if(p.type==='officialSite'&&v.opened===true&&['app','browser'].includes(v.mode))p.resolve(v.mode);
  else if(['connectionStatus','syncConfigure'].includes(p.type)&&[0,15,30,60,1440].includes(v.minutes)&&typeof v.scheduled==='boolean'&&typeof v.allowed==='boolean'&&typeof v.listenerConnected==='boolean'&&Number.isSafeInteger(v.lastHealthCheck)&&v.lastHealthCheck>=0&&['not_checked','connected','active_scanned','rebind_requested','not_connected'].includes(v.lastHealthResult)&&Number.isSafeInteger(v.authorizedApiCount)&&v.authorizedApiCount===0&&Array.isArray(v.sites)&&v.sites.length<=60&&v.sites.every(s=>s&&/^[a-z0-9]{1,32}$/.test(s.id)&&typeof s.name==='string'&&typeof s.kind==='string'&&['web','app','guide','none'].includes(s.mode)&&typeof s.host==='string'&&typeof s.api==='string'&&typeof s.openable==='boolean'))p.resolve(v);
  else if(['autoBackupConnect','autoBackupStatus','autoBackupSync','autoBackupDisconnect','autoBackupRevalidate'].includes(p.type)&&typeof v.linked==='boolean'&&['unlinked','permission','verified','pending','conflict','error'].includes(v.result)&&Number.isSafeInteger(v.lastVerified)&&v.lastVerified>=0)p.resolve(v);
- else if(['autoDeltaConnect','autoDeltaStatus','autoDeltaDisconnect','autoDeltaRead'].includes(p.type)&&typeof v.linked==='boolean'&&typeof v.streamId==='string'&&(v.linked?/^[a-f0-9]{32}$/.test(v.streamId):v.streamId==='')&&(p.type==='autoDeltaRead'?v.linked&&typeof v.raw==='string'&&v.raw.length<=512*1024:!Object.hasOwn(v,'raw')))p.resolve(v);
+ else if(['autoDeltaConnect','autoDeltaStatus','autoDeltaDisconnect','autoDeltaRead'].includes(p.type)&&typeof v.linked==='boolean'&&typeof v.streamId==='string'&&(v.linked?/^[a-f0-9]{32}$/.test(v.streamId):v.streamId==='')&&validDeltaBackground(v)&&(p.type==='autoDeltaRead'?v.linked&&typeof v.raw==='string'&&v.raw.length<=512*1024:!Object.hasOwn(v,'raw')))p.resolve(v);
  else if(p.type==='syncKick'&&typeof v.gmailStarted==='boolean')p.resolve({gmailStarted:v.gmailStarted});
  else if(p.type==='receiptPoll'&&typeof v.allowed==='boolean'&&typeof v.connected==='boolean'&&typeof v.full==='boolean'&&typeof v.allApps==='boolean'&&Array.isArray(v.rows)&&v.rows.length<=500)p.resolve(v);
  else if(['gmailStatus','gmailConnect','gmailDisconnect'].includes(p.type)&&typeof v.enabled==='boolean'&&typeof v.linked==='boolean'&&typeof v.scheduled==='boolean'&&['off','syncing','ready','more','retry','reauth','cancelled','full','account_mismatch','api_error','storage_error'].includes(v.status)&&Number.isSafeInteger(v.lastSuccess)&&v.lastSuccess>=0&&typeof v.diagnostic==='string'&&v.diagnostic.length<=180&&Number.isSafeInteger(v.lastAttempt)&&v.lastAttempt>=0&&Array.isArray(v.rows)&&v.rows.length<=500)p.resolve(v);

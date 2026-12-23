@@ -17,7 +17,7 @@ final class ChatSyncScheduler {
             if(job!=null&&job.isPeriodic()&&job.isPersisted()&&job.getIntervalMillis()==ChatSyncPolicy.DAY_MILLIS)return true;
             return s.schedule(new JobInfo.Builder(DAILY_JOB,new ComponentName(c,ChatSyncJobService.class))
                 .setPeriodic(ChatSyncPolicy.DAY_MILLIS).setPersisted(true)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())==JobScheduler.RESULT_SUCCESS;
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setBackoffCriteria(60_000L,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build())==JobScheduler.RESULT_SUCCESS;
         }catch(RuntimeException e){return false;}
     }
     static boolean test(Context c){
@@ -25,7 +25,7 @@ final class ChatSyncScheduler {
         try{
             if(s.getPendingJob(TEST_JOB)!=null)return true;
             return s.schedule(new JobInfo.Builder(TEST_JOB,new ComponentName(c,ChatSyncJobService.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(0).build())==JobScheduler.RESULT_SUCCESS;
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(0).setBackoffCriteria(60_000L,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build())==JobScheduler.RESULT_SUCCESS;
         }catch(RuntimeException e){return false;}
     }
     static boolean pending(Context c,int id){

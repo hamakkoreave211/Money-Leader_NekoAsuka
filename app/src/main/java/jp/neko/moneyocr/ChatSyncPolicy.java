@@ -10,5 +10,6 @@ final class ChatSyncPolicy {
         if(nextRevision==oldRevision)return nextCode.equals(oldCode)?"unchanged":"conflict";
         return "updated";
     }
+    static boolean retry(String result){return "read_error".equals(result);}
     static boolean accepted(String result){return "updated".equals(result)||"unchanged".equals(result);}
 }

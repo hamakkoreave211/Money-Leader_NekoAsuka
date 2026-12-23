@@ -41,6 +41,13 @@ const reply=(id,overrides={})=>native.onmessage({data:JSON.stringify({id,...stat
  const ar=w.ledgerFiles.autoDeltaRead();assert.equal(outgoing.type,'autoDeltaRead');native.onmessage({data:JSON.stringify({id:outgoing.id,...autoLink,raw:'{}'})});assert.equal((await ar).raw,'{}');
  const ae=w.ledgerFiles.autoDeltaRead();native.onmessage({data:JSON.stringify({id:outgoing.id,...autoLink,streamId:'bad',raw:'{}'})});await assert.rejects(ae);
  const ad=w.ledgerFiles.autoDeltaDisconnect();native.onmessage({data:JSON.stringify({id:outgoing.id,linked:false,streamId:''})});assert.equal((await ad).linked,false);
+ const background={backgroundScheduled:true,backgroundAttempt:1000,backgroundRead:1001,backgroundRevision:2,backgroundResult:'new_candidate'};
+ const foreground=w.ledgerFiles.autoDeltaRead(),foregroundId=outgoing.id;
+ const backgroundRequest=w.ledgerFiles.autoDeltaStatus(),statusId=outgoing.id;
+ assert.notEqual(foregroundId,statusId);
+ native.onmessage({data:JSON.stringify({id:statusId,...autoLink,...background})});assert.equal((await backgroundRequest).backgroundRevision,2);
+ native.onmessage({data:JSON.stringify({id:foregroundId,...autoLink,...background,raw:'{}'})});assert.equal((await foreground).raw,'{}');
+ const badBackground=w.ledgerFiles.autoDeltaStatus();native.onmessage({data:JSON.stringify({id:outgoing.id,...autoLink,...background,backgroundRevision:-2})});await assert.rejects(badBackground);
  const autoJava=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/AutoDeltaLink.java','utf8');assert.match(autoJava,/takePersistableUriPermission/);assert.doesNotMatch(autoJava,/openOutputStream|FLAG_GRANT_WRITE_URI_PERMISSION/);
  const java=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/ChatSyncLink.java','utf8');
  assert.match(java,/takePersistableUriPermission\(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION\)/);
@@ -55,6 +62,13 @@ const reply=(id,overrides={})=>native.onmessage({data:JSON.stringify({id,...stat
  assert.match(jobs,/setRequiredNetworkType\(JobInfo.NETWORK_TYPE_ANY\)/);
  const manifest=fs.readFileSync('app/src/main/AndroidManifest.xml','utf8');
  assert.match(manifest,/name="\.ChatSyncJobService" android:exported="true"\s+android:permission="android.permission.BIND_JOB_SERVICE"/);
+ const deltaJobs=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/AutoDeltaScheduler.java','utf8'),deltaService=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/AutoDeltaProbeJobService.java','utf8');
+ assert.match(deltaJobs,/setPeriodic\(AutoDeltaProbePolicy.INTERVAL_MILLIS\).setPersisted\(true\)/);
+ assert.match(deltaJobs,/setBackoffCriteria/);assert.match(deltaJobs,/!AutoDeltaLink.linked\(c\)/);
+ assert.match(deltaService,/AutoDeltaLink.probe\(this,run.active::get\)/);assert.match(deltaService,/run.active.set\(false\)/);
+ assert.match(autoJava,/token==generation/);assert.match(autoJava,/!active.getAsBoolean\(\)\|\|!current/);
+ assert.doesNotMatch(deltaService,/WebView|openOutputStream|commit\(plan|startActivity/);
+ assert.match(manifest,/name="\.AutoDeltaProbeJobService" android:exported="true"\s+android:permission="android.permission.BIND_JOB_SERVICE"/);
  const activity=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/LedgerActivity.java','utf8');
  const gmail=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/GmailConnector.java','utf8');
  assert.match(activity,/Aurelia Ledger【全データバックアップ】\.json/);

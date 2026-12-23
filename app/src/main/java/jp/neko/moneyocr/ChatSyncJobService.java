@@ -23,11 +23,14 @@ public final class ChatSyncJobService extends JobService {
         Run run=new Run();
         runs.put(id,run);
         run.worker=new Thread(()->{
-            try{ChatSyncLink.check(this,id==ChatSyncScheduler.TEST_JOB?"test":"daily",run.active::get);}
-            catch(Exception ignored){/* Fail closed; persisted status distinguishes failed read from success. */}
-            finally{main.post(()->{
-                if(runs.get(id)==run){runs.remove(id);if(run.active.getAndSet(false))jobFinished(params,false);}
-            });}
+            boolean retry=false;
+            try{org.json.JSONObject status=ChatSyncLink.check(this,id==ChatSyncScheduler.TEST_JOB?"test":"daily",run.active::get);
+                retry=ChatSyncPolicy.retry(status.optString("backgroundResult"));}
+            catch(Exception ignored){retry=true;}
+            final boolean again=retry;
+            main.post(()->{
+                if(runs.get(id)==run){runs.remove(id);if(run.active.getAndSet(false))jobFinished(params,again&&ChatSyncLink.enabled(this));}
+            });
         },"ledger-chat-sync-job");
         run.worker.start();
         return true;

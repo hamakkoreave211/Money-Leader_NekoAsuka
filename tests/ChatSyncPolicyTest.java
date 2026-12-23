@@ -11,6 +11,7 @@ public final class ChatSyncPolicyTest {
         assertEq(ChatSyncPolicy.compare(3,a,4,"bad"),"invalid");
         assertEq(ChatSyncPolicy.compare(0,"",0,a),"invalid");
         if(ChatSyncPolicy.accepted("stale")||ChatSyncPolicy.accepted("conflict")||ChatSyncPolicy.accepted("invalid"))throw new AssertionError("unsafe accept");
+        if(!ChatSyncPolicy.retry("read_error")||ChatSyncPolicy.retry("invalid")||ChatSyncPolicy.retry("stale")||ChatSyncPolicy.retry("conflict"))throw new AssertionError("retry");
         if(ChatSyncPolicy.DAY_MILLIS!=86400000L)throw new AssertionError("daily");
         System.out.println("PASS: monotonic revision, exact replay, stale/conflicting rejection, invalid format, daily interval");
     }

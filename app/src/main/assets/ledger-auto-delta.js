@@ -131,5 +131,11 @@ async function prepare(state,p,binding,crypto=globalThis.crypto){
  if(!validHistory(next.autoDeltaHistory))return held(state,'反映履歴の形式が不正です。');
  return {status:'ready',reason:'照合済み差分の一括保存が可能',next,changes:plan.changes,rows:accepted,paypay:accepted.filter(x=>x.row.type==='paypay').map(x=>x.row.record)};
 }
-return Object.freeze({SCHEMA,MAX_BYTES,validHistory,validate,parse,digest,prepare});
+// Keep the receipt queues responsive while a temporarily unavailable SAF
+// provider is retried. A manual check/resume may still bypass the delay.
+function retryDelay(code,failures=0){
+ if(code==='error')return Math.min(120000,15000*2**Math.min(3,Math.max(0,failures-1)));
+ return code==='held'?15000:10000;
+}
+return Object.freeze({SCHEMA,MAX_BYTES,validHistory,validate,parse,digest,prepare,retryDelay});
 });

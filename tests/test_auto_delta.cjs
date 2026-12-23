@@ -64,6 +64,8 @@ const plan=(s,p,b=S)=>A.prepare(s,p,b,webcrypto);
  const differentBasis={...purchase,dateBasis:'支払日'};
  assert.equal((await plan(previous,await envelope(previous,[differentBasis],[ref(differentBasis,5)]))).status,'ready');
  console.log('PASS: bank split replay and invalid original held; unlinked versus linked purchase duplicate held; distinct date basis preserved');
+ assert.equal(A.retryDelay('ok',4),10000);assert.equal(A.retryDelay('held'),15000);
+ assert.deepEqual([1,2,3,4,5,100].map(n=>A.retryDelay('error',n)),[15000,30000,60000,120000,120000,120000]);
  assert.throws(()=>A.parse(' '.repeat(A.MAX_BYTES+1)));
  console.log('PASS: atomic auto delta, backup identity, receipt replay, duplicates, proof, reference links, category review and rollback');
 })().catch(e=>{console.error(e);process.exit(1)});

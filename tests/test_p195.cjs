@@ -1308,6 +1308,21 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(await run('automaticReviewTick(true)'),false);
  release103({linked:true,streamId:c.autoStream,raw:JSON.stringify(packet103)});await active103;
  assert.equal(run('JSON.stringify(state)'),after103);assert.equal(handoffs,1);assert.notEqual(after103,before103);
+ // Background observations are metadata only; a delayed status reply
+ // after stop must not restore the previous file binding.
+ const before133=run('JSON.stringify(state)');
+ c.probe133={linked:true,streamId:c.autoStream,backgroundScheduled:true,backgroundAttempt:Date.now(),backgroundRead:Date.now(),backgroundRevision:3,backgroundResult:'new_candidate'};
+ run('autoDeltaLinkStatus(probe133)');
+ assert.match(nodes.get('autoDeltaBackground').textContent,/新しい差分候補.*読取番号 3.*帳簿反映は別途検証/);
+ let staleStatus133;
+ c.window.ledgerFiles.autoDeltaStatus=()=>new Promise(resolve=>{staleStatus133=resolve});
+ const delayed133=run('refreshAutoDelta()');
+ run('autoDeltaEpoch++;autoDeltaLinkStatus({linked:false,streamId:""})');
+ staleStatus133(c.probe133);await delayed133;
+ assert.equal(run('autoDeltaLinked'),false);
+ assert.match(nodes.get('autoDeltaBackground').textContent,/停止/);
+ assert.equal(run('JSON.stringify(state)'),before133);
+ console.log('PASS: background header status is read-only, stale status after stop ignored');
  console.log('PASS: unified foreground cycle delta first, independent queue acknowledgement, all-page projection audit, replay, edit/hidden/busy guards, no automatic chat launch');
 
  console.log('PASS: persisted official export reference UI, duplicate prevention, old data and balance preserved');

@@ -130,6 +130,7 @@ public final class LedgerActivity extends Activity {
         receiptListener.run();
         AutoSyncCoordinator.ensureScheduled(this);
         ChatSyncScheduler.ensure(this);
+        AutoDeltaScheduler.ensure(this);
         AutoSyncCoordinator.checkNotification(this,false);
         GmailConnector.schedule(this);GmailConnector.silent(this,false,null);
     }
