@@ -124,13 +124,13 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(logoBook.rows.find(r=>r.editRef==='entry:logo-ui-test-116').categoryLogo==='Amazon','report projection uses selected logo');
    const logoTable=statementBookTable(logoBook);
    check([...logoTable.querySelectorAll('.ledger-detail-artwork img')].some(i=>i.alt==='Amazon'),'selected logo in detail');
-   const target=[...logoTable.querySelectorAll('.category-logo-selectable')].find(e=>e.textContent==='日用品'&&e.parentElement.querySelector('img[alt="Amazon"]'));
+   const target=[...logoTable.querySelectorAll('.category-text-selectable')].find(e=>e.textContent==='日用品'&&e.parentElement.querySelector('img[alt="Amazon"]'));
    check(target.textContent==='日用品'&&!target.querySelector('img'),'category remains text');
    check(categoryLogoContent('日用品','',null,'expense').textContent==='日用品','no-logo fallback retains category');
    check(categoryLogoContent('日用品','missing logo',null,'expense').textContent==='日用品','missing artwork fallback retains category');
    check(state.entries.find(e=>e.id===logoTestEntry.id).category==='日用品','stored category remains unchanged');
    target.click();
-   const rowLogoDialog=document.querySelector('dialog[open]');check(rowLogoDialog.querySelector('select').value==='Amazon','category-cell dropdown preserves selected logo');
+   const rowLogoDialog=document.querySelector('dialog[open]');check(rowLogoDialog.querySelector('select').value==='日用品','category-cell opens category selector');
    [...rowLogoDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
    // A category with no associated logo can choose directly from the global artwork catalog.
    for(const [kind,category] of [['expense','書籍'],['income','給与']]){
@@ -143,7 +143,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
      check(categoryLogoBrands(state,kind,category).includes('Amazon'),'new selection adds category association');
      check(categoryLogoFor(state,kind,category,'entry:'+sample.id)==='Amazon','new selection visible in ledger');
      const bare=categoryEntryCell(category,'category-cell','', 'entry:'+sample.id,kind);
-     check(bare.classList.contains('category-logo-selectable'),'all category cells retain logo editing access');
+     check(bare.classList.contains('category-text-selectable'),'all category cells retain category editing access');
      check(state.entries.find(e=>e.id===sample.id).category===category,'category name retained');
      state={...state,entries:state.entries.filter(e=>e.id!==sample.id)};
    }
