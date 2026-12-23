@@ -22,6 +22,8 @@ final class ChatSyncLink {
         String raw=prefs(c).getString("uri","");
         return raw.isEmpty()?null:Uri.parse(raw);
     }
+    private static boolean separate(Context c,Uri uri){return uri!=null&&!uri.equals(AutoDeltaLink.selected(c))&&!uri.equals(AutoBackupLink.selected(c));}
+    private static boolean linked(Context c){Uri uri=selected(c);return separate(c,uri)&&hasRead(c,uri);}
     static boolean hasRead(Context c,Uri uri){
         if(uri==null)return false;
         for(android.content.UriPermission p:c.getContentResolver().getPersistedUriPermissions())
@@ -29,7 +31,7 @@ final class ChatSyncLink {
         return false;
     }
     static JSONObject readProbe(Context c,Uri uri)throws Exception{
-        if(uri==null||!"content".equals(uri.getScheme()))throw new IllegalArgumentException("document");
+        if(!separate(c,uri)||!"content".equals(uri.getScheme()))throw new IllegalArgumentException("document");
         byte[] bytes;
         try(InputStream in=c.getContentResolver().openInputStream(uri); ByteArrayOutputStream out=new ByteArrayOutputStream()){
             if(in==null)throw new IllegalArgumentException("document");
@@ -53,7 +55,7 @@ final class ChatSyncLink {
         return new JSONObject().put("linked",true).put("revision",rev).put("challenge",code);
     }
     static boolean enabled(Context c){
-        return prefs(c).getBoolean("dailyEnabled",true)&&hasRead(c,selected(c));
+        return prefs(c).getBoolean("dailyEnabled",true)&&linked(c);
     }
     private static void clearStatus(SharedPreferences.Editor e){
         for(String k:new String[]{"revision","challenge","lastAttempt","lastSuccess","result","source",
@@ -72,6 +74,7 @@ final class ChatSyncLink {
     static JSONObject connect(Context c,Uri uri)throws Exception{
         JSONObject probe=readProbe(c,uri);
         synchronized(LOCK){
+            if(!separate(c,uri))throw new IllegalArgumentException("wrong document");
             Uri old=selected(c);
             boolean existing=hasRead(c,uri);
             SharedPreferences p=prefs(c);boolean same=uri.equals(old);
@@ -98,13 +101,13 @@ final class ChatSyncLink {
         Uri uri;long token;
         synchronized(LOCK){
             uri=selected(c);token=generation;
-            if(!active.getAsBoolean()||!hasRead(c,uri)||(!"manual".equals(source)&&!enabled(c)))return snapshot(c);
+            if(!active.getAsBoolean()||!separate(c,uri)||!hasRead(c,uri)||(!"manual".equals(source)&&!enabled(c)))return snapshot(c);
         }
         JSONObject probe=null;String result="read_error";
         try{probe=readProbe(c,uri);}catch(IllegalArgumentException|org.json.JSONException e){result="invalid";}
         catch(Exception ignored){}
         synchronized(LOCK){
-            if(!active.getAsBoolean()||token!=generation||!uri.equals(selected(c))||!hasRead(c,uri)||(!"manual".equals(source)&&!enabled(c)))return snapshot(c);
+            if(!active.getAsBoolean()||token!=generation||!uri.equals(selected(c))||!separate(c,uri)||!hasRead(c,uri)||(!"manual".equals(source)&&!enabled(c)))return snapshot(c);
             SharedPreferences p=prefs(c);
             if(probe!=null)result=ChatSyncPolicy.compare(p.getInt("revision",0),p.getString("challenge",""),probe.getInt("revision"),probe.getString("challenge"));
             SharedPreferences.Editor e=p.edit();record(e,probe,result,source,System.currentTimeMillis());
@@ -114,7 +117,7 @@ final class ChatSyncLink {
     }
     static JSONObject configure(Context c,boolean enabled)throws Exception{
         synchronized(LOCK){
-            if(enabled&&!hasRead(c,selected(c)))throw new IllegalStateException("grant");
+            if(enabled&&!linked(c))throw new IllegalStateException("grant");
             if(!prefs(c).edit().putBoolean("dailyEnabled",enabled).commit())throw new IllegalStateException("save");
             generation++;
         }
@@ -123,7 +126,7 @@ final class ChatSyncLink {
     }
     static JSONObject snapshot(Context c)throws Exception{
         synchronized(LOCK){
-            SharedPreferences p=prefs(c);boolean linked=hasRead(c,selected(c)),enabled=enabled(c);
+            SharedPreferences p=prefs(c);boolean linked=linked(c),enabled=enabled(c);
             int revision=linked?p.getInt("revision",0):0,backgroundRevision=linked?p.getInt("backgroundRevision",0):0;
             return new JSONObject().put("linked",linked).put("enabled",enabled)
                 .put("scheduled",enabled&&ChatSyncScheduler.pending(c,ChatSyncScheduler.DAILY_JOB))
@@ -151,6 +154,7 @@ final class ChatSyncLink {
         return snapshot(c);
     }
     private static void release(Context c,Uri uri){
+        if(!separate(c,uri))return;
         try{c.getContentResolver().releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}
         catch(SecurityException ignored){}
     }

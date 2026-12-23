@@ -28,7 +28,7 @@ final class AutoBackupLink {
     private static final String NAME="Aurelia Ledger【全データバックアップ】.json";
     private static final int RW=Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("ledger_auto_backup_v1",Context.MODE_PRIVATE);}
-    private static Uri selected(Context c){String s=prefs(c).getString("uri","");return s.isEmpty()?null:Uri.parse(s);}
+    static Uri selected(Context c){String s=prefs(c).getString("uri","");return s.isEmpty()?null:Uri.parse(s);}
     private static boolean hasRW(Context c,Uri uri){
         if(uri==null)return false;
         for(UriPermission p:c.getContentResolver().getPersistedUriPermissions())
@@ -103,7 +103,7 @@ final class AutoBackupLink {
                 .putLong("lastVerified",System.currentTimeMillis()).commit())throw new IllegalStateException("journal");
     }
     static synchronized JSONObject status(Context c)throws Exception{
-        Uri uri=selected(c);boolean linked=hasRW(c,uri)&&AutoBackupPolicy.hash(prefs(c).getString("confirmed",""));
+        Uri uri=selected(c);boolean linked=hasRW(c,uri)&&!uri.equals(ChatSyncLink.selected(c))&&!uri.equals(AutoDeltaLink.selected(c))&&AutoBackupPolicy.hash(prefs(c).getString("confirmed",""));
         return new JSONObject().put("linked",linked).put("result",linked?prefs(c).getString("result","verified"):uri==null?"unlinked":"permission")
                 .put("lastVerified",linked?prefs(c).getLong("lastVerified",0):0);
     }

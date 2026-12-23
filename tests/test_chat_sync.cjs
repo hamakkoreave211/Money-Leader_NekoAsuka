@@ -55,6 +55,16 @@ const reply=(id,overrides={})=>native.onmessage({data:JSON.stringify({id,...stat
  assert.match(java,/token!=generation/);
  assert.match(java,/active.getAsBoolean\(\)/);
  assert.doesNotMatch(java,/openOutputStream|FLAG_GRANT_WRITE_URI_PERMISSION/);
+ // SAF grants are shared by URI; reject role reuse even if external content
+ // was replaced with a different valid schema. Never release another role's grant.
+ const backupJava=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/AutoBackupLink.java','utf8');
+ for(const [source,other] of [[java,'AutoDeltaLink'],[autoJava,'ChatSyncLink']]){
+  assert(source.includes('!uri.equals('+other+'.selected(c))')&&source.includes('!uri.equals(AutoBackupLink.selected(c))'));
+  assert.match(source,/private static void release\(Context c,Uri uri\)\{\s*if\(!separate\(c,uri\)\)return;/);
+  assert.match(source,/if\(!separate\(c,uri\)\)throw new IllegalArgumentException/);
+ }
+ assert.match(backupJava,/boolean linked=hasRW\(c,uri\)&&!uri.equals\(ChatSyncLink.selected\(c\)\)&&!uri.equals\(AutoDeltaLink.selected\(c\)\)/);
+ console.log('PASS: three SAF role identity and release guards (source wiring, not Android device behavior)');
  const html=fs.readFileSync('app/src/main/assets/index.html','utf8');
  for(const id of ['chatSyncConnect','chatSyncDaily','chatSyncBackground','chatSyncTest','reconcileCoreTest','reconcileCoreStatus'])assert.match(html,new RegExp('id="'+id+'"'));
  const jobs=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/ChatSyncScheduler.java','utf8');

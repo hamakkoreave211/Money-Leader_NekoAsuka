@@ -1198,7 +1198,45 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  const beforeAuto=run('dataRevision(state)'),beforeCash=run('cashBalance()'),beforeExpense=run('statementData(state,"2026-12").expense');
  const autoCash={id:'newcash',type:'cash',date:'2026-12-21',kind:'expense',category:'日用品',memo:'自動反映テスト',amount:1777};
  const autoPacket={schema:c.LedgerAutoDelta.SCHEMA,kind:'delta',streamId:c.autoStream,revision:1,baseRevision:beforeAuto,baseHash:await c.LedgerAutoDelta.digest(run('state'),require('node:crypto').webcrypto),packet:{schema:'neko-money-delta-v1',batchId:'autotest',rows:[autoCash]},evidence:[{id:autoCash.id,eventHash:hash('auto-cash'),status:'settled',funding:'cash',category:'review',channels:['receipt','handwritten-note']}]};
- c.window.ledgerFiles.autoDeltaRead=async()=>({linked:true,streamId:c.autoStream,raw:JSON.stringify(autoPacket)});
+ const autoResponse={linked:true,streamId:c.autoStream,raw:JSON.stringify(autoPacket)};
+ const readAuto=async()=>autoResponse;
+ let reads135=0;
+ c.window.ledgerFiles.autoDeltaRead=async()=>{reads135++;return readAuto()};
+ const pre135=run('JSON.stringify(state)'),disk135=store.get(run('KEY'));
+ // Restoring the exact same old state can retain an eligible pending packet.
+ // Neither UI polling nor the in-flight result may commit while the restore hold exists.
+ store.set('ledger_auto_backup_restore_hold','1');
+ assert.equal((await run('pollAutoDelta()')).code,'held');
+ assert.equal(reads135,0);
+ assert.match(nodes.get('autoDeltaStatus').textContent,/復元後/);
+ assert.equal(run('JSON.stringify(state)'),pre135);
+ store.delete('ledger_auto_backup_restore_hold'); // Simulate successful read-only revalidation (tested separately).
+ let release135;
+ c.window.ledgerFiles.autoDeltaRead=()=>new Promise(resolve=>release135=resolve);
+ const inFlight135=run('pollAutoDelta()');
+ store.set('ledger_auto_backup_restore_hold','1');
+ release135(autoResponse);
+ assert.equal((await inFlight135).code,'held');
+ assert.equal(store.get(run('KEY')),disk135);assert.equal(run('JSON.stringify(state)'),pre135);
+ store.delete('ledger_auto_backup_restore_hold');
+ // A real commit with a simulated localStorage write failure must not register
+ // rows, receipt history or P; repeat the same verified packet after recovery.
+ c.window.ledgerFiles.autoDeltaRead=readAuto;
+ const put135=c.localStorage.setItem;
+ c.localStorage.setItem=(key,value)=>{if(key===run('KEY'))throw Error('synthetic quota failure');put135(key,value)};
+ try{
+  assert.equal((await run('pollAutoDelta()')).code,'error');
+  assert.equal(run('JSON.stringify(state)'),pre135);assert.equal(store.get(run('KEY')),disk135);
+  assert.equal(run('autoDeltaBusy'),false);
+ }finally{c.localStorage.setItem=put135}
+ // A manual local edit during an asynchronous read invalidates its snapshot.
+ c.window.ledgerFiles.autoDeltaRead=()=>new Promise(resolve=>release135=resolve);
+ const raced135=run('pollAutoDelta()'),opening135=run('state.opening');
+ assert.equal(run('commit({...state,opening:state.opening+1})'),true);
+ release135(autoResponse);assert.equal((await raced135).code,'held');
+ assert.equal(run('state.opening'),opening135+1);assert.equal(run('dataRevision(state)'),beforeAuto);
+ run('commit({...state,opening:state.opening-1})');assert.equal(run('JSON.stringify(state)'),pre135);
+ c.window.ledgerFiles.autoDeltaRead=readAuto;
  const appliedStage=await run('pollAutoDelta()');assert.equal(appliedStage.code,'ok');
  assert.match(nodes.get('autoDeltaStatus').textContent,/自動反映完了/);
  assert.equal(run('dataRevision(state)'),beforeAuto+1);assert.equal(run('cashBalance()'),beforeCash-1777);
@@ -1206,7 +1244,11 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('accounting(state,"2026-12").rows.some(x=>x.amount===1777&&x.category==="その他")'),true);
  assert.match(run('accountingMemo(state.entries.find(x=>x.id==="delta:autotest:newcash"))'),/その他（要確認）/);
  assert.equal(JSON.parse(store.get('neko_money_master_v1')).autoDeltaHistory.revision,1);
+ // Restart from the actual persisted state, then replay the same remote bytes.
+ run('state=chronologicalState(JSON.parse(localStorage.getItem(KEY)));render()');
  await run('pollAutoDelta()');assert.match(nodes.get('autoDeltaStatus').textContent,/反映済み/);assert.equal(run('dataRevision(state)'),beforeAuto+1);
+ assert.equal(run('cashBalance()'),beforeCash-1777);
+ console.log('PASS: v135 restore hold before and during a read, local save failure rollback, manual edit race, retry, persisted restart and replay');
  run("statementReviewPending=true");assert.equal(run('!!autoDeltaBlocked()'),true);
  run("statementReviewPending=false;deltaReviewPending=true");assert.equal(run('!!autoDeltaBlocked()'),true);
  run("deltaReviewPending=false;$('statementPreview').replaceChildren(el('p','完了'));$('deltaPreview').replaceChildren(el('p','反映済み'))");assert.equal(run('!!autoDeltaBlocked()'),false);

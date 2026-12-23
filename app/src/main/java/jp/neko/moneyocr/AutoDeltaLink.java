@@ -21,13 +21,14 @@ final class AutoDeltaLink {
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("ledger_auto_delta_v1",Context.MODE_PRIVATE);}
     static Uri selected(Context c){String u=prefs(c).getString("uri","");return u.isEmpty()?null:Uri.parse(u);}
     private static String binding(Context c){return prefs(c).getString("streamId","");}
+    private static boolean separate(Context c,Uri uri){return uri!=null&&!uri.equals(ChatSyncLink.selected(c))&&!uri.equals(AutoBackupLink.selected(c));}
     private static boolean validStream(String s){return s!=null&&s.matches("[a-f0-9]{32}")&&!s.matches("0{32}");}
     private static final class Document {
         final String raw,stream,fingerprint;final int revision;
         Document(String raw,String stream,int revision,String fingerprint){this.raw=raw;this.stream=stream;this.revision=revision;this.fingerprint=fingerprint;}
     }
     private static Document document(Context c,Uri uri)throws Exception{
-        if(uri==null||!"content".equals(uri.getScheme())||uri.equals(ChatSyncLink.selected(c)))throw new IllegalArgumentException("wrong document");
+        if(!separate(c,uri)||!"content".equals(uri.getScheme()))throw new IllegalArgumentException("wrong document");
         byte[] bytes;
         try(InputStream in=c.getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){
             if(in==null)throw new IllegalArgumentException("document");
@@ -54,7 +55,7 @@ final class AutoDeltaLink {
     }
     static synchronized boolean linked(Context c){
         Uri uri=selected(c);
-        return validStream(binding(c))&&ChatSyncLink.hasRead(c,uri)&&uri!=null&&!uri.equals(ChatSyncLink.selected(c));
+        return validStream(binding(c))&&ChatSyncLink.hasRead(c,uri)&&separate(c,uri);
     }
     static synchronized JSONObject status(Context c)throws Exception{
         boolean linked=linked(c);SharedPreferences p=prefs(c);
@@ -68,7 +69,7 @@ final class AutoDeltaLink {
     static JSONObject connect(Context c,Uri uri)throws Exception{
         Document doc=document(c,uri);
         synchronized(AutoDeltaLink.class){
-            if(uri.equals(ChatSyncLink.selected(c)))throw new IllegalArgumentException("wrong document");
+            if(!separate(c,uri))throw new IllegalArgumentException("wrong document");
             Uri old=selected(c);
             boolean existing=ChatSyncLink.hasRead(c,uri);
             if(!existing)c.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -134,7 +135,7 @@ final class AutoDeltaLink {
         return status(c);
     }
     private static void release(Context c,Uri uri){
-        if(uri.equals(ChatSyncLink.selected(c)))return;
+        if(!separate(c,uri))return;
         try{c.getContentResolver().releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}
     }
     private AutoDeltaLink(){}
