@@ -1,8 +1,8 @@
-name: Build Ver.1.0.143 Verification candidate APK
+name: Build Ver.1.0.144 Verification candidate APK
 on:
   workflow_dispatch:
   push:
-    branches: [ledger-v143-unified-ledgers]
+    branches: [ledger-v144-detail-edit]
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
         run: KATO_PREVIEW_PATH="$RUNNER_TEMP/kato-preview.png" node tests/test_logo_layout.cjs && node tests/test_statement_ui.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.143-kato-preview
+          name: ledger-v1.0.144-kato-preview
           path: ${{ runner.temp }}/kato-preview.png
           if-no-files-found: error
       - name: Install pinned Rust compiler
@@ -108,13 +108,13 @@ jobs:
           python3 tools/verify_unused_pqc.py app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/mapping/release/mapping.txt --without-pdfbox
       - uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.143-verification-unsigned
+          name: ledger-v1.0.144-verification-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Export signing and verification tool for offline local signing
         uses: actions/upload-artifact@v4
         with:
-          name: ledger-v1.0.143-offline-apksigner
+          name: ledger-v1.0.144-offline-apksigner
           path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
           if-no-files-found: error
       - name: Compile native PDF smoke test
