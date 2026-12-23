@@ -145,6 +145,15 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    electronicCategory.click();const electronicDialog=document.querySelector('dialog[open]');
    check(!electronicDialog.querySelector('input[type=text]')&&[...electronicDialog.querySelector('select').options].some(o=>o.value==='その他'),'electronic category uses registered selection only');
    [...electronicDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
+   check([...electronicDialog.querySelectorAll('select')].length===1,'electronic category remains selection-only');
+   const summaryCell=summaryCategoryCell(state,'日用品','日用品','category-cell');summaryCell.click();
+   const summaryDialog=document.querySelector('dialog[open]');check(!!summaryDialog.querySelector('select[aria-label="ロゴマーク"]'),'summary-only logo selector');
+   [...summaryDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
+   const itemTable=el('table',undefined,'ledger-table'),itemRow=el('tr'),multi=ledgerDetailCell('工具A ／ 工具B【モノタロウ】','account-memo',{editRef:'entry:logo-ui-test-116',...detailLogoProjection(state,'expense','日用品','entry:logo-ui-test-116','工具A ／ 工具B【モノタロウ】','モノタロウ')});
+   itemRow.append(multi);itemTable.append(itemRow);document.body.append(itemTable);
+   check(multi.classList.contains('ledger-detail-subcells')&&multi.querySelectorAll('.ledger-detail-product').length===2,'multi-product detail has separate visual cells');
+   for(const part of multi.querySelectorAll('.ledger-detail-product')){check(getComputedStyle(part).whiteSpace==='nowrap'&&getComputedStyle(part.parentElement).flexWrap==='nowrap'&&getComputedStyle(part).fontWeight==='400','single horizontal line and regular text weight');check(part.getBoundingClientRect().width<=part.parentElement.getBoundingClientRect().width+1,'unclipped product width')}
+   itemTable.remove();
    // A category with no associated logo can choose directly from the global artwork catalog.
    for(const [kind,category] of [['expense','書籍'],['income','給与']]){
      const sample={id:'all-logo-'+kind,date:'2026-12-20',kind,category,memo:'検証用',amount:100};
