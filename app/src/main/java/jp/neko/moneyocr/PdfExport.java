@@ -44,7 +44,7 @@ final class PdfExport {
         try{return new PdfRenderer(descriptor);}
         catch(IOException|RuntimeException e){try{descriptor.close();}catch(IOException ignored){}throw e;}
     }
-    static void verify(File file) throws IOException {
+    static int verify(File file) throws IOException {
         // Verify both the byte-level envelope and real PDF rendering.
         try(RandomAccessFile in=new RandomAccessFile(file,"r")){
             if(in.length()<16)throw new IOException("PDF empty");
@@ -56,12 +56,13 @@ final class PdfExport {
         }
         try(PdfRenderer pdf=open(file)){
             int count=pdf.getPageCount();
-            if(count<1)throw new IOException("PDF pages");
+            if(count<1||count>10000)throw new IOException("PDF pages");
             // Open and render every exported page, not just the document's page count.
             for(int i=0;i<count;i++)try(PdfRenderer.Page page=pdf.openPage(i)){
                 Bitmap probe=render(page,256);
                 probe.recycle();
             }
+            return count;
         }
     }
     static Bitmap render(PdfRenderer.Page page,int requestedWidth) {

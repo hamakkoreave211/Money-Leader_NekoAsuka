@@ -194,6 +194,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(accounting(state,'2026-12').totals.income.get('その他')===1000,'confirmed other income unchanged');
    bankIncome();pickCategory('給与');
    check(accounting(state,'2026-12').totals.income.get('給与')===1000,'bank cell classification propagated');
+   window.ledgerFiles.openPdf=async()=>true;window.ledgerFiles.printPdf=async()=>{throw Error('test setup')};
    reportMonth=reportEndMonth='2026-12';switchTab('settings');
    const title=$('pageTitle'),subtitle=title.querySelector('.report-ja-title'),en=title.querySelector('.report-en-title');
    check(!!subtitle&&!!en&&title.textContent==='Financial Report―収支レポート―','bilingual report heading');
@@ -202,6 +203,15 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    const periodHeading=$('report').querySelector('.statement-title');check(getComputedStyle(periodHeading).whiteSpace==='nowrap'&&periodHeading.scrollWidth<=periodHeading.clientWidth+1,'selected period on one line');
    const support=$('supportComparison'),savePdf=[...$('report').querySelectorAll('button')].find(x=>x.textContent.startsWith('PDF保存'));
    check(!!support&&!!savePdf&&support.previousElementSibling.id==='reportSpending'&&support.nextElementSibling===savePdf,'expense detail immediately before support comparison');
+   const openPdf=savePdf.nextElementSibling,printPdf=openPdf.nextElementSibling,printStatus=printPdf.nextElementSibling,pdfBefore=JSON.stringify(state);
+   check(openPdf.textContent==='保存済みPDFを開く'&&printPdf.textContent==='PDFを印刷'&&printPdf.getBoundingClientRect().width>0,'directly follows saved PDF opener');
+   let completePrint;window.ledgerFiles.printPdf=()=>new Promise(resolve=>{completePrint=resolve});
+   const pendingPrint=printPdf.onclick();check(savePdf.disabled&&openPdf.disabled&&printPdf.disabled,'all PDF controls locked while selecting');
+   completePrint('print');await pendingPrint;check(!savePdf.disabled&&!openPdf.disabled&&!printPdf.disabled&&printStatus.textContent.includes('Androidの印刷画面'),'native print handoff status');
+   window.ledgerFiles.printPdf=async()=> 'share';await printPdf.onclick();check(printStatus.textContent.includes('コンビニ印刷アプリ'),'share handoff status');
+   window.ledgerFiles.printPdf=async()=>{throw Error('PDF選択を中止しました。')};await printPdf.onclick();
+   check(!printPdf.disabled&&printStatus.textContent.includes('中止')&&JSON.stringify(state)===pdfBefore,'cancel leaves ledger unchanged');
+
    check(support.querySelectorAll('.support-bar-track').length===2&&support.querySelector('.support-bar-track').getBoundingClientRect().height>0&&support.textContent.includes('実際の収支'),'visible signed cash comparison chart');
    check($('reportOverview').querySelectorAll('.statement-pie').length===1&&!$('report').querySelector('#reportBalance'),'one balance donut');
    check([...$('reportOverview').querySelectorAll('.report-kpi-line strong')].every(x=>parseFloat(getComputedStyle(x).borderTopWidth)===0&&parseFloat(getComputedStyle(x).getPropertyValue('-webkit-text-stroke-width'))>=.5&&parseInt(getComputedStyle(x).fontWeight)>=900),'bold unframed KPI amounts');

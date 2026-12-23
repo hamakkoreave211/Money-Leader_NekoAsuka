@@ -68,6 +68,7 @@ public final class LedgerActivity extends Activity {
     private ReportPdf pdfReport;
     private JavaScriptReplyProxy pdfReply;
     private String openPdfId;
+    private boolean openPdfForPrint;
     private JavaScriptReplyProxy openPdfReply;
 
     @Override public void onCreate(Bundle saved) {
@@ -242,7 +243,8 @@ public final class LedgerActivity extends Activity {
                 case "restore": startRestore(id,reply);break;
                 case "backup": startBackup(id, msg.optString("data"), reply); break;
                 case "pdf": startPdf(id,msg.optString("data"),reply);break;
-                case "openPdf": startOpenPdf(id,reply);break;
+                case "openPdf": startOpenPdf(id,reply,false);break;
+                case "printPdf": startOpenPdf(id,reply,true);break;
                 case "logo": startLogo(id,reply);break;
                 case "statement": startStatement(id,msg.optString("data"),reply);break;
                 case "syncKick":
@@ -382,14 +384,14 @@ public final class LedgerActivity extends Activity {
         try{startActivityForResult(save,SAVE_PDF);}
         catch(RuntimeException e){clearPdf();error(reply,id,"PDF保存先を開けませんでした。");}
     }
-    private void startOpenPdf(String id,JavaScriptReplyProxy reply){
+    private void startOpenPdf(String id,JavaScriptReplyProxy reply,boolean forPrint){
         if(busy()){error(reply,id,"別のファイル処理が実行中です。");return;}
-        openPdfId=id;openPdfReply=reply;
+        openPdfId=id;openPdfReply=reply;openPdfForPrint=forPrint;
         Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf");
         try{startActivityForResult(pick,OPEN_SAVED_PDF);}
         catch(RuntimeException e){clearOpenPdf();error(reply,id,"PDFを選択できませんでした。");}
     }
-    private void clearOpenPdf(){openPdfId=null;openPdfReply=null;}
+    private void clearOpenPdf(){openPdfId=null;openPdfReply=null;openPdfForPrint=false;}
     private boolean showVerifiedPdf(java.io.File file){
         try{
             startActivity(new Intent(this,PdfPreviewActivity.class).putExtra(PdfPreviewActivity.FILE_NAME,file.getName()));
@@ -663,12 +665,12 @@ public final class LedgerActivity extends Activity {
                 });
             },"ledger-restore").start();
         } else if (request == OPEN_SAVED_PDF) {
-            String id=openPdfId;JavaScriptReplyProxy reply=openPdfReply;clearOpenPdf();
+            String id=openPdfId;JavaScriptReplyProxy reply=openPdfReply;boolean forPrint=openPdfForPrint;clearOpenPdf();
             if(id==null)return;
             if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"PDF選択を中止しました。");return;}
             Uri source=data.getData();writing=true;
             new Thread(()->{
-                java.io.File staged=null;boolean ok=false;
+                java.io.File staged=null;boolean ok=false;int pages=0;
                 try{
                     staged=PdfExport.create(this);
                     // Copy only the explicitly selected document into the private preview area.
@@ -680,13 +682,23 @@ public final class LedgerActivity extends Activity {
                         while((n=in.read(buffer))!=-1){total+=n;if(total>64L*1024L*1024L)throw new java.io.IOException("PDF size");out.write(buffer,0,n);}
                         out.flush();
                     }
-                    PdfExport.verify(staged);ok=true;
+                    pages=PdfExport.verify(staged);ok=true;
                 }catch(Exception ignored){}finally{if(!ok&&staged!=null)staged.delete();}
-                final java.io.File preview=staged;final boolean verified=ok;
+                final java.io.File preview=staged;final boolean verified=ok;final int pageCount=pages;
                 runOnUiThread(()->{
                     writing=false;
                     if(closed){if(preview!=null)preview.delete();return;}
                     if(!verified){error(reply,id,"PDFが破損しているか、表示できない形式です（64MBまで）。台帳から新しくPDFを保存してみてください。");return;}
+                    if(forPrint){
+                        writing=true;
+                        SavedPdfPrint.choose(this,preview,pageCount,(mode,failure)->{
+                            writing=false;
+                            if(closed)return;
+                            if(failure!=null){error(reply,id,failure);return;}
+                            try{send(reply,new JSONObject().put("id",id).put("mode",mode).toString());}catch(JSONException ignored){}
+                        });
+                        return;
+                    }
                     if(!showVerifiedPdf(preview)){error(reply,id,"PDFプレビューを開けませんでした。");return;}
                     try{send(reply,new JSONObject().put("id",id).put("opened",true).toString());}catch(JSONException ignored){}
                 });

@@ -133,7 +133,7 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
             }
             file=PdfExport.create(context);
             try(FileOutputStream out=new FileOutputStream(file)){ReportPdf.parse(data.toString(),context.getAssets()).write(out);out.flush();out.getFD().sync();}
-            PdfExport.verify(file);
+            int verifiedPages=PdfExport.verify(file);
             int count;try(PdfRenderer pdf=PdfExport.open(file)){count=pdf.getPageCount();check(count>=2,"multi page");try(PdfRenderer.Page p=pdf.openPage(count-1)){Bitmap bitmap=PdfExport.render(p,1200);check(bitmap.getWidth()>0&&bitmap.getHeight()>0,"render");bitmap.recycle();}}
             com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context);
             verifyPdfBadgeParity(context);
@@ -155,6 +155,14 @@ public final class PdfSmokeInstrumentation extends Instrumentation {
             Uri uri=FileProvider.getUriForFile(context,context.getPackageName()+".pdf",file);
             check("application/pdf".equals(context.getContentResolver().getType(uri)),"MIME");
             try(InputStream in=context.getContentResolver().openInputStream(uri);InputStream original=new FileInputStream(file)){check(in!=null&&java.security.MessageDigest.isEqual(PdfExport.digest(in),PdfExport.digest(original)),"provider bytes");}
+            check(verifiedPages==count,"verified count for print adapter");
+            Intent share=SavedPdfPrint.shareIntent(context,file);
+            check(Intent.ACTION_SEND.equals(share.getAction())&&"application/pdf".equals(share.getType()),"PDF share action and MIME");
+            check(uri.equals(share.getParcelableExtra(Intent.EXTRA_STREAM))&&uri.equals(share.getClipData().getItemAt(0).getUri()),"scoped shared document");
+            check((share.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0&&(share.getFlags()&Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==0,"read-only share");
+            ByteArrayOutputStream printBytes=new ByteArrayOutputStream();
+            try(InputStream in=new FileInputStream(file)){PdfPrintCopy.copy(in,printBytes,()->false);}
+            try(InputStream original=new FileInputStream(file)){check(java.security.MessageDigest.isEqual(PdfExport.digest(original),PdfExport.digest(new ByteArrayInputStream(printBytes.toByteArray()))),"unchanged original print PDF");}
             bad=PdfExport.create(context);try(FileOutputStream out=new FileOutputStream(bad)){out.write("%PDF-1.4\nnot a valid PDF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));}
             boolean rejected=false;try{PdfExport.verify(bad);}catch(IOException|RuntimeException e){rejected=true;}check(rejected,"broken file rejected");
             viewer=startActivitySync(new Intent(context,PdfPreviewActivity.class).putExtra(PdfPreviewActivity.FILE_NAME,file.getName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
