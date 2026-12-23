@@ -45,6 +45,25 @@ const plan=(s,p,b=S)=>A.prepare(s,p,b,webcrypto);
  const o=await plan(base,await envelope(base,[order,purchase],[ref(order,4),ref(purchase,5)]));
  assert.equal(o.status,'ready');assert.equal(o.next.orders.length,1);assert.equal(o.next.purchaseRecords.length,1);assert.equal(o.next.entries.length,0);
  assert.equal((await plan(base,await envelope(base,[purchase],[ref(purchase,5)]))).status,'held');
+ // A manually allocated original bank transaction must not be imported
+ // again as a new income/expense. Preserve the original and both parts.
+ const originalBank={...bank,id:'basebank',amount:12345};
+ const parts=[{...originalBank,amount:7000,supportSource:'basebank',reconcileOriginal:originalBank},{...originalBank,id:'part2',amount:5345,supportSource:'basebank'}];
+ const splitState={...base,bankEntries:parts};
+ const splitBefore=JSON.stringify(splitState);
+ assert.equal((await plan(splitState,await envelope(splitState,[bank],[bp]))).status,'held');
+ assert.equal(JSON.stringify(splitState),splitBefore);
+ const invalidSplit={...splitState,bankEntries:[parts[0],{...parts[1],amount:5300}]};
+ const otherBank={...bank,amount:111};
+ assert.equal((await plan(invalidSplit,await envelope(invalidSplit,[otherBank],[bp]))).status,'held');
+ // A new linked purchase must not silently duplicate a stored unlinked
+ // history row. A genuinely distinct date basis (order vs payment) may coexist.
+ const unlinked={...purchase,id:'unlinked',links:[]};delete unlinked.type;
+ const previous={...base,orders:o.next.orders,purchaseRecords:[unlinked]};
+ assert.equal((await plan(previous,await envelope(previous,[purchase],[ref(purchase,5)]))).status,'held');
+ const differentBasis={...purchase,dateBasis:'支払日'};
+ assert.equal((await plan(previous,await envelope(previous,[differentBasis],[ref(differentBasis,5)]))).status,'ready');
+ console.log('PASS: bank split replay and invalid original held; unlinked versus linked purchase duplicate held; distinct date basis preserved');
  assert.throws(()=>A.parse(' '.repeat(A.MAX_BYTES+1)));
  console.log('PASS: atomic auto delta, backup identity, receipt replay, duplicates, proof, reference links, category review and rollback');
 })().catch(e=>{console.error(e);process.exit(1)});

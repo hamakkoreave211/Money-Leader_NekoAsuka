@@ -56,6 +56,29 @@ function notice(service,overrides={}){
  assert.equal(noDate.Amazon.rows[0].status,'details-needed');
  const N=require('../app/src/main/assets/ledger-notifications.js');
  assert(N.reconcile(s).matched.has(s.notificationRecords[0].id)); // Amazon amount, not combined Paidy amount
+ // Cross-book review does not count order/reference rows as money or
+ // treat identical values in one book as duplicate transactions.
+ const doc={source:'receipt',date:'2026-12-20',kind:'expense',amount:500,memo:'商品',receiptKey:'physical-receipt-A'};
+ const cashA=ledger('cashA','Amazon',{documentEvidence:[doc,{...doc,source:'note'}]}),cashB=ledger('cashB','楽天ペイ',{documentEvidence:[doc]});
+ const bankA={id:'bankA',accountId:'bank',date:'2026-12-20',kind:'expense',amount:500,category:'食費',memo:'購入',passbookBalance:9000};
+ const crossState={entries:[cashA,cashB],bankEntries:[bankA],orders:[{id:'orderA',date:bankA.date,amount:500}],purchaseRecords:[{id:'purchaseA',date:bankA.date,amount:500,links:['entry:missing']}],notificationRecords:[]};
+ const snapshot=JSON.stringify(crossState),cross=P.reviewCrossChannels(crossState);
+ assert.equal(JSON.stringify(crossState),snapshot);assert.equal(cross.counts['領収書'],2);assert.equal(cross.counts['手書きノート'],1);
+ assert.equal(cross.findings.filter(x=>x.status==='cross-candidate').length,1);assert.equal(cross.findings.filter(x=>x.status==='receipt-reused').length,1);assert.equal(cross.findings.filter(x=>x.status==='missing-link').length,1);
+ assert(!P.reviewCrossChannels({entries:[cashA,{...cashB,documentEvidence:[]}]}).findings.length);
+ assert(!P.reviewCrossChannels({entries:[cashA],bankEntries:[bankA]},N.reconcile({}),new Map([['bankA','cashA']])).findings.length);
+ assert(!P.reviewCrossChannels({entries:[cashA],bankEntries:[{...bankA,category:'現金振替'}]}).findings.length);
+ assert(P.reviewCrossChannels({bankEntries:[bankA,{...bankA,id:'bankB'}]}).findings.some(x=>x.status==='bank-duplicate'));
+ const transferOut={...bankA,category:'口座間振替',transferId:'pairA'},transferIn={...transferOut,id:'bankB',accountId:'bank2',kind:'income'};
+ assert(!P.reviewCrossChannels({bankEntries:[transferOut,transferIn]}).findings.length);
+ assert(P.reviewCrossChannels({bankEntries:[transferOut]}).findings.some(x=>x.status==='transfer-conflict'));
+ assert(P.reviewCrossChannels({bankEntries:[transferOut,{...transferIn,amount:501}]}).findings.some(x=>x.status==='transfer-conflict'));
+
+ assert(P.reviewCrossChannels({entries:[{...cashA,documentEvidence:[{...doc,amount:501}]}]}).findings.some(x=>x.status==='document-conflict'));
+ const original={...bankA,amount:1000},parts=[{...bankA,amount:400,supportSource:'bankA',reconcileOriginal:original},{...bankA,id:'bankB',amount:600,supportSource:'bankA'}];
+ assert(!P.reviewCrossChannels({bankEntries:parts}).findings.length);
+ assert(P.reviewCrossChannels({bankEntries:[parts[0],{...parts[1],amount:599}]}).findings.some(x=>x.status==='split-conflict'));
+ console.log('PASS: cross-channel evidence, duplicate receipt keys, distinct same-value purchases, links, bank original amounts, transfers, immutability');
  console.log('PASS: six-service review, same-service exclusive candidates, transfers excluded, distinct orders/bills/charges, refunds, no ledger mutation');
  console.log('PASS: all five real-source adapters, canonical Amazon order scope, Paidy distinct identity, wallet proof, no inferred date, no raw IDs or ledger mutation');
 })().catch(e=>{console.error(e);process.exit(1)});

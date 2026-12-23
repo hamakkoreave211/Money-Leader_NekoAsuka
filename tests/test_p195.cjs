@@ -1292,7 +1292,7 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  assert.equal(run('dataRevision(state)'),rev103+1);assert.equal(run('cashBalance()'),cash103-123);
  assert.equal(run('state.autoDeltaHistory.revision'),2);assert.equal(c.yahooQueue.length,0);
  assert.match(nodes.get('automaticReviewStatus').textContent,/自動連携.*新規 1件.*最終取得.*1件反映.*帳簿内形式：確認済み/);
- assert.match(nodes.get('serviceCoverage').textContent,/0件＝履歴なしとは限らない/);assert.match(nodes.get('serviceCoverage').textContent,/Google Play.*公式注文参照 1件/);
+ assert.match(nodes.get('serviceCoverage').textContent,/0件＝履歴なしとは限らない/);assert.match(nodes.get('serviceCoverage').textContent,/Google Play.*公式注文参照 1件/);assert.match(nodes.get('serviceCoverage').textContent,/全取得経路の横断照合（要確認/);assert.match(nodes.get('serviceCoverage').textContent,/同額だけでは重複と確定しません/);
  assert.equal(handoffs,1);const after103=run('JSON.stringify(state)');
  assert.equal(await run('automaticReviewTick(true)'),true);
  assert.equal(run('JSON.stringify(state)'),after103);assert.equal(handoffs,1);

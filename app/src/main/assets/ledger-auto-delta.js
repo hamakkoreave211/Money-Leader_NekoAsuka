@@ -1,6 +1,6 @@
 /* Atomic automatic reflection of a user-selected, privately reconciled delta.
  * Never treats a packet as provider authentication. No network/persistence. */
-(function(root,factory){const c=typeof module==='object'&&module.exports;const api=factory(c?require('./ledger-data.js'):root.LedgerData,c?require('./ledger-paypay.js'):root.LedgerPayPay,c?require('./ledger-notifications.js'):root.LedgerNotifications);if(c)module.exports=api;else root.LedgerAutoDelta=api})(globalThis,(Data,PayPay,Notices)=>{
+(function(root,factory){const c=typeof module==='object'&&module.exports;const api=factory(c?require('./ledger-data.js'):root.LedgerData,c?require('./ledger-paypay.js'):root.LedgerPayPay,c?require('./ledger-notifications.js'):root.LedgerNotifications,c?require('./ledger-bank-import.js'):root.LedgerBankImport);if(c)module.exports=api;else root.LedgerAutoDelta=api})(globalThis,(Data,PayPay,Notices,Bank)=>{
 'use strict';
 const SCHEMA='aurelia-ledger-auto-delta-v1',MAX_ROWS=100,MAX_BYTES=512*1024,MAX_RECEIPTS=20000;
 const hex=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)&&!/^0+$/.test(v);
@@ -65,7 +65,7 @@ function parse(raw){
 const movement=r=>r.type==='cash'||r.type==='bank'?{date:r.date,kind:r.kind,amount:r.amount}:r.type==='paypay'&&['支払い','返金'].includes(r.record?.type)?{date:r.record.date,kind:r.record.type==='支払い'?'expense':'income',amount:r.record.out||r.record.inc,paypayId:r.record.id}:null;
 const nearby=(a,b)=>a&&b&&!(a.paypayId&&b.paypayId&&a.paypayId!==b.paypayId)&&a.kind===b.kind&&a.amount===b.amount&&typeof a.date==='string'&&typeof b.date==='string'&&Math.abs(Date.parse(a.date)-Date.parse(b.date))<=86400000;
 const transfer=r=>['現金振替','口座間振替'].includes(r.category);
-const knownMovements=s=>[...(s.entries||[]),...(s.bankEntries||[])].concat((s.paypayTransactions||[]).map(r=>movement({type:'paypay',record:r})).filter(Boolean),Notices.walletPostings(s).rows);
+const knownMovements=(s,originals)=>[...(s.entries||[]),...(s.bankEntries||[]),...originals.rows.filter(r=>r.splitOriginal)].concat((s.paypayTransactions||[]).map(r=>movement({type:'paypay',record:r})).filter(Boolean),Notices.walletPostings(s).rows);
 function held(state,reason,rows=[]){return {status:'held',reason,rows,next:state,changes:0}}
 async function prepare(state,p,binding,crypto=globalThis.crypto){
  validate(p);
@@ -79,7 +79,8 @@ async function prepare(state,p,binding,crypto=globalThis.crypto){
   return held(state,'旧版または同一番号の異なるファイルを検出しました。');
  }
  if(p.revision!==(history?.revision??0)+1||p.baseRevision!==revision(state)||p.baseHash!==await digest(state,crypto))return held(state,'帳簿が更新されたか差分の順序が異なります。最新版バックアップと再照合してください。');
- const rows=[],accepted=[],prior=history?.receipts||{},receipts={...prior},known=knownMovements(state),pending=[];
+ const originals=Bank.originalMovements(state.bankEntries||[]);
+ const rows=[],accepted=[],prior=history?.receipts||{},receipts={...prior},known=knownMovements(state,originals),pending=[];
  for(let i=0;i<p.packet.rows.length;i++){
   const r=p.packet.rows[i],e=p.evidence[i];
   // Ignore batch-local row IDs only for receipt identity; all other facts
@@ -93,6 +94,7 @@ async function prepare(state,p,binding,crypto=globalThis.crypto){
   let v=r;
   if(settledTypes.has(r.type)){
    if(r.type!=='paypay'){
+    if(r.type==='bank'&&originals.conflicts.some(x=>x.accountId===r.accountId&&x.date===r.date))return held(state,'同日の銀行元明細・分割内訳が相違しています。',[r.id]);
     if(transfer(r)||r.walletMode)return held(state,'振替・チャージ元の確定処理は個別確認が必要です。',[r.id]);
     if(e.category==='review')v={...r,category:'その他',memo:(r.type==='bank'?'':'その他（要確認）\n')+String(r.memo||''),...(r.items?{items:r.items.map(x=>({...x,category:'その他'}))}:{})};
     else if(r.category==='その他')return held(state,'科目の要確認指定が不足しています。',[r.id]);
@@ -103,7 +105,7 @@ async function prepare(state,p,binding,crypto=globalThis.crypto){
    if(m&&!exactPP&&(known.some(x=>nearby(m,x))||pending.some(x=>nearby(m,x))))return held(state,'既存または同じ差分内の取引と重複する可能性があります。',[r.id]);
    if(m&&!exactPP)pending.push(m);
   }
-  if(r.type==='purchase'&&!(r.links||[]).length&&(state.purchaseRecords||[]).concat(rows.filter(x=>x.type==='purchase')).some(x=>x.id!==r.id&&x.site===r.site&&nearby(r,x)))return held(state,'購入履歴の同日・同額候補があります。',[r.id]);
+  if(r.type==='purchase'&&(state.purchaseRecords||[]).concat(rows.filter(x=>x.type==='purchase')).some(x=>x.id!==r.id&&x.site===r.site&&x.dateBasis===r.dateBasis&&(!r.links?.length||!x.links?.length)&&nearby(r,x)))return held(state,'購入履歴の同日・同額候補があります。',[r.id]);
   rows.push(v);accepted.push({row:v,evidence:e});receipts[e.eventHash]=rh;
  }
  if(Object.keys(receipts).length>MAX_RECEIPTS)return held(state,'照合履歴の保存上限です。');

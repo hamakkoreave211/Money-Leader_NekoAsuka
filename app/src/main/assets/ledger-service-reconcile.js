@@ -1,6 +1,6 @@
 /* Read-only normalization of existing authorized mail, notifications and ledger
  * evidence. Never synthesize provider IDs, settlement dates or funding. */
-(function(root,factory){const common=typeof module==='object'&&module.exports;const api=factory(common?require('./ledger-notifications.js'):root.LedgerNotifications,common?require('./ledger-export-import.js'):root.LedgerExportImport);if(common)module.exports=api;else root.LedgerServiceReconcile=api})(globalThis,(N,E)=>{
+(function(root,factory){const common=typeof module==='object'&&module.exports;const api=factory(common?require('./ledger-notifications.js'):root.LedgerNotifications,common?require('./ledger-export-import.js'):root.LedgerExportImport,common?require('./ledger-bank-import.js'):root.LedgerBankImport);if(common)module.exports=api;else root.LedgerServiceReconcile=api})(globalThis,(N,E,Bank)=>{
 'use strict';
 const SERVICES=Object.freeze(['Amazon','Paidy','Uber Eats','メルペイ','Google Play']);
 const events=Object.freeze({'注文':1,'支払い':2,'返金':3,'チャージ':4,'請求・支払予定':5,'ポイント':8});
@@ -158,5 +158,85 @@ function reviewPayments(s,reconciled=N.reconcile(s)){
  for(const q of Object.values(byService))q.rows.sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
  return byService;
 }
-return Object.freeze({SERVICES,PAYMENT_SERVICES,prepare,reviewPayments});
+// Cross-channel inspection of stored evidence, not a second ledger.
+// Similarity only proposes review. Never merge, delete or change a posting.
+function reviewCrossChannels(s,notice=N.reconcile(s),bankLinks=new Map()){
+ const originals=Bank.originalMovements(s.bankEntries||[]),findings=[],counts=new Map(),buckets=new Map(),receiptKeys=new Map(),bankKeys=new Map(),targets=new Map(),transferPairs=new Map();
+ const add=(map,k,v)=>{if(!map.has(k))map.set(k,[]);map.get(k).push(v)};
+ const count=(k)=>counts.set(k,(counts.get(k)||0)+1);
+ const sourceLabels={passbook:'通帳',bankApp:'銀行公式明細・画面',receipt:'領収書',note:'手書きノート',vending:'自販機画像'};
+ const row=(ref,r,source)=>({ref,date:r.date,kind:r.kind,amount:r.amount,source,title:r.memo||r.merchant||r.productName||''});
+ const issue=(status,items)=>{if(items.length)findings.push({status,date:items[0].date,amount:items[0].amount,items})};
+ const inRange=r=>day(r.date)&&r.date>=E.START;
+ const validMovement=r=>inRange(r)&&amount(r.amount)&&['income','expense'].includes(r.kind);
+ const excluded=r=>r.transfer||r.transferId||r.flowExcluded||r.walletMode==='cash-charge'||['現金振替','口座間振替'].includes(r.category)||/^出金\(.+チャージ\)$/.test(r.memo||'');
+ const linkedCash=new Set(bankLinks.values());let matchedNotices=0,duplicateNotices=0;
+ const movement=(r,v)=>{if(validMovement(r)&&!excluded(r))add(buckets,JSON.stringify([r.date,r.kind,r.amount]),v)};
+ function evidence(r,v){
+  const seen=new Set();
+  for(const d of r.documentEvidence||[]){
+   if(!Object.hasOwn(sourceLabels,d.source))continue;
+   const k=JSON.stringify([d.source,d.date,d.kind,d.amount,d.memo,d.balance,d.receiptKey]);if(seen.has(k))continue;seen.add(k);
+   if(d.date>=E.START)count(sourceLabels[d.source]);
+   if(!inRange(r)&&!inRange(d))continue;
+   if(d.date!==r.date||d.kind!==r.kind||d.amount!==r.amount||
+      Number.isSafeInteger(d.balance)&&Number.isSafeInteger(r.passbookBalance)&&d.balance!==r.passbookBalance){
+    issue('document-conflict',[v,row(v.ref,d,sourceLabels[d.source])]);continue;
+   }
+   if(typeof d.receiptKey==='string'&&d.receiptKey.trim()&&['receipt','vending'].includes(d.source))add(receiptKeys,d.receiptKey,v);
+  }
+ }
+ for(const e of s.entries||[]){
+  const v=row('entry:'+e.id,e,'現金・手入力帳簿');targets.set(v.ref,v);
+  if(inRange(e)){count(v.source);if(!linkedCash.has(e.id)&&!excluded(e))movement(e,v);}
+  evidence(e,v);
+ }
+ for(const e of s.bankEntries||[]){targets.set('bank:'+e.id,row('bank:'+e.id,e,'銀行帳簿'));if(e.transferId)add(transferPairs,e.transferId,e);}
+ for(const list of transferPairs.values()){
+  const [a,b]=list;if(!list.some(inRange))continue;
+  if(list.length!==2||a.accountId===b.accountId||a.kind===b.kind||a.amount!==b.amount||list.some(e=>e.category!=='口座間振替'))issue('transfer-conflict',list.map(e=>targets.get('bank:'+e.id)));
+ }
+ for(const e of originals.rows){
+  const v=row('bank:'+e.id,e,'銀行帳簿');
+  if(inRange(e)){
+   count(v.source);movement(e,v);
+   if(Number.isSafeInteger(e.passbookBalance??e.balance)&&validMovement(e))add(bankKeys,JSON.stringify([e.accountId,e.date,e.kind,e.amount,e.passbookBalance??e.balance]),v);
+   if(e.purchaseLink&&!bankLinks.has(e.id))issue('stale-link',[v]);
+  }
+  evidence(e,v);
+ }
+ for(const e of originals.conflicts)if(inRange(e))issue('split-conflict',[row('bank:'+e.id,e,'銀行帳簿')]);
+ for(const p of s.paypayTransactions||[]){
+  const r={...p,kind:p.type==='支払い'?'expense':'income',amount:p.out||p.inc},v=row('paypay:'+p.id,r,'PayPay公式CSV');targets.set(v.ref,v);
+  if(inRange(p)){count(v.source);if(['支払い','返金'].includes(p.type))movement(r,v);}
+ }
+ for(const p of N.walletPostings(s).rows)if(inRange(p)){const v=row(p.id,p,p.service+'残高取引');count(v.source);movement(p,v);targets.set(v.ref,v);}
+ for(const o of s.orders||[])targets.set('order:'+o.id,row('order:'+o.id,o,'注文・支払予定'));
+ for(const o of s.orders||[])if(inRange(o))count('注文・支払予定');
+ const linkClaims=new Map();
+ for(const p of s.purchaseRecords||[]){
+  const v=row('purchase:'+p.id,p,'購入履歴');if(inRange(p))count(v.source);
+  for(const link of p.links||[]){
+   if(inRange(p)&&!targets.has(link))issue('missing-link',[v]);
+   add(linkClaims,link,v);
+  }
+ }
+ for(const list of linkClaims.values())if(list.length>1&&list.some(inRange))issue('shared-link',list);
+ for(const n of s.notificationRecords||[])if(N.displayDate(n)>=E.START){
+  count(n.origin||'通知・メール');
+  if(notice.matched.has(n.id))matchedNotices++;if(notice.duplicates.has(n.id))duplicateNotices++;
+  if(notice.ambiguous.has(n.id))issue('reference-conflict',[row(n.id,{date:N.displayDate(n),amount:n.amount,memo:n.service+' '+n.event},n.origin||'通知・メール')]);
+ }
+ for(const r of s.officialExportReferences||[])if(inRange(r)){count(r.service+'公式取得履歴');if(r.sourceConflict)issue('reference-conflict',[row(r.id,r,r.service+'公式取得履歴')]);}
+ // A shared physical receipt key or identical bank balance is a strong
+ // conflict candidate, but distinct transactions still need human approval.
+ for(const list of receiptKeys.values()){const unique=[...new Map(list.map(r=>[r.ref,r])).values()];if(unique.length>1)issue('receipt-reused',unique);}
+ for(const list of bankKeys.values())if(list.length>1)issue('bank-duplicate',list);
+ // Same day/amount/direction in different books = candidate only.
+ // Multiple distinct provider IDs in one book are not duplicates.
+ for(const list of buckets.values())if(new Set(list.map(r=>r.source)).size>1)issue('cross-candidate',list);
+ findings.sort((a,b)=>String(b.date).localeCompare(String(a.date))||a.status.localeCompare(b.status));
+ return {counts:Object.fromEntries(counts),findings,matchedNotices,duplicateNotices,linkedPurchases:[...bankLinks.keys()].filter(id=>inRange(targets.get('bank:'+id)||{})).length};
+}
+return Object.freeze({SERVICES,PAYMENT_SERVICES,prepare,reviewPayments,reviewCrossChannels});
 });
