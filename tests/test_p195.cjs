@@ -1873,6 +1873,8 @@ console.log('PASS: v145 reserved actual-flow labels, independent summary logo, p
  c.v146learn=run("withDetailTextChoice(v146edited,'entry:link-e146','模型品番A','模型A（正式品名）',true)");
  assert.equal(run("detailTextOverride(v146learn,'entry:unrelated-e146','模型品番A')"),'模型A（正式品名）');
  assert.equal(run("detailTextOverride(v146learn,'bank:link-b146','模型品番A')"),'模型A（正式品名）');
+ assert.equal(run("detailTextOverride(v146learn,'bank:link-b146','出金(Google Play代)')"),'模型A（正式品名）');
+ assert.equal(run("detailTextOverride(v146learn,'bank:link-b146','送料【配送業者】（要確認）')"),undefined);
  c.v146one=run("withDetailTextChoice(v146learn,'entry:unrelated-e146','模型品番A','個別品名',false)");
  assert.equal(run("detailTextOverride(v146one,'entry:unrelated-e146','模型品番A')"),'個別品名');
  assert.equal(run("detailTextOverride(v146one,'entry:link-e146','模型品番A')"),'模型A（正式品名）');
@@ -1881,6 +1883,8 @@ console.log('PASS: v145 reserved actual-flow labels, independent summary logo, p
  c.v146logo=run("withLedgerCellLogo(v146learn,'entry:link-e146','detail:00000123','Amazon')");
  assert.equal(run("ledgerCellLogoSelection(v146logo,'bank:link-b146','detail:00000123')"),'Amazon');
  assert.equal(run("ledgerCellLogoSelection(v146logo,'entry:unrelated-e146','detail:00000123')"),undefined);
+ c.v146sharedLogo=run("withLedgerCellLogo(v146learn,'entry:link-e146',linkedDetailLogoSlot(),'Amazon')");
+ assert.equal(run("detailLogoProjection(v146sharedLogo,'expense','趣味','bank:link-b146','出金(Google Play代)').detailLogo"),'Amazon');
  const g=run("ledgerItemGroups({kind:'expense',category:'趣味',amount:1700,items:[{name:'模型（送料等込み・内訳未確認）',amount:1700}]})")[0];
  assert.equal(g.items.length,2);assert.equal(g.items[0].amount,1700);assert.equal(g.items[1].amount,null);
  assert.equal(run("splitDetailShipping('模型（送料等込み・内訳未確認）【ホビーセンターカトー】').length"),2);
