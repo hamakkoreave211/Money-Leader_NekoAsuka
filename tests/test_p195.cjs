@@ -1772,3 +1772,16 @@ console.log('PASS: personal scope, archive immutable, receipt counted once, actu
  assert.equal(er.values[1],'電子決済');assert.equal(er.sourceAccount,'Google Play');assert.equal(er.detailLogo,'Google Play');
 }
 console.log('PASS: v142 text account and category, left detail logo and product, electronic account label, preserved data, cash components');
+
+// v142: category history from the archived bank is excluded from the management list.
+{
+ const fixture=run("({...old,bankAccounts:[{id:'arch',name:'ゆうちょ銀行',manager:'社協管理',opening:0}],bankEntries:[{id:'arch-1',accountId:'arch',kind:'expense',date:'2026-11-01',category:'保管専用科目',memo:'保管',amount:100}],categories:{income:['その他'],expense:['その他','保管専用科目']}})");
+ c.archiveCategory142=fixture;
+ const next=run("replaceCategory(archiveCategory142,'expense','保管専用科目','その他',true)");
+ c.archiveCategoryNext142=next;
+ assert.equal(run("managedCategoryNames(archiveCategoryNext142).expense.has('保管専用科目')"),false);
+ assert.equal(next.bankEntries[0].category,'保管専用科目');
+ assert.equal(run("categoryProtected('現金振替')"),true);
+ assert.equal(run("categoryProtected('生活費（社協）')"),true);
+}
+console.log('PASS: v142 deleted category does not reappear from archived records; system categories protected');
