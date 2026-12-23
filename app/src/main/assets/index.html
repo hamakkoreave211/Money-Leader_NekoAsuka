@@ -1038,6 +1038,12 @@ function ledgerLinkedRefs(s,ref){
  const visited=new Set([ref]),q=[ref];for(let i=0;i<q.length;i++)for(const n of graph.get(q[i])||[])if(!visited.has(n)){visited.add(n);q.push(n)}
  return q;
 }
+function singleLinkedDetail(s,ref,value){
+ if(!ref||shippingDetail(value)||splitDetailShipping(value).length!==1||splitLedgerProductLines(value).length!==1)return false;
+ const refs=ledgerLinkedRefs(s,ref);if(refs.length<2)return false;
+ return refs.every(r=>{const e=ledgerSource(s,r);return e&&!(e.items?.length>1)&&!(e.details?.items?.length>1)&&!(e.links?.length>1)&&!e.conflict&&!e.transferId&&!e.transfer&&!e.flowExcluded})
+}
+function linkedDetailLogoSlot(){return detailItemSlot('','linked-detail')}
 function linkedPresentation(index,s,ref,key){
  if(!ref)return undefined;
  const direct=index.get(JSON.stringify([ref,key]));if(direct!==undefined)return direct;
@@ -1071,7 +1077,7 @@ function withLedgerTextDefault(s,key,text){
 }
 function detailTextOverride(s,ref,value){
  const exact=detailTextKey(value),key=detailLearningKey(value);
- const explicit=ledgerTextOverride(s,ref,exact)??(key?ledgerTextOverride(s,ref,key):undefined);
+ const explicit=(singleLinkedDetail(s,ref,value)?ledgerTextOverride(s,ref,'linked-detail'):undefined)??ledgerTextOverride(s,ref,exact)??(key?ledgerTextOverride(s,ref,key):undefined);
  if(explicit!==undefined||!key)return explicit;
  const remembered=readMemo(s,'ledger-text-default-index',()=>new Map((s.ledgerTextDefaults||[]).map(x=>[x.key,x.text])));
  if(remembered.has(key))return remembered.get(key)??undefined;
@@ -1084,6 +1090,7 @@ function detailTextOverride(s,ref,value){
 function withDetailTextChoice(s,ref,value,text,remember=false){
  const key=detailLearningKey(value);let next=withLedgerTextOverride(s,ref,detailTextKey(value),text);
  if(key)next=withLedgerTextOverride(next,ref,key,text);
+ if(singleLinkedDetail(s,ref,value))next=withLedgerTextOverride(next,ref,'linked-detail',text);
  return remember&&key?withLedgerTextDefault(next,key,text):next;
 }
 const actualCategoryLabels=['口座間振替','ポイント還元','残高還元','還元（内訳未確認）','ポイント・残高獲得','現金振替'];
@@ -1132,7 +1139,7 @@ function editLedgerCellLogo(ref,slot,defaultText,key=''){
   const help=el('p','個別設定は一括設定より優先されます。','muted');
   scope.onchange=()=>{select.value=scope.value==='all'?(inherited===undefined?'__auto__':inherited):(current===undefined?'__auto__':current)};
   f.append(el('label','変更範囲'),scope,el('label','ロゴマーク'),select,help,button('保存',()=>{
-   try{const brand=select.value==='__auto__'?null:select.value;let next=scope.value==='all'?withLedgerLogoDefault(state,key,brand):state;if(ref){next=withLedgerCellLogo(next,ref,slot,scope.value==='all'?null:brand);if(slot.startsWith('detail:'))next=withLedgerCellLogo(next,ref,detailItemSlot(defaultText),scope.value==='all'?null:brand)}if(commit(next))d.close()}catch(e){alert(e.message)}
+   try{const brand=select.value==='__auto__'?null:select.value;let next=scope.value==='all'?withLedgerLogoDefault(state,key,brand):state;if(ref){next=withLedgerCellLogo(next,ref,slot,scope.value==='all'?null:brand);if(slot.startsWith('detail:')){next=withLedgerCellLogo(next,ref,detailItemSlot(defaultText),scope.value==='all'?null:brand);if(singleLinkedDetail(state,ref,defaultText))next=withLedgerCellLogo(next,ref,linkedDetailLogoSlot(),scope.value==='all'?null:brand)}}if(commit(next))d.close()}catch(e){alert(e.message)}
   }));
  });
 }
@@ -1225,7 +1232,7 @@ function detailLogoProjection(s,kind,category,ref,memo,merchant='',service=''){
  const selected=categoryLogoFor(s,kind,category,ref,memo,merchant),explicit=categoryLogoSelection(s,ref,kind,category);
  const parts=merchantParts(merchant),suffix=text.match(/【([^】]+)】\s*$/u),suffixParts=merchantParts(suffix?suffix[1].split(' ／ ').at(-1):'');
  const identity=merchant|| (suffixParts.name?suffixParts.label:service||findServiceBrand(category)||'');
- const key=logoIdentity(identity),slot=detailItemSlot(memo),sharedSlot=detailItemSlot(memo,'product:'+detailCanonicalKey(memo)),manual=ledgerCellLogoSelection(s,ref,slot)??ledgerCellLogoSelection(s,ref,sharedSlot)??ledgerCellLogoSelection(s,ref,'detail'),global=ledgerLogoDefault(s,key);
+ const key=logoIdentity(identity),slot=detailItemSlot(memo),sharedSlot=detailItemSlot(memo,'product:'+detailCanonicalKey(memo)),manual=(singleLinkedDetail(s,ref,memo)?ledgerCellLogoSelection(s,ref,linkedDetailLogoSlot()):undefined)??ledgerCellLogoSelection(s,ref,slot)??ledgerCellLogoSelection(s,ref,sharedSlot)??ledgerCellLogoSelection(s,ref,'detail'),global=ledgerLogoDefault(s,key);
  const brand=manual??(explicit!==undefined?explicit:global??(selected||parts.name||suffixParts.name||findServiceBrand(service)||findServiceBrand(category)||''));
  const match=[parts,suffixParts].find(p=>p.name===brand);
  return {detailLogoKey:key,detailCellSlot:sharedSlot,detailMerchant:merchant,detailService:service,detailCategory:category,detailKind:kind,...(brand?{detailLogo:brand,detailLogoBranch:match?.branch??merchantParts(brand).branch,detailLogoSlot:manual!==undefined||explicit===undefined&&global!==undefined?'内訳':selected?'category:'+category:'内訳'}:{})};
