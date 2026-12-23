@@ -22,7 +22,7 @@ final class ChatSyncLink {
         String raw=prefs(c).getString("uri","");
         return raw.isEmpty()?null:Uri.parse(raw);
     }
-    private static boolean separate(Context c,Uri uri){return uri!=null&&!uri.equals(AutoDeltaLink.selected(c))&&!uri.equals(AutoBackupLink.selected(c));}
+    private static boolean separate(Context c,Uri uri){return uri!=null&&!uri.equals(AutoDeltaLink.selected(c))&&!uri.equals(AutoBackupLink.selected(c))&&!uri.equals(ItemEvidenceLink.selected(c));}
     private static boolean linked(Context c){Uri uri=selected(c);return separate(c,uri)&&hasRead(c,uri);}
     static boolean hasRead(Context c,Uri uri){
         if(uri==null)return false;

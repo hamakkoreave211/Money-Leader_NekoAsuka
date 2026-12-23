@@ -37,7 +37,7 @@ final class AutoBackupLink {
     }
     private static void checkDocument(Context c,Uri uri)throws Exception{
         if(uri==null||!"content".equals(uri.getScheme())||!DocumentsContract.isDocumentUri(c,uri)
-                ||uri.equals(ChatSyncLink.selected(c))||uri.equals(AutoDeltaLink.selected(c)))
+                ||uri.equals(ChatSyncLink.selected(c))||uri.equals(AutoDeltaLink.selected(c))||uri.equals(ItemEvidenceLink.selected(c)))
             throw new IllegalArgumentException("wrong file");
         String mime=c.getContentResolver().getType(uri);
         if(!"application/json".equals(mime)&&!"application/octet-stream".equals(mime)&&!"text/plain".equals(mime))
@@ -92,7 +92,7 @@ final class AutoBackupLink {
         return a!=null&&b!=null&&a.getClass()==b.getClass()&&a.equals(b);
     }
     private static void release(Context c,Uri uri){
-        if(uri==null||uri.equals(ChatSyncLink.selected(c))||uri.equals(AutoDeltaLink.selected(c)))return;
+        if(uri==null||uri.equals(ChatSyncLink.selected(c))||uri.equals(AutoDeltaLink.selected(c))||uri.equals(ItemEvidenceLink.selected(c)))return;
         try{c.getContentResolver().releasePersistableUriPermission(uri,RW);}catch(RuntimeException ignored){}
     }
     private static void mark(Context c,String result)throws Exception{
@@ -103,7 +103,7 @@ final class AutoBackupLink {
                 .putLong("lastVerified",System.currentTimeMillis()).commit())throw new IllegalStateException("journal");
     }
     static synchronized JSONObject status(Context c)throws Exception{
-        Uri uri=selected(c);boolean linked=hasRW(c,uri)&&!uri.equals(ChatSyncLink.selected(c))&&!uri.equals(AutoDeltaLink.selected(c))&&AutoBackupPolicy.hash(prefs(c).getString("confirmed",""));
+        Uri uri=selected(c);boolean linked=hasRW(c,uri)&&!uri.equals(ChatSyncLink.selected(c))&&!uri.equals(AutoDeltaLink.selected(c))&&!uri.equals(ItemEvidenceLink.selected(c))&&AutoBackupPolicy.hash(prefs(c).getString("confirmed",""));
         return new JSONObject().put("linked",linked).put("result",linked?prefs(c).getString("result","verified"):uri==null?"unlinked":"permission")
                 .put("lastVerified",linked?prefs(c).getLong("lastVerified",0):0);
     }

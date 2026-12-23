@@ -21,7 +21,7 @@ final class AutoDeltaLink {
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("ledger_auto_delta_v1",Context.MODE_PRIVATE);}
     static Uri selected(Context c){String u=prefs(c).getString("uri","");return u.isEmpty()?null:Uri.parse(u);}
     private static String binding(Context c){return prefs(c).getString("streamId","");}
-    private static boolean separate(Context c,Uri uri){return uri!=null&&!uri.equals(ChatSyncLink.selected(c))&&!uri.equals(AutoBackupLink.selected(c));}
+    private static boolean separate(Context c,Uri uri){return uri!=null&&!uri.equals(ChatSyncLink.selected(c))&&!uri.equals(AutoBackupLink.selected(c))&&!uri.equals(ItemEvidenceLink.selected(c));}
     private static boolean validStream(String s){return s!=null&&s.matches("[a-f0-9]{32}")&&!s.matches("0{32}");}
     private static final class Document {
         final String raw,stream,fingerprint;final int revision;

@@ -36,7 +36,7 @@ import java.util.LinkedHashSet;
 public final class LedgerActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
     static final String PAGE = ORIGIN + "/assets/index.html";
-    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206, OPEN_SAVED_PDF = 207, CHAT_SYNC_DOCUMENT = 209, AUTO_DELTA_DOCUMENT = 210, AUTO_BACKUP_DOCUMENT = 211;
+    private static final int LOAD_JSON = 202, SAVE_JSON = 203, SAVE_PDF = 204, LOAD_LOGO = 205, LOAD_STATEMENT = 206, OPEN_SAVED_PDF = 207, CHAT_SYNC_DOCUMENT = 209, AUTO_DELTA_DOCUMENT = 210, AUTO_BACKUP_DOCUMENT = 211, ITEM_EVIDENCE_DOCUMENT = 212;
     private static final int MAX_BACKUP = BackupIntegrity.MAX_BYTES;
     private static final int MAX_IMPORT = 5 * 1024 * 1024;
     private WebView web;
@@ -60,6 +60,8 @@ public final class LedgerActivity extends Activity {
     private boolean writing;
     private String chatLinkId;
     private JavaScriptReplyProxy chatLinkReply;
+    private String itemEvidenceId;
+    private JavaScriptReplyProxy itemEvidenceReply;
     private String autoDeltaId;
     private JavaScriptReplyProxy autoDeltaReply;
     private String autoBackupId, autoBackupJson;
@@ -158,7 +160,7 @@ public final class LedgerActivity extends Activity {
             send(reply,new JSONObject().put("id",id).put("opened",true).put("mode","browser").toString());
         }catch(JSONException|RuntimeException e){error(reply,id,"公式サイト・アプリを開けませんでした。");}
     }
-    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||openPdfId!=null||logoId!=null||statementId!=null||chatLinkId!=null||autoDeltaId!=null||autoBackupId!=null||writing; }
+    private boolean busy() { return backupId!=null||restoreId!=null||pdfId!=null||openPdfId!=null||logoId!=null||statementId!=null||chatLinkId!=null||autoDeltaId!=null||autoBackupId!=null||itemEvidenceId!=null||writing; }
     private void handle(String raw, JavaScriptReplyProxy reply) {
         String id = null;
         try {
@@ -193,6 +195,22 @@ public final class LedgerActivity extends Activity {
                     if(busy()){error(reply,id,"別の処理が実行中です。");break;}
                     if(("autoBackupSync".equals(type)||"autoBackupRevalidate".equals(type))&&(!(msg.opt("data") instanceof String)||msg.optString("data").isEmpty()||msg.optString("data").getBytes(StandardCharsets.UTF_8).length>MAX_BACKUP)){error(reply,id,"バックアップ形式・容量が不正です。");break;}
                     runAutoBackup(id,reply,type,null,msg.optString("data"));break;
+                case "itemEvidenceConnect":
+                    if(busy()||!Boolean.TRUE.equals(msg.opt("data"))){error(reply,id,"補完の許可または他の処理をご確認ください。");break;}
+                    itemEvidenceId=id;itemEvidenceReply=reply;
+                    Intent itemPick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"})
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                    try{startActivityForResult(itemPick,ITEM_EVIDENCE_DOCUMENT);}
+                    catch(RuntimeException e){itemEvidenceId=null;itemEvidenceReply=null;error(reply,id,"補完専用ファイルを選択できませんでした。");}
+                    break;
+                case "itemEvidenceStatus":
+                    try{send(reply,ItemEvidenceLink.status(this).put("id",id).toString());}
+                    catch(Exception e){error(reply,id,"補完ファイルの接続状態を確認できませんでした。");}
+                    break;
+                case "itemEvidenceRead": case "itemEvidenceDisconnect":
+                    if(busy()){error(reply,id,"別の処理が実行中です。");break;}
+                    runItemEvidence(id,reply,null,"itemEvidenceDisconnect".equals(type));break;
                 case "autoDeltaConnect":
                     if(busy()||!Boolean.TRUE.equals(msg.opt("data"))){error(reply,id,"自動反映の許可または他の処理をご確認ください。");break;}
                     autoDeltaId=id;autoDeltaReply=reply;
@@ -528,6 +546,18 @@ public final class LedgerActivity extends Activity {
             }
         },"chat-sync-link").start();
     }
+    private void runItemEvidence(String id,JavaScriptReplyProxy reply,Uri connect,boolean disconnect){
+        writing=true;
+        try{
+            new Thread(()->{
+                try{
+                    JSONObject value=disconnect?ItemEvidenceLink.disconnect(this):connect!=null?ItemEvidenceLink.connect(this,connect):ItemEvidenceLink.read(this);
+                    String output=value.put("id",id).toString();
+                    runOnUiThread(()->{writing=false;send(reply,output);});
+                }catch(Exception e){runOnUiThread(()->{writing=false;error(reply,id,"補完専用ファイルを確認できませんでした。接続先・形式をご確認ください。");});}
+            },"ledger-item-evidence-read").start();
+        }catch(RuntimeException e){writing=false;error(reply,id,"補完の確認を開始できませんでした。");}
+    }
     private void runAutoDelta(String id,JavaScriptReplyProxy reply,Uri connect,boolean disconnect){
         writing=true;
         try{
@@ -572,6 +602,13 @@ public final class LedgerActivity extends Activity {
             int grants=data.getFlags();
             if((grants&Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==0||(grants&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0){error(reply,id,"選択した保存先は読み書きできません。");return;}
             runAutoBackup(id,reply,"autoBackupConnect",data.getData(),json);return;
+        }
+        if(request==ITEM_EVIDENCE_DOCUMENT){
+            String id=itemEvidenceId;JavaScriptReplyProxy reply=itemEvidenceReply;itemEvidenceId=null;itemEvidenceReply=null;
+            if(id==null)return;
+            if(result!=RESULT_OK||data==null||data.getData()==null){error(reply,id,"補完専用ファイルの選択を中止しました。");return;}
+            if((data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0){error(reply,id,"選択した補完ファイルの読み取りを許可してください。");return;}
+            runItemEvidence(id,reply,data.getData(),false);return;
         }
         if(request==AUTO_DELTA_DOCUMENT){
             String id=autoDeltaId;JavaScriptReplyProxy reply=autoDeltaReply;autoDeltaId=null;autoDeltaReply=null;

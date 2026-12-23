@@ -30,7 +30,7 @@ const api={available:()=>true,autoBackupStatus:async()=>({linked:true,result:'ve
  autoBackupRevalidate:async s=>{checks.push(s);return {linked:true,result:revalidateResult,lastVerified:3}},autoBackupConnect:async()=>({linked:true,result:'verified',lastVerified:2}),autoBackupDisconnect:async()=>({linked:false,result:'unlinked',lastVerified:0})};
 const ctx=vm.createContext({state,KEY:'state',valid:()=>true,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
  window:{ledgerFiles:api,addEventListener(){}},document:{hidden:false,querySelector:()=>null,addEventListener(){}},$:el,confirm:()=>true,
- nativeBackupBusy:false,chatReviewBusy:false,autoDeltaBusy:false,receiptSyncRunning:false,recoveryRequired:false,statementBusy:false,statementReviewPending:false,deltaReviewPending:false,
+ nativeBackupBusy:false,itemEvidenceBusy:false,chatReviewBusy:false,autoDeltaBusy:false,receiptSyncRunning:false,recoveryRequired:false,statementBusy:false,statementReviewPending:false,deltaReviewPending:false,
  setTimeout:()=>1,clearTimeout(){},setInterval(){}});
 (async()=>{
  vm.runInContext(source,ctx);

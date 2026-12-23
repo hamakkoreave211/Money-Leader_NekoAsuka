@@ -906,6 +906,7 @@ dialog select,dialog option,dialog input,dialog textarea,#report .statement-lege
 <div class="import-divider"><p id="autoDeltaStatus" class="muted" role="status">未接続</p><p id="autoDeltaLastCheck" class="muted"></p><p id="autoDeltaBackground" class="muted" role="status"></p>
 <details><summary>連携設定・差分ファイル</summary><div class="import-actions"><button id="autoDeltaConnect" type="button">連携ファイルを選択</button><button id="autoDeltaRun" type="button" disabled>今すぐ反映確認</button></div><div class="import-actions"><button id="autoDeltaDisconnect" type="button" disabled>自動反映を停止</button><button id="autoDeltaBasis" type="button">照合基準</button></div><textarea id="autoDeltaBasisText" readonly hidden aria-label="照合基準"></textarea><button id="chooseDelta" type="button">差分JSONを選択</button><input id="deltaFile" type="file" accept=".json,application/json" hidden><details><summary>登録先口座ID</summary><div id="deltaAccounts"></div></details><details><summary>接続テスト</summary><p id="chatSyncStatus" class="muted" role="status">要確認</p><div class="import-actions"><button id="chatSyncConnect" type="button">確認用ファイル</button><button id="chatSyncCheck" type="button">接続確認</button><button id="chatSyncDisconnect" type="button">解除</button></div><label class="row"><input id="chatSyncDaily" type="checkbox" disabled>1日1回の接続確認</label><p id="chatSyncBackground" class="muted" role="status"></p><button id="chatSyncTest" type="button" disabled>バックグラウンド確認</button></details></details>
 <div id="deltaPreview" aria-live="polite"></div></div>
+<div class="import-divider"><h3>商品別金額の自動補完</h3><p id="itemEvidenceStatus" class="muted" role="status">未接続</p><div class="import-actions"><button id="itemEvidenceConnect" type="button">補完ファイルを接続</button><button id="itemEvidenceRun" type="button" disabled>今すぐ照合</button><button id="itemEvidenceDisconnect" type="button" disabled>解除</button></div><p class="muted">非公開の補完専用JSONを一度選択すると起動時に照合します。確定済みの金額・編集内容は優先し、支払総額を変えません。</p></div>
 <div id="serviceRustPanel" hidden><h3>保存済み明細の照合</h3><select id="serviceRustSource" hidden aria-label="照合サービス"><option>Amazon</option><option>Paidy</option><option>Uber Eats</option><option>メルペイ</option><option>Google Play</option></select><label for="serviceRustMonth">対象月</label><input type="month" id="serviceRustMonth"><button id="serviceRustRun" type="button">保存済み明細を照合</button><div id="serviceRustResult" role="status"></div></div>
 <div hidden><p id="reconcileCoreStatus" role="status"></p><button id="reconcileCoreTest" type="button">内部検査</button></div>
 </section>
@@ -925,7 +926,7 @@ function validDate(d){return typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&
 function uniqueEntries(entries,check){const ids=new Set();for(const e of entries){if(!check(e)||ids.has(e.id))return false;ids.add(e.id)}return true}
 function validSupport(v){return v===undefined||v!==null&&typeof v==='object'&&!Array.isArray(v)&&Number.isSafeInteger(v.weekly)&&v.weekly>0&&Number.isSafeInteger(v.weeks)&&v.weeks>=1&&v.weeks<=52&&v.weekly*v.weeks<=999999999}
 function supportSettings(s){return s.supportSettings??{weekly:7000,weeks:2}}
-function valid(s){return s&&validCashCount(s.cashCountReference)&&validCategoryRules(s.categoryRules)&&validCategoryLogos(s.categoryLogos)&&validCategoryLogoSelections(s.categoryLogoSelections)&&validLedgerCellLogos(s.ledgerCellLogos)&&validLedgerLogoDefaults(s.ledgerLogoDefaults)&&validLedgerTextOverrides(s.ledgerTextOverrides)&&validLedgerTextDefaults(s.ledgerTextDefaults)&&validLogoCaptions(s.logoCaptions)&&validSupportPlans(s.supportPlans)&&validSupport(s.supportSettings)&&validWalletOpening(s)&&validWalletStarts(s)&&typeof s==='object'&&!Array.isArray(s)&&validExtra(s)&&(s.officialExportReferences===undefined||LedgerExportImport.validReferences(s.officialExportReferences))&&LedgerNotifications.validRecords(s.notificationRecords)&&LedgerOfficialTransaction.validHistory(s.officialBankSync)&&LedgerData.validPurchases(s.purchaseRecords)&&LedgerPayPay.valid(s.paypayTransactions)&&validBank(s)&&(!Object.hasOwn(s,"categories")||validCats(s.categories))&&(s.autoDeltaHistory===undefined||LedgerAutoDelta.validHistory(s.autoDeltaHistory))&&validDeltaHistory(s.ledgerDataImports)&&validDataRevision(s.dataRevision)&&s.version===1&&Number.isSafeInteger(s.opening)&&Array.isArray(s.entries)&&uniqueEntries(s.entries,e=>e&&validDocumentEvidence(e)&&validWalletMode(e)&&(e.cashSettlement==null||e.cashSettlement===true&&e.kind==='expense'&&!!e.payment)&&typeof e.id==='string'&&e.id.trim().length>0&&validDate(e.date)&&['income','expense'].includes(e.kind)&&typeof e.category==='string'&&typeof e.memo==='string'&&(e.store==null||typeof e.store==='string')&&(e.items==null||Array.isArray(e.items)&&e.items.every(r=>r&&typeof r.name==='string'&&r.name.trim()&&(r.category==null||typeof r.category==='string')&&(r.amount===null||Number.isSafeInteger(r.amount)&&r.amount>=0&&r.amount<=999999999)))&&(e.payment==null||(['','Paidy','その他電子決済'].includes(e.payment)||electronicNames.has(e.payment)||purchasePlatforms.has(e.payment)))&&Number.isSafeInteger(e.amount)&&e.amount>0&&e.amount<=999999999)}
+function valid(s){return s&&validCashCount(s.cashCountReference)&&validItemEvidenceHistory(s.itemEvidenceHistory)&&validCategoryRules(s.categoryRules)&&validCategoryLogos(s.categoryLogos)&&validCategoryLogoSelections(s.categoryLogoSelections)&&validLedgerCellLogos(s.ledgerCellLogos)&&validLedgerLogoDefaults(s.ledgerLogoDefaults)&&validLedgerTextOverrides(s.ledgerTextOverrides)&&validLedgerTextDefaults(s.ledgerTextDefaults)&&validLogoCaptions(s.logoCaptions)&&validSupportPlans(s.supportPlans)&&validSupport(s.supportSettings)&&validWalletOpening(s)&&validWalletStarts(s)&&typeof s==='object'&&!Array.isArray(s)&&validExtra(s)&&(s.officialExportReferences===undefined||LedgerExportImport.validReferences(s.officialExportReferences))&&LedgerNotifications.validRecords(s.notificationRecords)&&LedgerOfficialTransaction.validHistory(s.officialBankSync)&&LedgerData.validPurchases(s.purchaseRecords)&&LedgerPayPay.valid(s.paypayTransactions)&&validBank(s)&&(!Object.hasOwn(s,"categories")||validCats(s.categories))&&(s.autoDeltaHistory===undefined||LedgerAutoDelta.validHistory(s.autoDeltaHistory))&&validDeltaHistory(s.ledgerDataImports)&&validDataRevision(s.dataRevision)&&s.version===1&&Number.isSafeInteger(s.opening)&&Array.isArray(s.entries)&&uniqueEntries(s.entries,e=>e&&validDocumentEvidence(e)&&validWalletMode(e)&&(e.cashSettlement==null||e.cashSettlement===true&&e.kind==='expense'&&!!e.payment)&&typeof e.id==='string'&&e.id.trim().length>0&&validDate(e.date)&&['income','expense'].includes(e.kind)&&typeof e.category==='string'&&typeof e.memo==='string'&&(e.store==null||typeof e.store==='string')&&(e.items==null||Array.isArray(e.items)&&e.items.every(r=>r&&typeof r.name==='string'&&r.name.trim()&&(r.category==null||typeof r.category==='string')&&(r.amount===null||Number.isSafeInteger(r.amount)&&r.amount>=0&&r.amount<=999999999)))&&(e.payment==null||(['','Paidy','その他電子決済'].includes(e.payment)||electronicNames.has(e.payment)||purchasePlatforms.has(e.payment)))&&Number.isSafeInteger(e.amount)&&e.amount>0&&e.amount<=999999999)}
 function validExtra(s){const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),money=x=>Number.isSafeInteger(x)&&x>0&&x<=999999999;if(Object.hasOwn(s,'orders')){if(!Array.isArray(s.orders)||!s.orders.every(g=>obj(g)&&typeof g.id==='string'&&/^\d{3}-\d{7}-\d{7}$/.test(g.id)&&(g.date==null||validDate(g.date))&&(g.amount==null||money(g.amount))&&(g.installments==null||(Number.isSafeInteger(g.installments)&&g.installments>0))&&Array.isArray(g.sources)&&g.sources.every(x=>['amazon','paidy'].includes(x))&&Array.isArray(g.schedule)&&g.schedule.every(r=>obj(r)&&validDate(r.date)&&money(r.amount))&&(g.summary==null||typeof g.summary==='string'))||new Set(s.orders.map(g=>g.id)).size!==s.orders.length)return false}if(Object.hasOwn(s,'paidyLinks')&&(!obj(s.paidyLinks)||!Object.entries(s.paidyLinks).every(([k,v])=>validDate(k+'-01')&&obj(v)&&(typeof v.entryId==='string'||(Array.isArray(v.entryIds)&&v.entryIds.length>0&&v.entryIds.every(x=>typeof x==='string')&&new Set(v.entryIds).size===v.entryIds.length))&&typeof v.signature==='string')))return false;return !Array.isArray(s.entries)||s.entries.every(e=>!e||e.importHistory==null||(Array.isArray(e.importHistory)&&e.importHistory.every(h=>obj(h)&&typeof h.type==='string'&&typeof h.line==='string')))}
 function validCats(c){return c&&['expense','income'].every(k=>Array.isArray(c[k])&&c[k].includes('その他')&&new Set(c[k]).size===c[k].length&&c[k].every(n=>typeof n==='string'&&n.trim()===n&&n.length>0&&n.length<=60))}
 function activeCats(){const c=state.categories||cats;return c.income.includes(SOCIAL_RECEIPT)?c:{...c,income:[...c.income,SOCIAL_RECEIPT]}}
@@ -1852,22 +1853,62 @@ function ledgerProductRows(e,s=null){return ledgerItemGroups(e,s).flatMap(g=>g.i
 function itemEvidenceIdentity(e){return JSON.stringify([e.id,e.date,e.time||'',e.kind,e.amount,e.memo||'',e.store||'',e.payment||''])}
 function itemEvidenceComplete(e){return Array.isArray(e.items)&&e.items.length>=2&&e.items.length<=100&&e.items.every(x=>typeof x.name==='string'&&x.name.trim()&&x.name.length<=8192&&Number.isSafeInteger(x.amount)&&x.amount>=0&&x.amount<=999999999&&(!x.category||validCategoryName(x.category)))&&e.items.reduce((a,x)=>a+x.amount,0)===e.amount&&!e.items.some(x=>/[（(]送料(?:等)?込み/.test(x.name))}
 function itemEvidenceCompact(v){return String(v||'').normalize('NFKC').replace(/[\s・･／/【】（）()]/g,'')}
-function itemEvidencePlan(s,packet){
- if(!packet||!Array.isArray(packet.entries)||packet.entries.length>50000)throw Error('商品別明細の照合ファイルを確認してください。');
- const candidates=new Map(),duplicate=new Set();
- for(const e of packet.entries){if(!e||typeof e.id!=='string'||e.kind!=='expense'||!itemEvidenceComplete(e))continue;const key=itemEvidenceIdentity(e);if(candidates.has(key))duplicate.add(key);else candidates.set(key,e)}
- const updates=new Map();
- for(const e of s.entries){
-  const key=itemEvidenceIdentity(e),proof=candidates.get(key);if(!proof||duplicate.has(key)||e.kind!=='expense'||e.transfer||e.transferId||excludedFlow(e.category)||e.walletMode==='cash-charge')continue;
-  const current=e.items||[],known=proof.items;
-  if(itemEvidenceComplete(e))continue; // Never overwrite a complete currently saved split.
-  const ordered=current.length===known.length&&current.every((x,i)=>itemEvidenceCompact(x.name)===itemEvidenceCompact(known[i].name)&&(x.amount==null||x.amount===known[i].amount));
-  const grouped=current.length===1&&(current[0].amount==null||current[0].amount===e.amount)&&known.every(x=>itemEvidenceCompact(current[0].name).includes(itemEvidenceCompact(x.name)));
-  if(current.length&&!ordered&&!grouped)continue;
-  const items=known.map((x,i)=>({name:ordered?current[i].name:x.name,amount:x.amount,category:ordered?(current[i].category||x.category||e.category):(x.category||e.category)}));
-  const next={...e,items};if(itemEvidenceComplete(next))updates.set(e.id,next)
+const ITEM_EVIDENCE_SCHEMA='aurelia-ledger-item-evidence-v1';
+function validItemEvidenceHistory(v){
+ if(v===undefined)return true;
+ return v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===4&&typeof v.streamId==='string'&&/^(?!0{32}$)[a-f0-9]{32}$/.test(v.streamId)&&Number.isSafeInteger(v.revision)&&v.revision>0&&v.revision<=2147483647&&typeof v.packetHash==='string'&&/^[a-f0-9]{64}$/.test(v.packetHash)&&Array.isArray(v.receipts)&&v.receipts.length<=20000&&new Set(v.receipts).size===v.receipts.length&&v.receipts.every(x=>typeof x==='string'&&x.trim()&&x.length<=400);
+}
+function validateItemEvidencePacket(p){
+ const allowed=(o,ks)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>ks.includes(k));
+ const text=(v,max)=>typeof v==='string'&&v.length<=max;
+ if(!allowed(p,['schema','streamId','revision','entries'])||Object.keys(p).length!==4||p.schema!==ITEM_EVIDENCE_SCHEMA||typeof p.streamId!=='string'||!(/^(?!0{32}$)[a-f0-9]{32}$/).test(p.streamId)||!Number.isSafeInteger(p.revision)||p.revision<1||p.revision>2147483647||!Array.isArray(p.entries)||p.entries.length>1000)throw Error('商品別金額の補完専用ファイルではありません。');
+ const ids=new Set();
+ for(const e of p.entries){
+  if(!allowed(e,['id','date','time','kind','amount','memo','store','payment','items'])||!text(e.id,400)||!e.id.trim()||ids.has(e.id)||!validDate(e.date)||e.kind!=='expense'||!Number.isSafeInteger(e.amount)||e.amount<=0||e.amount>999999999||!text(e.memo,8192)||['time','store','payment'].some(k=>e[k]!=null&&!text(e[k],8192))||!itemEvidenceComplete(e)||e.items.some(x=>!allowed(x,['name','amount','category'])))throw Error('商品別金額の根拠・件数・合計が不正または重複しています。');
+  ids.add(e.id);
  }
- return {count:updates.size,next:{...s,entries:s.entries.map(e=>updates.get(e.id)||e)}}
+ return p;
+}
+function itemEvidenceHasManualDetail(s,e){
+ const refs=new Set(ledgerLinkedRefs(s,ledgerEditRef(e)));
+ // When splitting a grouped line, its existing detail or category override may
+ // no longer have a unique destination. Preserve it by leaving the row alone.
+ return (s.ledgerTextOverrides||[]).some(x=>refs.has(x.ref)&&(x.key==='category'||x.key.startsWith('category:')||x.key==='linked-detail'||x.key.startsWith('memo:')||x.key.startsWith('product:')))||(s.ledgerCellLogos||[]).some(x=>refs.has(x.ref)&&!x.slot.startsWith('account:'))||(s.categoryLogoSelections||[]).some(x=>refs.has(x.ref));
+}
+function itemEvidencePlan(s,packet,auto=false,receipts=new Set()){
+ if(!packet||!Array.isArray(packet.entries)||packet.entries.length>50000)throw Error('商品別明細の照合ファイルを確認してください。');
+ const candidates=new Map(),duplicate=new Set(),candidateIds=new Set();
+ for(const e of packet.entries){if(!e||typeof e.id!=='string'||e.kind!=='expense'||!itemEvidenceComplete(e))continue;const key=itemEvidenceIdentity(e);candidateIds.add(e.id);if(candidates.has(key))duplicate.add(key);else candidates.set(key,e)}
+ const updates=new Map(),handled=[],held=[];
+ for(const e of s.entries){
+  const key=itemEvidenceIdentity(e),proof=candidates.get(key);if(receipts.has(e.id))continue;
+  if(!proof||duplicate.has(key)||e.kind!=='expense'||e.transfer||e.transferId||e.flowExcluded||excludedFlow(e.category)||e.walletMode==='cash-charge'){if(auto&&candidateIds.has(e.id))held.push(e.id);continue;}
+  const current=e.items||[],known=proof.items;
+  if(itemEvidenceComplete(e)){if(auto)handled.push(e.id);continue;} // Never overwrite a complete currently saved split.
+  const ordered=current.length===known.length&&current.every((x,i)=>itemEvidenceCompact(x.name)===itemEvidenceCompact(known[i].name)&&(x.amount==null||x.amount===known[i].amount));
+  const grouped=current.length===1&&(current[0].amount==null||current[0].amount===e.amount)&&(auto?itemEvidenceCompact(current[0].name)===itemEvidenceCompact(known.map(x=>x.name).join('／')):known.every(x=>itemEvidenceCompact(current[0].name).includes(itemEvidenceCompact(x.name))));
+  if(current.length&&!ordered&&!grouped||auto&&!ordered&&itemEvidenceHasManualDetail(s,e)){held.push(e.id);continue;}
+  const items=known.map((x,i)=>auto
+   ?ordered?{...current[i],amount:x.amount}:{name:x.name,amount:x.amount,category:current[0]?.category||e.category}
+   :{name:ordered?current[i].name:x.name,amount:x.amount,category:ordered?(current[i].category||x.category||e.category):(x.category||e.category)});
+  const next={...e,items};if(itemEvidenceComplete(next)){updates.set(e.id,next);handled.push(e.id)}
+ }
+ return {count:updates.size,handled,held,next:updates.size?{...s,entries:s.entries.map(e=>updates.get(e.id)||e)}:s}
+}
+async function prepareAutoItemEvidence(s,packet,binding){
+ validateItemEvidencePacket(packet);
+ const prior=s.itemEvidenceHistory,hold=reason=>({status:'held',reason,next:s,count:0,held:0});
+ if(binding!==packet.streamId||!validItemEvidenceHistory(prior)||prior&&prior.streamId!==binding)return hold('補完元が以前の接続先と一致しません。');
+ const hash=await LedgerAutoDelta.digest(packet);
+ if(prior&&(packet.revision<prior.revision||packet.revision===prior.revision&&hash!==prior.packetHash))return hold('旧版または同じ番号の異なる補完ファイルです。');
+ const receipts=new Set(prior?.receipts||[]),plan=itemEvidencePlan(s,packet,true,receipts);
+ for(const id of plan.handled)receipts.add(id);
+ if(receipts.size>20000)return hold('補完履歴の上限です。');
+ // A complete current split is also protected by a receipt, so later manual
+ // edits cannot be silently restored from the same old evidence.
+ if(!plan.handled.length)return {status:'unchanged',next:s,count:0,held:plan.held.length};
+ const next={...plan.next,itemEvidenceHistory:{streamId:binding,revision:packet.revision,packetHash:hash,receipts:[...receipts]}};
+ return {status:'ready',next,count:plan.count,held:plan.held.length};
 }
 function openItemEvidenceImport(){
  const picker=el('input');picker.type='file';picker.accept='.json,application/json';picker.hidden=true;document.body.append(picker);
@@ -3556,8 +3597,64 @@ function initOfficialConnectionPanel(){
 }
 
 let autoDeltaBusy=false,autoDeltaStatusBusy=false,autoDeltaLinked=false,autoDeltaLinkKnown=false,autoDeltaStream='',autoDeltaEpoch=0;
+let itemEvidenceBusy=false,itemEvidenceLinked=false,itemEvidenceStream='',itemEvidenceEpoch=0,itemEvidenceAt=0,itemEvidenceLastRaw=null,itemEvidenceLastState=null;
+const itemEvidenceBlocked=()=>recoveryRequired||nativeBackupBusy||receiptSyncRunning||autoDeltaBusy||document.hidden||document.querySelector?.('dialog[open]')||statementBusy||statementReviewPending||deltaReviewPending||backupRestoreHold();
+function itemEvidenceText(t){$('itemEvidenceStatus').textContent=t}
+function itemEvidenceButtons(){
+ const available=!!window.ledgerFiles?.itemEvidenceConnect;
+ $('itemEvidenceConnect').disabled=itemEvidenceBusy||!available;
+ $('itemEvidenceRun').disabled=itemEvidenceBusy||!itemEvidenceLinked;
+ $('itemEvidenceDisconnect').disabled=itemEvidenceBusy||!itemEvidenceLinked;
+}
+function itemEvidenceLink(v){
+ itemEvidenceLinked=v.linked===true;itemEvidenceStream=itemEvidenceLinked?v.streamId:'';
+ if(!itemEvidenceLinked)itemEvidenceText('未接続：補完専用ファイルを選択');
+ itemEvidenceButtons();
+}
+async function pollItemEvidence(force=false){
+ if(!window.ledgerFiles?.available()||!window.ledgerFiles.itemEvidenceStatus||itemEvidenceBusy||itemEvidenceBlocked())return;
+ const now=Date.now();if(!force&&now>=itemEvidenceAt&&now-itemEvidenceAt<60000)return;
+ itemEvidenceAt=now;itemEvidenceBusy=true;itemEvidenceButtons();
+ const epoch=itemEvidenceEpoch, before=state, snapshot=JSON.stringify(before);
+ const current=()=>epoch===itemEvidenceEpoch&&!itemEvidenceBlocked()&&before===state&&snapshot===JSON.stringify(state)&&committedBackup()===snapshot;
+ try{
+  const wasLinked=itemEvidenceLinked;itemEvidenceLink(await window.ledgerFiles.itemEvidenceStatus());
+  if(!itemEvidenceLinked)return;
+  if(!wasLinked)itemEvidenceText('接続済み：照合中');
+  if(!current()){itemEvidenceText('保存・編集中のため次回確認');return}
+  const got=await window.ledgerFiles.itemEvidenceRead();
+  if(!current()||got.streamId!==itemEvidenceStream){itemEvidenceText('帳簿または接続先の変更を検出。再確認します。');return}
+  if(got.raw===itemEvidenceLastRaw&&before===itemEvidenceLastState)return;
+  const packet=validateItemEvidencePacket(JSON.parse(got.raw)),plan=await prepareAutoItemEvidence(before,packet,itemEvidenceStream);
+  if(!current()){itemEvidenceText('帳簿の変更を検出。再確認します。');return}
+  if(plan.status==='held'){itemEvidenceText('要確認：'+plan.reason);return}
+  if(plan.status==='ready'&&(!valid(plan.next)||archiveChanged(before,plan.next)||!commit(plan.next,false,plan.count>0))){itemEvidenceText('要確認：補完の保存に失敗。次回再試行します。');return}
+  itemEvidenceLastRaw=got.raw;itemEvidenceLastState=state;
+  itemEvidenceText((plan.count?'自動補完完了：'+plan.count+'件 ／ '+dataP(state):'照合済み：新しい補完なし')+(plan.held?' ／ 編集・内訳相違のため保留 '+plan.held+'件':''));
+ }catch(e){itemEvidenceText('要確認：'+String(e?.message||e))}
+ finally{itemEvidenceBusy=false;itemEvidenceButtons()}
+}
+$('itemEvidenceConnect').onclick=async()=>{
+ if(itemEvidenceBusy||chatReviewBusy||!window.ledgerFiles?.itemEvidenceConnect)return;
+ if(itemEvidenceBlocked()){itemEvidenceText(backupRestoreHold()?'復元後の全データバックアップ照合を先に完了してください。':'別の保存・編集処理が終了してから接続してください。');return}
+ if(!confirm('本人の非公開の「Aurelia Ledger【商品別金額補完】.json」を選択し、起動時・定期的な読み取りと一致した未確定金額の補完を許可しますか？ 元の支払総額、確定済み明細、手動編集は優先します。'))return;
+ itemEvidenceBusy=true;itemEvidenceEpoch++;itemEvidenceButtons();
+ try{itemEvidenceLink(await window.ledgerFiles.itemEvidenceConnect());itemEvidenceText('接続済み：照合待ち');itemEvidenceLastRaw=null;itemEvidenceLastState=null}
+ catch(e){itemEvidenceText(String(e?.message||e))}
+ finally{itemEvidenceBusy=false;itemEvidenceButtons()}
+ await runLocalLinkReview('補完照合');
+};
+$('itemEvidenceRun').onclick=()=>{if(!chatReviewBusy)runLocalLinkReview('補完照合')};
+$('itemEvidenceDisconnect').onclick=async()=>{
+ if(itemEvidenceBusy||chatReviewBusy)return;
+ itemEvidenceBusy=true;itemEvidenceEpoch++;itemEvidenceButtons();
+ try{itemEvidenceLink(await window.ledgerFiles.itemEvidenceDisconnect());itemEvidenceLastRaw=null;itemEvidenceLastState=null}
+ catch(e){itemEvidenceText(String(e?.message||e))}
+ finally{itemEvidenceBusy=false;itemEvidenceButtons()}
+};
+itemEvidenceButtons();
 function linkResult(code,text){return {code,text}}
-const autoDeltaBlocked=()=>recoveryRequired||nativeBackupBusy||receiptSyncRunning||document.hidden||document.querySelector?.('dialog[open]')||statementBusy||statementReviewPending||deltaReviewPending;
+const autoDeltaBlocked=()=>recoveryRequired||itemEvidenceBusy||nativeBackupBusy||receiptSyncRunning||document.hidden||document.querySelector?.('dialog[open]')||statementBusy||statementReviewPending||deltaReviewPending;
 function autoDeltaLinkStatus(v){
  autoDeltaLinkKnown=true;autoDeltaLinked=v.linked===true;autoDeltaStream=autoDeltaLinked?v.streamId:'';
  $('autoDeltaRun').disabled=!autoDeltaLinked||autoDeltaBusy;
@@ -3772,7 +3869,7 @@ $('categoryHandoff').onclick=()=>categoryChatHandoff('category');
 $('logoHandoff').onclick=()=>categoryChatHandoff('logo');
 let chatReviewBusy=false,chatReturnPending=false,chatReturnSeen=false;
 let automaticReviewPromise=null,automaticReviewDue=0,automaticDeltaAt=0,automaticDeltaWait=10000,automaticDeltaFailures=0,automaticDeltaResult=linkResult('held','未確認'),automaticAuditState=null,automaticAuditMonth='',automaticAuditOk=false;
-function chatReviewBlocked(){return recoveryRequired||receiptSyncRunning||autoDeltaBusy||statementBusy||statementReviewPending||deltaReviewPending||nativeBackupBusy||document.hidden||document.querySelector?.('dialog[open]')}
+function chatReviewBlocked(){return recoveryRequired||itemEvidenceBusy||receiptSyncRunning||autoDeltaBusy||statementBusy||statementReviewPending||deltaReviewPending||nativeBackupBusy||document.hidden||document.querySelector?.('dialog[open]')}
 // A single foreground cycle serializes financial delta validation and the
 // independent receipt queues. A fresh packet gets first chance against the
 // last published backup. No relaxed digest, no background financial writes.
@@ -3793,6 +3890,7 @@ async function runLocalLinkReview(label,automatic=false){
    automaticDeltaResult=delta;automaticDeltaAt=Date.now();automaticDeltaFailures=delta.code==='error'?automaticDeltaFailures+1:0;automaticDeltaWait=LedgerAutoDelta.retryDelay(delta.code,automaticDeltaFailures);
   }
   if(!document.hidden&&!chatReviewBlocked()){
+   try{if(!autoDeltaLinked||delta.code==='ok')await pollItemEvidence(!automatic);else if(itemEvidenceLinked)itemEvidenceText('既存の自動反映差分を先に再確認してください。')}catch{}
    try{const checked=await syncReceipts();if(Array.isArray(checked)&&checked.length===2)receipts=checked}catch{}
    if(!document.hidden&&!chatReviewBlocked()){
     const month=today().slice(0,7);
@@ -3814,7 +3912,7 @@ async function runLocalLinkReview(label,automatic=false){
 }
 async function automaticReviewTick(force=false){
  if(!window.ledgerFiles?.available()||document.hidden||chatReviewBlocked()||chatReviewBusy||$('chatHandoff').disabled)return false;
- if(force)automaticDeltaAt=0;
+ if(force){automaticDeltaAt=0;itemEvidenceAt=0}
  const now=Date.now();if(!force&&now>=automaticReviewDue-3000&&now<automaticReviewDue)return false;
  automaticReviewDue=now+3000;
  try{automaticReviewPromise=runLocalLinkReview('自動連携',true);return await automaticReviewPromise}
@@ -3897,7 +3995,7 @@ function queueAutoBackup(restore=false){
  if(restore){autoBackupLastSnapshot=null;autoBackupRetry=0;autoBackupRetryAfter=0;autoBackupResult='pending';autoBackupText('再接続を確認中…');autoBackupButtons()}
  if(backupRestoreHold()||autoBackupLinked&&autoBackupResult!=='conflict')scheduleAutoBackup();
 }
-const canAutoBackup=()=>autoBackupReady&&!chatReviewBusy&&!autoBackupBusy&&!nativeBackupBusy&&!autoDeltaBusy&&!receiptSyncRunning&&!recoveryRequired&&!document.hidden&&!document.querySelector?.('dialog[open]')&&!statementBusy&&!statementReviewPending&&!deltaReviewPending;
+const canAutoBackup=()=>autoBackupReady&&!itemEvidenceBusy&&!chatReviewBusy&&!autoBackupBusy&&!nativeBackupBusy&&!autoDeltaBusy&&!receiptSyncRunning&&!recoveryRequired&&!document.hidden&&!document.querySelector?.('dialog[open]')&&!statementBusy&&!statementReviewPending&&!deltaReviewPending;
 function committedBackup(){
  if(!valid(state))return null;
  const snapshot=JSON.stringify(state);
@@ -4045,7 +4143,7 @@ function renderGmailStatus(v,suffix=''){
  updateReceiptText(node,'Gmail連携：'+(labels[v.status]||'確認中')+(v.lastSuccess?' ／ 最終API取得 '+new Date(v.lastSuccess).toLocaleString('ja-JP'):'')+' ／ 定期取得 '+(v.scheduled?'予約済み':v.enabled?'未予約・停止中':'停止'));
  const detail=$('gmailDiagnostic');updateReceiptText(detail,(v.diagnostic||'')+(Number.isSafeInteger(v.scanned)?' ／ 検索 '+v.scanned+'件・候補 '+v.matched+'件・受信 '+v.saved+'件'+(Number.isSafeInteger(v.bodyRead)?'・本文解析 '+v.bodyRead+'件':''):'')+((v.lastAttempt&&v.status!=='syncing')?' ／ 最終試行 '+new Date(v.lastAttempt).toLocaleString('ja-JP'):'')+' ／ 台帳保存済み '+mailReceiptCounts(state).gmail+'件'+(Array.isArray(v.rows)?' ／ 受信キュー '+v.rows.length+'件':'')+(suffix?' ／ '+suffix:''));
 }
-const receiptBlocked=()=>autoDeltaBusy||nativeBackupBusy||document.hidden||document.querySelector?.('dialog[open]')||statementBusy||statementReviewPending||deltaReviewPending;
+const receiptBlocked=()=>autoDeltaBusy||nativeBackupBusy||document.hidden||itemEvidenceBusy||document.querySelector?.('dialog[open]')||statementBusy||statementReviewPending||deltaReviewPending;
 async function syncGmail(){
  if(!window.ledgerFiles?.gmailStatus)return linkResult('off','利用不可');
  if(gmailControlBusy)return linkResult('held','設定変更中');
