@@ -663,7 +663,7 @@ final class ReportPdf {
     private static boolean serviceHeader(String h){return h.equals("購入サイト");}
     private static boolean textCenteredHeader(String h){return h.equals("日付")||categoryHeader(h)||h.equals("口座")||h.equals("決済サービス")||h.equals("店名")||serviceHeader(h);}
     private boolean summaryArtwork(JSONObject row,String header){return categoryHeader(header)&&logos.containsKey(row.optString("summaryCategoryLogo"));}
-    private float summaryArtworkHeight(JSONObject row,float width,List<String> lines){String name=row.optString("summaryCategoryLogo");return new PdfBadgeLayout(Math.min(LOGO_WIDTH,Math.max(.5f,width-2*CELL_PAD-PdfBadgeLayout.GUTTER)),!captionFor(name,retailerBranch(name,name)).isEmpty(),false).height+2+lines.size()*BOOK_LINE;}
+    private float summaryArtworkHeight(JSONObject row,float width,List<String> lines){String name=row.optString("summaryCategoryLogo");return new PdfBadgeLayout(Math.min(LOGO_WIDTH,Math.max(.5f,width-2*CELL_PAD-PdfBadgeLayout.GUTTER)),!captionFor(name,retailerBranch(name,name)).isEmpty(),false).height;}
     private boolean accountArtwork(JSONObject row,String header){return header.equals("口座")&&logos.containsKey(row.optString("accountLogo"));}
     private float accountArtHeight(JSONObject row,float width){
         String name=row.optString("accountLogo"),branch=row.optString("accountLogoBranch");
@@ -967,7 +967,7 @@ final class ReportPdf {
                     float contentTop=footerContentTop(top,firstFooter), contentBottom=footerContentBottom(bt);
                     footerLabel(c,label.toString(),x+CELL_PAD,footerCenter(top,bt,firstFooter),w-2*CELL_PAD);
                     line(c,x,top,x,bt,RULE,.4f);x+=w;
-                    for(int i=span;i<n;i++){drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,contentTop,widths[i],contentBottom-contentTop,bookColor(kind,headers[i],vals.getString(i),row.optBoolean("excluded",false)));line(c,x,top,x,bt,RULE,.4f);x+=widths[i];}
+                    for(int i=span;i<n;i++){drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,contentTop,widths[i],contentBottom-contentTop,bookColor(kind,headers[i],vals.getString(i),(row.optBoolean("excluded",false)||row.optBoolean("green",false))));line(c,x,top,x,bt,RULE,.4f);x+=widths[i];}
                     line(c,right,top,right,bt,RULE,.4f);
                     continue;
                 }
@@ -979,9 +979,9 @@ final class ReportPdf {
                         float cellBottom=ys[last-start];
                         captionRef=row.optString("editRef","");captionSlot=categoryHeader(headers[i])?"category:"+vals.getString(i):headers[i];
                         try{
-                            int color=bookColor(kind,headers[i],vals.getString(i),row.optBoolean("excluded",false));
+                            int color=bookColor(kind,headers[i],vals.getString(i),(row.optBoolean("excluded",false)||row.optBoolean("green",false)));
                             if(detailArtwork(row,headers[i])){captionSlot=detailCaptionSlot(row);drawDetailArtwork(c,row,cells.get(r).get(i),x,top,widths[i],cellBottom-top,color);}
-                            else if(summaryArtwork(row,headers[i])){String name=row.optString("summaryCategoryLogo"),branch=retailerBranch(name,name);List<String> ll=cells.get(r).get(i);float h=summaryArtworkHeight(row,widths[i],ll),artH=h-2-ll.size()*BOOK_LINE,ty=top+(cellBottom-top-h)/2;storeBadgeAt(c,name,branch,x+CELL_PAD,ty+artH/2,widths[i]-2*CELL_PAD);for(int j=0;j<ll.size();j++)fittedAt(c,ll.get(j),x+widths[i]/2,ty+artH+2+(j+.5f)*BOOK_LINE,BOOK_SIZE,widths[i]-2*CELL_PAD,color,false,Paint.Align.CENTER);}
+                            else if(summaryArtwork(row,headers[i])){String name=row.optString("summaryCategoryLogo"),branch=retailerBranch(name,name);storeBadgeAt(c,name,branch,x+CELL_PAD,(top+cellBottom)/2,widths[i]-2*CELL_PAD);}
                             else if(accountArtwork(row,headers[i])){captionSlot="口座";storeBadgeAt(c,row.optString("accountLogo"),row.optString("accountLogoBranch"),x+CELL_PAD,(top+cellBottom)/2,widths[i]-2*CELL_PAD);}
                             else drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],cellBottom-top,color,null);
                         }
