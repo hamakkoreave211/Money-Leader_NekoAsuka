@@ -591,7 +591,7 @@ c.group44={version:1,opening:1000,entries:[{id:'a',date:'2026-12-03',kind:'expen
 const group44=run("statementData(group44,'2026-12').books.find(b=>b.title==='現金出納帳')");
 assert.equal(group44.rows[0].group,group44.rows[1].group);assert.equal(group44.rows[0].categoryGroup,group44.rows[1].categoryGroup);assert.notEqual(group44.rows[0].group,group44.rows[2].group);
 c.book44=group44;const table44=run('statementBookTable(book44)').querySelectorAll('table')[0];
-assert.equal(table44.children[1].children[0].rowSpan,2);assert.equal(table44.children[1].children[2].rowSpan,2);assert.equal(table44.children.at(-2).children[0].colSpan,4);
+assert.equal(table44.children[1].children[0].rowSpan,2);assert.equal(table44.children[1].children[2].rowSpan,undefined);assert.equal(table44.children[1].children[5].textContent,'¥100');assert.equal(table44.children[2].children[3].textContent,'¥50');assert.equal(table44.children.at(-2).children[0].colSpan,4);
 assert.equal(run('bookFooterLabelSpan(purchaseHistoryHeaders)'),3);
 store.set('aurelia_authorized_logos_v1',JSON.stringify({'モノタロウ':'data:image/png;base64,AAAA','unknown':'data:image/png;base64,BBBB'}));
 assert.equal(run("merchantPlate('モノタロウ').querySelector('img').tagName"),'IMG');assert.equal(run("Object.keys(logoCache()).length"),1);
@@ -1886,7 +1886,7 @@ console.log('PASS: v145 reserved actual-flow labels, independent summary logo, p
  c.v146sharedLogo=run("withLedgerCellLogo(v146learn,'entry:link-e146',linkedDetailLogoSlot(),'Amazon')");
  assert.equal(run("detailLogoProjection(v146sharedLogo,'expense','趣味','bank:link-b146','出金(Google Play代)').detailLogo"),'Amazon');
  const g=run("ledgerItemGroups({kind:'expense',category:'趣味',amount:1700,items:[{name:'模型（送料等込み・内訳未確認）',amount:1700}]})")[0];
- assert.equal(g.items.length,2);assert.equal(g.items[0].amount,1700);assert.equal(g.items[1].amount,null);
+ assert.equal(g.items.length,3);assert.equal(g.items[0].amount,null);assert.equal(g.items[1].amount,null);assert.equal(g.items[2].amount,1700);
  assert.equal(run("splitDetailShipping('模型（送料等込み・内訳未確認）【ホビーセンターカトー】').length"),2);
  for(const name of ['カード 阿部野橋','カード 阿倍野橋','カード セブン-001','カード LANS-123']){
   c.atm146={accountId:'a146',category:'その他',kind:'expense',memo:name,amount:1000};
@@ -1897,3 +1897,32 @@ console.log('PASS: v145 reserved actual-flow labels, independent summary logo, p
  assert.equal(run("ledgerShownText('その他（要確認） 手数料')"),'その他 手数料');
 }
 console.log('PASS: v146 exact confirmed links, cross-month learning, individual priority, no amount/source edits, unknown shipping and ATM aliases');
+// v147: product-specific expense rows, category defaults and evidence-only amount recovery.
+{
+ c.row147={id:'items147',date:'2026-12-20',kind:'expense',category:'食料品',memo:'ファンタ ／ マッチ 500ml ／ 菓子 ／ レジ袋',store:'店舗',amount:753,items:[{name:'ファンタ ホワイトグレープ',amount:172,category:'食料品'},{name:'マッチ 500ml',amount:183,category:'食料品'},{name:'チョコチップスコーン',amount:246,category:'食料品'},{name:'スティックパン',amount:149,category:'食料品'},{name:'レジ袋L',amount:3,category:'食料品'}]};
+ c.state147=run("({...logo116,entries:[row147]})");
+ const itemRows=run('ledgerProductRows(row147,state147)');assert.deepEqual(Array.from(itemRows.map(r=>r.amount)),[172,183,246,149,3]);assert.deepEqual(Array.from(itemRows.map(r=>r.category)),['ジュース','ジュース','食料品','食料品','その他']);
+ assert(itemRows[0].memo.includes('ファンタ'));
+ const monthly=run("statementData(state147,'2026-12').books.find(b=>b.title==='現金出納帳')");
+ assert.deepEqual(Array.from(monthly.rows.slice(0,5).map(r=>r.values[5])),['¥172','¥183','¥246','¥149','¥3']);
+ const range=run("statementRange(state147,'2026-12','2026-12')");
+ assert(range.expenseRows.some(r=>r.name==='ジュース'&&r.amount===355));assert(range.expenseRows.some(r=>r.name==='その他'&&r.amount===3));
+ const gen=run('generalLedgerRows([row147],state147)');assert.deepEqual(Array.from(gen.map(r=>r.values[5])),['¥172','¥183','¥246','¥149','¥3']);
+ assert.equal(run("productDefaultCategory('綾鷹グリーンティーショコララテ')"),'ジュース');
+ assert.equal(run("productDefaultCategory('レジ袋L')"),'その他');
+ assert.equal(run("productDefaultCategory('ファンタジー模型')"),'');
+ c.unknown147=run("({...row147,items:[{name:'品物A ／ 品物B',amount:753}]})");
+ const unknown=run('ledgerProductRows(unknown147,state147)');assert.equal(unknown.length,3);assert.deepEqual(Array.from(unknown.map(r=>r.amount)),[null,null,753]);assert(unknown[0].displayOnly&&unknown[1].displayOnly&&unknown[2].totalOnly);
+ c.partial147=run("({...row147,items:[{name:'品物A',amount:100},{name:'品物B',amount:null}]})");
+ assert.deepEqual(Array.from(run('ledgerProductRows(partial147,state147)').map(r=>r.amount)),[100,null,653]);
+ c.old147=run("({...state147,entries:[{...row147,items:undefined}]})");
+ c.recovered147=run("itemEvidencePlan(old147,{entries:[row147]})");assert.equal(run('recovered147.count'),1);assert.equal(run('JSON.stringify(recovered147.next.entries[0].items)'),run('JSON.stringify(row147.items)'));
+ assert.equal(run('recovered147.next.entries[0].amount'),753);
+ assert.equal(run('itemEvidencePlan(recovered147.next,{entries:[row147]}).count'),0);
+ assert.equal(run("itemEvidencePlan(old147,{entries:[{...row147,memo:'違う商品'}]}).count"),0);
+ assert.equal(run("itemEvidencePlan(old147,{entries:[row147,row147]}).count"),0);
+ c.manual147=run("withLedgerTextOverride(state147,'entry:items147',itemCategoryKey(row147.items[0],0),'その他')");
+ const selected=run('ledgerProductRows(row147,manual147)');assert.equal(selected.find(r=>r.name.includes('ファンタ')).category,'その他');assert.equal(selected.find(r=>r.name.includes('マッチ')).category,'ジュース');
+ const source=run("JSON.stringify(state147.entries)");assert.equal(source,run("JSON.stringify([row147])"));
+}
+console.log('PASS: v147 exact item amounts, separate unknown total, approved product categories, individual category override, exact-match amount evidence recovery');
