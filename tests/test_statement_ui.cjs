@@ -83,7 +83,10 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    await $('logoHandoff').onclick();
    check(handoffs.length===2&&handoffs.every(x=>x[1]===catUrl.value)&&handoffs[0][0]==='category'&&handoffs[1][0]==='logo','old category/logo route and target retained');
    catUrl.value=oldCatUrl;$('saveCategoryChatTarget').click();mainUrl.value=oldMainUrl;$('saveChatTarget').click();
-   check(pageIds.join(',')==='home,bank,cashManagement,categories,daily,paidy,data,settings','PDF aligned navigation order');
+   check(pageIds.join(',')==='home,categories,cashManagement,bank,daily,paidy,data,settings','requested navigation order');
+   check([...$('nav').children].map(x=>x.dataset.tab).join(',')===pageIds.join(','),'contents order matches page order');
+   switchTab('home');for(let i=1;i<4;i++){$('nextPage').click();check(activePage===pageIds[i]&&$('pageNumber').textContent===(i+1)+' / 8','first pages forward '+i)}
+   for(let i=2;i>=0;i--){$('prevPage').click();check(activePage===pageIds[i]&&$('pageNumber').textContent===(i+1)+' / 8','first pages reverse '+i)}
    switchTab('bank');check(!$('bank').textContent.includes('自己管理資産')&&!$('bank').textContent.includes('銀行通知・照合候補'),'bank ledger only');
    switchTab('cashManagement');check($('pageTitle').textContent==='Cash Management'&&$('cashManagement').textContent.includes('手持ち現金残高')&&$('cashManagement').textContent.includes('生活費受取合計')&&!!$('cashCountAmount'),'cash management page and cash count input');
    $('cashCountAmount').value='123';$('cashCountAmount').oninput();check($('cashManagement').textContent.includes('台帳との差額'),'cash count preview is read-only');

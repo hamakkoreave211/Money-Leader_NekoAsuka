@@ -369,12 +369,21 @@ run("switchTab('home')");
 assert.equal(nodes.get('pageTitle').textContent,'Home');
 assert.equal(nodes.get('pageNumber').textContent,'1 / 8');
 assert.equal(nodes.get('prevPage').disabled,true);
-nodes.get('nextPage').onclick();
-assert.equal(nodes.get('pageTitle').textContent,'Bank Book');
-assert.equal(nodes.get('bank').hidden,false);
-assert.equal(nodes.get('home').hidden,true);
-assert.equal(nodes.get('bank').dataset.turn,undefined);
-nodes.get('prevPage').onclick();
+const pageOrder140=['home','categories','cashManagement','bank','daily','paidy','data','settings'];
+assert.equal(nodes.get('nav').children.map(b=>b.dataset.tab).join(','),pageOrder140.join(','));
+for(let i=1;i<pageOrder140.length;i++){
+ nodes.get('nextPage').onclick();
+ assert.equal(run('activePage'),pageOrder140[i]);
+ assert.equal(nodes.get('pageNumber').textContent,(i+1)+' / 8');
+ assert.equal(nodes.get(pageOrder140[i]).hidden,false);
+ assert.equal(nodes.get(pageOrder140[i-1]).hidden,true);
+ assert.equal(nodes.get(pageOrder140[i]).dataset.turn,undefined);
+}
+for(let i=pageOrder140.length-2;i>=0;i--){
+ nodes.get('prevPage').onclick();
+ assert.equal(run('activePage'),pageOrder140[i]);
+ assert.equal(nodes.get('pageNumber').textContent,(i+1)+' / 8');
+}
 assert.equal(nodes.get('home').dataset.turn,undefined);
 for(const [id,title] of Object.entries({home:'Home',bank:'Bank Book',daily:'Daily Transactions',paidy:'Payments',data:'Import',categories:'Assets & Accounts',settings:'Financial Report'})){
  nodes.get('nav').children.find(x=>x.dataset.tab===id).onclick();
@@ -459,7 +468,7 @@ assert.equal(nodes.get('nextPage').disabled,true);
 nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();
 assert.equal(nodes.get('pageTitle').textContent,'Payments');
 nodes.get('prevPage').onclick();nodes.get('prevPage').onclick();
-assert.equal(nodes.get('pageTitle').textContent,'Assets & Accounts');
+assert.equal(nodes.get('pageTitle').textContent,'Bank Book');
 assert.equal(nodes.get('pageNumber').textContent,'4 / 8');
 assert.equal(nodes.get('nav').children.length,8);
 assert(!nodes.get('nav').children.some(b=>b.textContent==='Reconcile'));
@@ -1401,7 +1410,7 @@ bankAccounts:[{id:'a',name:'銀行',opening:5000}],bankEntries:[
 supportPlans:[{date:'2026-11-15',life:7000,hair:1000,total:8000}]}`);
 assert(run('valid(state)'));
 assert.equal(run('pageIds[pageIds.indexOf("paidy")-1]'),'daily');
-assert.equal(run('pageIds.join(",")'),'home,bank,cashManagement,categories,daily,paidy,data,settings');
+assert.equal(run('pageIds.join(",")'),'home,categories,cashManagement,bank,daily,paidy,data,settings');
 assert(!run('pageIds.includes("ledger")||pageIds.includes("summary")||pageIds.includes("report")||pageIds.includes("accounts")'));
 const range=run("statementRange(state,'2026-10','2026-12')");
 assert.deepEqual(require("../app/src/main/assets/ledger-projection-audit.js").inspectCompact(range).failures,[]);
