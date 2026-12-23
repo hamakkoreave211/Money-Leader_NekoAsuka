@@ -156,6 +156,13 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(multi.classList.contains('ledger-detail-subcells')&&multi.querySelectorAll('.ledger-detail-product').length===2,'multi-product detail has separate visual cells');
    for(const part of multi.querySelectorAll('.ledger-detail-product')){check(getComputedStyle(part).whiteSpace==='nowrap'&&getComputedStyle(part.parentElement).flexWrap==='nowrap'&&getComputedStyle(part).fontWeight==='400','single horizontal line and regular text weight');check(part.getBoundingClientRect().width<=part.parentElement.getBoundingClientRect().width+1,'unclipped product width')}
    itemTable.remove();
+   const item147={id:'item-ui-147',date:'2026-12-21',kind:'expense',category:'食料品',memo:'綾鷹 ／ 菓子 ／ レジ袋',store:'検証店舗',amount:420,items:[{name:'綾鷹',amount:167,category:'食料品'},{name:'菓子',amount:250,category:'食料品'},{name:'レジ袋',amount:3,category:'食料品'}]};
+   const check147={...state,entries:[item147]};
+   const book147=statementRange(check147,'2026-12','2026-12').books.find(b=>b.title==='現金出納帳');
+   const rows147=[...statementBookTable(book147).querySelectorAll('tr')].filter(row=>row.cells.length===6&&['綾鷹','菓子','レジ袋'].some(x=>row.cells[3].textContent.includes(x)));
+   check(rows147.length===3&&rows147.map(row=>row.cells[5].textContent).join('|')==='¥167|¥250|¥3'&&rows147.every(row=>row.cells[5].rowSpan===1),'each product has own expense cell');
+   check(rows147.map(row=>row.cells[2].textContent).join('|')==='ジュース|食料品|その他','per-product categories shown');
+
    // A category with no associated logo can choose directly from the global artwork catalog.
    for(const [kind,category] of [['expense','書籍'],['income','給与']]){
      const sample={id:'all-logo-'+kind,date:'2026-12-20',kind,category,memo:'検証用',amount:100};
