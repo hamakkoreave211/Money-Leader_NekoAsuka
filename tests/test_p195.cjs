@@ -1443,6 +1443,21 @@ assert.equal(run('pageIds.join(",")'),'home,categories,cashManagement,bank,daily
 assert(!run('pageIds.includes("ledger")||pageIds.includes("summary")||pageIds.includes("report")||pageIds.includes("accounts")'));
 const range=run("statementRange(state,'2026-10','2026-12')");
 assert.deepEqual(require("../app/src/main/assets/ledger-projection-audit.js").inspectCompact(range).failures,[]);
+// v159: actual projected reports, not a hand-transcribed report fixture.
+const audit159=require('../app/src/main/assets/ledger-projection-audit.js');
+const tamper159=(mutate,match)=>{const b=JSON.parse(JSON.stringify(range));mutate(b);assert(audit159.inspectCompact(b).failures.some(x=>x.includes(match)),match)};
+tamper159(r=>{const a=r.monthlyComparison[0],b=r.monthlyComparison[2];[a.expense,b.expense]=[b.expense,a.expense];a.net=a.income-a.expense;b.net=b.income-b.expense},'月別実績と取引明細の差異');
+tamper159(r=>{r.spending[0].name='誤った科目'},'支出グラフの科目別内訳の差異');
+tamper159(r=>{const a=r.spending[0],b=r.spending[1];a.amount--;b.amount++},'支出グラフの科目別内訳の差異');
+tamper159(r=>{r.books.find(b=>b.title==='現金出納帳').rows[0].values[0]='1月1日'},'取引日と表示日付の差異');
+tamper159(r=>{const row=r.books.find(b=>b.title==='現金出納帳').rows[0];row.date='2026-09-30';row.values[0]='9月30日'},'対象月外の取引');
+const rangeSnapshot159=JSON.stringify(range);audit159.inspectCompact(range);assert.equal(JSON.stringify(range),rangeSnapshot159);
+const pie159=run(`(()=>{const pack={version:1,opening:0,entries:Array.from({length:8},(_,i)=>({id:'pie159_'+i,date:'2026-12-01',kind:'expense',category:'科目'+i,memo:'合成'+i,amount:(i+1)*100})),bankEntries:[],bankAccounts:[]};return statementRange(pack,'2026-12','2026-12')})()`);
+assert.equal(pie159.spending.length,6);assert.equal(pie159.spending.at(-1).name,'その他の勘定科目');assert.equal(pie159.spending.at(-1).amount,600);
+assert.deepEqual(audit159.inspectCompact(pie159).failures,[]);
+const pieWrong159=JSON.parse(JSON.stringify(pie159));pieWrong159.spending[0].amount++;pieWrong159.spending.at(-1).amount--;assert(audit159.inspectCompact(pieWrong159).failures.some(x=>x.includes('支出グラフの科目別内訳の差異')));
+console.log('PASS: v159 actual monthly allocations, date labels, six-slice grouping, tamper checks, no mutation');
+
 assert.equal(range.income,2000);assert.equal(range.expense,3900);assert.equal(range.net,-1900);
 assert.equal(JSON.stringify(range.books.map(b=>b.title)),JSON.stringify(['預金残高','預金出納帳','勘定科目別入出金帳','現金出納帳','電子決済帳']));
 assert.equal(range.plan.total,8000);assert.equal(range.plan.count,1);assert.equal(range.monthlyComparison.length,3);assert.equal(range.monthlyComparison[1].life,7000);assert.equal(range.monthlyComparison[0].count,0);assert.equal(range.monthlyComparison.reduce((n,m)=>n+m.net,0),range.net);

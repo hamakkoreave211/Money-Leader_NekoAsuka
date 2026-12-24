@@ -85,6 +85,7 @@ function inspect(report){
 // displayed and exported. This is an internal consistency check, not proof
 // that a bank or provider has supplied every transaction.
 function inspectCompact(report){
+ const current=report?.categoryBookVersion===1;
  const failures=[],checks=[],check=(name,fn)=>{try{fn();checks.push(name)}catch(e){failures.push(name+'：'+e.message)}};
  const expect=(ok,msg='集計不一致')=>{if(!ok)throw Error(msg)};
  const positive=n=>{expect(Number.isSafeInteger(n)&&n>=0,'金額不正');return n};
@@ -96,6 +97,14 @@ function inspectCompact(report){
  check('収支・勘定科目・支出内訳',()=>{
   expect(report.layout==='compact-v105','帳票形式');positive(report.income);positive(report.expense);
   expect(sum(report.incomeRows)===report.income&&sum(report.expenseRows)===report.expense&&sum(report.spending)===report.expense&&report.net===report.income-report.expense);
+  // New reports use a six-slice maximum: the first five categories and
+  // the remainder, or every category if there are at most six.
+  if(current){
+   const rows=report.expenseRows,limit=rows.length<=6?rows.length:5;
+   const expected=rows.slice(0,limit).map(({name,amount})=>({name,amount}));
+   if(rows.length>limit)expected.push({name:'その他の勘定科目',amount:sum(rows.slice(limit))});
+   expect(report.spending.length===expected.length&&report.spending.every((r,i)=>r.name===expected[i].name&&r.amount===expected[i].amount),'支出グラフの科目別内訳の差異');
+  }
  });
  check('月別実績・生活費予定',()=>{
   const first=month(report.month),last=month(report.endMonth),rows=report.monthlyComparison,p=report.plan;
@@ -123,13 +132,20 @@ function inspectCompact(report){
   const titles=books.length===1?['統合取引帳（現金・預金・電子決済）']:['預金出納帳','現金出納帳','電子決済帳'];
   expect(books.map(b=>b.title).sort().join('|')===titles.sort().join('|'),'帳票構成');
   let allIn=0,allOut=0;
+  const monthly=new Map(report.monthlyComparison.map(r=>[r.month,{income:0,expense:0}]));
+  const addMonthly=(r,kind,n,b)=>{if(!current)return;const m=monthly.get(r.date.slice(0,7));expect(m,'対象月外の取引');if(kind==='income'||!cashElectronic||b.title!=='預金出納帳')m[kind]=add(m[kind],n)};
   for(const b of books){
    expect(b.headers.join('|')==='日付|口座|勘定科目|内訳|収入|支出','帳票構成');
    let inc=0,exp=0;const rows=b.rows;expect(rows.length>=2,'合計欄未生成');
    for(let i=0;i<rows.length-2;i++){const r=rows[i],v=r.values;expect(v.length===6,'列数不一致');if(report.fromDate)expect(date(r.date)>=report.fromDate&&r.date<=report.toDate&&v[0].startsWith(r.date.replaceAll('-','/')),'指定期間外の取引');
+    if(current){
+     const d=date(r.date),m=d.slice(0,7);expect(monthly.has(m),'対象月外の取引');
+     const prefix=report.fromDate?d.replaceAll('-','/'):Number(d.slice(5,7))+'月'+Number(d.slice(8))+'日';
+     expect(v[0]===prefix||v[0].startsWith(prefix+'\n'),'取引日と表示日付の差異');
+    }
     if(r.displayOnly===true){expect(r.kind==='expense'&&v[4]===''&&v[5]==='','未配分商品の金額欄は空欄');continue}
-    if(r.kind==='income'){expect(v[5]==='');inc=add(inc,money(v[4]))}
-    else if(r.kind==='expense'){expect(v[4]==='');exp=add(exp,money(v[5]))}
+    if(r.kind==='income'){expect(v[5]==='');const n=money(v[4]);inc=add(inc,n);addMonthly(r,'income',n,b)}
+    else if(r.kind==='expense'){expect(v[4]==='');const n=money(v[5]);exp=add(exp,n);addMonthly(r,'expense',n,b)}
     else throw Error('収支外の明細');
    }
    const t=rows.at(-2),n=rows.at(-1),v=n.values,net=inc-exp;
@@ -138,6 +154,7 @@ function inspectCompact(report){
    allIn=add(allIn,inc);if(!cashElectronic||b.title!=='預金出納帳')allOut=add(allOut,exp);
   }
   expect(allIn===report.income&&allOut===report.expense,'対象帳簿と表示合計の差異');
+  if(current)for(const r of report.monthlyComparison){const m=monthly.get(r.month);expect(m&&m.income===r.income&&m.expense===r.expense,'月別実績と取引明細の差異')}
  });
  return {checks,failures};
 }
