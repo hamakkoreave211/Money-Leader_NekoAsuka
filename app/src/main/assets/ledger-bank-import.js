@@ -16,6 +16,10 @@ function row(day,change,balance,memo){
  return {date:day,kind:change>0?'income':'expense',amount:Math.abs(change),balance,memo:description(memo)||'摘要なし'};
 }
 const signed=r=>r.kind==='income'?r.amount:-r.amount;
+// File identities exist only in this parsing session; they are never part of
+// returned rows, saved ledger records, backups, or diagnostic output.
+const sourceAccounts=new WeakMap(),sourceIds=new WeakMap();
+function rememberAccount(result,key){if(key)sourceAccounts.set(result,key);return result;}
 function finish(source,rows,expected){
  if(!rows.length||rows.length>2000)fail('対象明細は1〜2,000件で指定してください。');
  const consistent=a=>a.every((r,i)=>!i||r.date>=a[i-1].date&&a[i-1].balance+signed(r)===r.balance);
@@ -36,10 +40,14 @@ function yucho(text){
    const stamp=norm(r[0]),id=norm(r[1]),inc=integer(r[2],true),out=integer(r[3],true);
    if(!/^\d{8}$/.test(stamp)||!/^\d{1,40}$/.test(id)||ids.has(id)||((inc>0)===(out>0)))fail('日付・取引識別番号・入出金区分が不正です。');
    ids.add(id);
-   return row(stamp.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3'),inc-out,integer(r[6],false,true),[r[4],r[5]].map(description).filter(Boolean).join(' ／ '));
+   const parsed=row(stamp.replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3'),inc-out,integer(r[6],false,true),[r[4],r[5]].map(description).filter(Boolean).join(' ／ '));
+   sourceIds.set(parsed,id);return parsed;
   }catch(e){fail('ゆうちょ明細 '+(i+1)+'件目：'+e.message)}
  });
- return finish('yucho',records,Number(count[1]));
+ const result=finish('yucho',records,Number(count[1]));
+ const headers=rows.slice(0,h).filter(r=>norm(r[0])==='お客さま口座番号:');
+ const number=headers.length===1?norm(headers[0].slice(1).join('')).replace(/[\s-]/g,''):'';
+ return rememberAccount(result,/^[0-9]{6,20}$/.test(number)?'yucho:'+number:null);
 }
 // Both bank CSV formats converge on the same running-balance validator.
 // Match explicit columns, never guess the amount or its direction.
@@ -77,7 +85,7 @@ function resonaMyGate(rows){
  if(closing===null)fail('りそなCSVの最終残高（合計行）がありません。');
  const result=finish('resona',records);
  if(result.closing!==closing)fail('取引明細と合計行の最終残高が一致しません。');
- return result;
+ return rememberAccount(result,/^\d+$/.test(firstAccount[4])?'resona:'+JSON.stringify(firstAccount):null);
 }
 function resonaCsv(text){
  const rows=I.csv(text);
@@ -122,29 +130,59 @@ function compare(result,state,accountId){
   return {...r,status:!accountId?'口座未選択':exact.length===1&&same.length===1?'登録済み候補':same.length?'重複候補':related?'関連取引候補':'未照合',matchCount:same.length};
  });
 }
-// A row with matching date, direction, amount AND statement balance is not added twice.
-// Each file already passed a separate continuity check; gaps between files are not inferred.
+// Merge only exact overlaps. Shared rows anchor the sequence even when selected
+// files are out of order or multiple transactions share the same date.
 const rowKey=r=>JSON.stringify([r.date,r.kind,r.amount,r.balance,r.memo]);
 const balanceKey=r=>JSON.stringify([r.date,r.kind,r.amount,r.balance]);
 function combine(results){
- if(!Array.isArray(results)||!results.length||results.length>10||results.some(r=>r.source!==results[0].source))fail('同じ銀行の公式明細を選択してください。');
- const seen=new Map(),byBalance=new Map(),rows=[];
+ if(!Array.isArray(results)||!results.length||results.length>10||results.some(r=>!r||r.source!==results[0].source))fail('同じ銀行の公式明細を選択してください。');
+ const identities=results.map(r=>sourceAccounts.get(r)),known=identities.filter(Boolean);
+ if(new Set(known).size>1)fail('異なる口座の公式明細が混在しています。口座ごとに選択してください。');
+ const accountCheck=known.length===results.length?'known':known.length?'partial':'unknown';
+ const nodes=new Map(),byBalance=new Map(),byId=new Map(),byFact=new Map(),preceding=new Map(),following=new Map();
  let duplicates=0;
  for(const result of results){
-  const within=new Set();
+  const within=new Set();let prev=null;
+  if(!result.rows.length)fail('公式明細がありません。');
   for(const r of result.rows){
-   const key=rowKey(r),bk=balanceKey(r);
+   const key=rowKey(r),bk=balanceKey(r),id=sourceIds.get(r);
    if(within.has(bk))fail('同じファイル内に日付・金額・残高が同じ明細があります。個別照合が必要です。');
    within.add(bk);
    if(byBalance.has(bk)&&byBalance.get(bk)!==key)fail('ファイル間の同日・同額・同残高の摘要が異なります。個別照合が必要です。');
    byBalance.set(bk,key);
-   if(seen.has(key)){duplicates++;continue}
-   seen.set(key,true);rows.push({...r,key});
+   if(id){
+    if(byId.has(id)&&byId.get(id)!==key||byFact.has(key)&&byFact.get(key)!==id)fail('ファイル間の取引識別番号と明細内容が一致しません。個別照合が必要です。');
+    byId.set(id,key);byFact.set(key,id);
+   }
+   if(nodes.has(key))duplicates++;else nodes.set(key,{...r,key});
+   if(prev!==null){
+    const last=nodes.get(prev);
+    if(last.date>r.date||last.balance+signed(r)!==r.balance||following.has(prev)&&following.get(prev)!==key||preceding.has(key)&&preceding.get(key)!==prev)fail('重複するファイルの取引順・残高が一致しません。個別照合が必要です。');
+    following.set(prev,key);preceding.set(key,prev);
+   }
+   prev=key;
   }
  }
- if(rows.length>2000)fail('重複を除いた登録候補は一度に2,000件までです。');
- rows.sort((a,b)=>a.date.localeCompare(b.date));
- return {source:results[0].source,rows,files:results.length,duplicates,results};
+ if(nodes.size>2000)fail('重複を除いた登録候補は一度に2,000件までです。');
+ const chains=[],visited=new Set();
+ for(const key of nodes.keys()){
+  if(preceding.has(key))continue;
+  const chain=[];
+  for(let k=key;k!==undefined;k=following.get(k)){
+   if(visited.has(k))fail('ファイル間の取引順が循環しています。個別照合が必要です。');
+   visited.add(k);chain.push(nodes.get(k));
+  }
+  chains.push(chain);
+ }
+ if(visited.size!==nodes.size)fail('ファイル間の取引順が循環しています。個別照合が必要です。');
+ chains.sort((a,b)=>a[0].date.localeCompare(b[0].date));
+ let balanceGaps=0;
+ for(let i=1;i<chains.length;i++){
+  const last=chains[i-1].at(-1),first=chains[i][0];
+  if(last.date>=first.date)fail('日付が重複するファイルを共通明細でつなげられません。ファイルを個別に照合してください。');
+  if(last.balance+signed(first)!==first.balance)balanceGaps++;
+ }
+ return {source:results[0].source,rows:chains.flat(),files:results.length,duplicates,results,accountCheck,segments:chains.length,balanceGaps};
 }
 // Shared bank identity and original-movement projection. Split ledger entries
 // are accounting allocations, not separate bank transactions.
@@ -185,12 +223,27 @@ function candidates(combined,state,accountId){
  const originals=originalMovements(bank),blockedDays=new Set(originals.conflicts.filter(e=>e.accountId===accountId).map(e=>e.date));
  const recorded=x=>x.passbookBalance??x.balance,identity=x=>JSON.stringify([x.date,x.kind,x.amount]),sameIndex=new Map();
  for(const e of originals.rows)if(e.accountId===accountId){const k=identity(e);if(!sameIndex.has(k))sameIndex.set(k,[]);sameIndex.get(k).push(e)}
+ const relatedIndex=new Map(),dayMs=86400000,accountNames=new Map();
+ for(const a of state.bankAccounts||[])if(!accountNames.has(a.id))accountNames.set(a.id,a.name);
+ let ordinal=0;
+ const addRelated=(e,amounts,account)=>{const day=Date.parse(e.date),order=ordinal++;if(!Number.isFinite(day))return;
+  for(const amount of new Set(amounts)){
+   if(!Number.isSafeInteger(amount)||amount<=0)continue;
+   const key=JSON.stringify([amount,day]);if(!relatedIndex.has(key))relatedIndex.set(key,[]);
+   relatedIndex.get(key).push({e,account,order});
+  }
+ };
+ for(const e of cash)addRelated(e,[e.amount],'現金・電子決済');
+ for(const e of bank)if(e.accountId!==accountId)addRelated(e,[e.amount],accountNames.get(e.accountId)||'別口座');
+ for(const e of paypay)addRelated({...e,memo:e.type+' '+(e.merchant||'')},[e.inc,e.out],'PayPay');
  return combined.rows.map(r=>{
   const same=sameIndex.get(identity(r))||[];
   const splitConflict=blockedDays.has(r.date),split=splitConflict||same.some(x=>x.splitOriginal);
   const exact=same.filter(x=>recorded(x)===r.balance);
   const match=same.filter(x=>recorded(x)==null&&!x.reconcileOriginal&&!x.supportSource&&!x.noteSource);
-  const other=[...cash.filter(x=>x.amount===r.amount&&Math.abs(Date.parse(x.date)-Date.parse(r.date))<=3*86400000).map(x=>({...x,account:'現金・電子決済'})),...bank.filter(x=>x.accountId!==accountId&&x.amount===r.amount&&Math.abs(Date.parse(x.date)-Date.parse(r.date))<=3*86400000).map(x=>({...x,account:(state.bankAccounts||[]).find(a=>a.id===x.accountId)?.name||'別口座'})),...paypay.filter(x=>(x.inc===r.amount||x.out===r.amount)&&Math.abs(Date.parse(x.date)-Date.parse(r.date))<=3*86400000).map(x=>({...x,account:'PayPay',memo:x.type+' '+(x.merchant||'')}))];
+  const day=Date.parse(r.date),hits=[];
+  for(let offset=-3;offset<=3;offset++)for(const hit of relatedIndex.get(JSON.stringify([r.amount,day+offset*dayMs]))||[])hits.push(hit);
+  const other=hits.sort((a,b)=>a.order-b.order).map(({e,account})=>({...e,account}));
   return {...r,same,exact,match,split,splitConflict,other,canAdd:!!accountId&&!split&&!exact.length&&!match.length&&!same.some(x=>recorded(x)==null),status:!accountId?'口座未選択':splitConflict?'内訳分割の原本要確認':split?'内訳照合済み候補（保留）':exact.length===1?'登録済み候補（追加しない）':exact.length>1?'複数の登録済み候補（保留）':same.length?'同日・同額候補あり':other.length?'関連取引候補あり':'新規候補'};
  });
 }
@@ -210,6 +263,14 @@ function suggestions(rows,state,accountId,categories){
  for(const r of rows)for(const m of r.match)claims.set(m.id,(claims.get(m.id)||0)+1);
  const available=(kind,category)=>(categories[kind]||[]).includes(category);
  const ordinary=c=>!['未分類（要確認）','その他（未確認）','その他（要確認）','現金振替','口座間振替','Paidy','ポイント還元','残高還元','還元（内訳未確認）','ポイント・残高獲得'].includes(c);
+ const historyIndex=new Map();
+ for(const e of history){
+  if(['未分類（要確認）','その他（未確認）','その他（要確認）'].includes(e.category)||e.bankImportUnclassified&&e.category==='その他')continue;
+  for(const key of priorMemoKeys(e)){
+   const k=JSON.stringify([e.kind,key]);if(!historyIndex.has(k))historyIndex.set(k,new Set());
+   historyIndex.get(k).add(e.category);
+  }
+ }
  for(const r of rows){
   const key=memoKey(r.memo),match=r.match[0];
   if(r.split||r.exact.length||r.other.length)continue;
@@ -217,7 +278,7 @@ function suggestions(rows,state,accountId,categories){
    choices[r.key]={action:'match',id:match.id,reason:'日付・金額・摘要が一致する既存明細'};continue;
   }
   if(!r.canAdd||r.same.length||genericMemo(key)||specialMemo(key))continue;
-  const known=history.filter(x=>!['未分類（要確認）','その他（未確認）','その他（要確認）'].includes(x.category)&&!(x.bankImportUnclassified&&x.category==='その他')&&x.kind===r.kind&&priorMemoKeys(x).has(key)),seen=new Set(known.map(x=>x.category));
+  const seen=historyIndex.get(JSON.stringify([r.kind,key]))||new Set();
   // A conflicting past classification deliberately blocks the keyword fallback.
   if(seen.size>1)continue;
   let category='',reason='';

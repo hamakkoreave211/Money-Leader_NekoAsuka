@@ -117,3 +117,49 @@ const pdfPlan=B.prepareBulk(mismatchedPdf,bulkState,'a',autoCats,()=> 'pdf-'+(++
 assert.equal(pdfPlan.added.length,2);assert.equal(pdfPlan.observedCount,0);assert.equal(pdfPlan.referenceConflicts,2);
 assert(B.statementAccount('りそな銀行（自己管理）','resona'));assert(!B.statementAccount('埼玉りそな銀行','resona'));assert(B.statementAccount('ゆうちょ銀行（社協管理）','yucho'));assert(!B.statementAccount('ゆうちょ銀行','resona'));
 console.log('PASS: one-to-one statement balance anchors, split-original replay, unresolved or contradictory statement held, bank identity scope');
+
+// Ver.1.0.153: account-scoped exact overlaps and ordered same-day merge.
+const generic=rows=>B.resonaCsv('取引日,摘要,入金額,出金額,残高\n'+rows.map(r=>r.join(',')).join('\n'));
+const first=['2026-12-01','A',100,'',1100],anchor=['2026-12-01','B','',20,1080],last=['2026-12-01','C',50,'',1130];
+const left=generic([first,anchor]),right=generic([anchor,last]);
+const ordered=B.combine([right,left]);
+assert.deepEqual(ordered.rows.map(r=>r.balance),[1100,1080,1130]);assert.equal(ordered.duplicates,1);assert.equal(ordered.segments,1);
+assert.equal(ordered.accountCheck,'unknown');
+assert.throws(()=>B.combine([left,generic([first,['2026-12-01','D','',30,1070]])]),/取引順/);
+assert.throws(()=>B.combine([left,generic([last])]),/共通明細/);
+const later=generic([['2026-12-04','E',100,'',1300]]);
+const gaps=B.combine([later,left]);assert.equal(gaps.segments,2);assert.equal(gaps.balanceGaps,1);
+assert.equal(B.combine([left,generic([['2026-12-04','E',100,'',1180]])]).balanceGaps,0);
+const differentAccount=B.resonaCsv(F.encode(F.rows.map((r,i)=>r.map((v,j)=>i>0&&j===11?'0000002':v))));
+assert.throws(()=>B.combine([mygate,differentAccount]),/異なる口座/);
+assert.equal(B.combine([mygate,mygate]).accountCheck,'known');
+assert.equal(B.combine([mygate,rc]).accountCheck,'partial');
+const y1=B.yucho(header.replace('非公開','12345-12345678')+data);
+const y2=B.yucho(header.replace('非公開','12345-12345679')+data);
+assert.equal(B.combine([y1,y1]).accountCheck,'known');
+assert.throws(()=>B.combine([y1,y2]),/異なる口座/);
+assert(!JSON.stringify(B.combine([y1,y1])).includes('12345678'));
+assert(!JSON.stringify(B.combine([y1,y1])).includes('123456'));
+assert.throws(()=>B.combine([y1,B.yucho(header+data.replace('123456','765432'))]),/識別番号/);
+assert.throws(()=>B.combine([y1,B.yucho(header+data.replace('1000,,テスト,,11000','1100,,テスト,,11000'))]),/識別番号/);
+console.log('PASS v153: cross-file account and row-ID mismatch, transient metadata, exact same-day order, branching and disconnected overlap held, independent balance gaps');
+
+// Indexed related-candidate lookup must preserve old candidate membership/order.
+const indexState={bankAccounts:[{id:'a',name:'選択口座'},{id:'b',name:'別銀行'}],entries:[],bankEntries:[],paypayTransactions:[]};
+const days=Array.from({length:20},(_,i)=>'2026-12-'+String(i+1).padStart(2,'0'));
+for(let i=0;i<6000;i++){
+ const date=days[i%days.length],amount=100+i%101,id='idx'+i;
+ if(i%3===0)indexState.entries.push({id,date,amount});
+ else if(i%3===1)indexState.bankEntries.push({id,date,amount,accountId:i%2?'a':'b'});
+ else indexState.paypayTransactions.push({id,date,inc:amount,out:i%2?amount:0,type:'テスト',merchant:'店'});
+}
+const probes=Array.from({length:1000},(_,i)=>({date:days[i%20],amount:100+i%101,kind:'expense',balance:0,key:String(i)}));
+const indexed=B.candidates({rows:probes},indexState,'a');
+const snap=JSON.stringify(indexState);
+for(let i=0;i<probes.length;i+=11){
+ const r=probes[i],near=x=>Math.abs(Date.parse(x.date)-Date.parse(r.date))<=3*86400000;
+ const legacy=[...indexState.entries.filter(x=>x.amount===r.amount&&near(x)).map(x=>({...x,account:'現金・電子決済'})),...indexState.bankEntries.filter(x=>x.accountId!=='a'&&x.amount===r.amount&&near(x)).map(x=>({...x,account:'別銀行'})),...indexState.paypayTransactions.filter(x=>(x.inc===r.amount||x.out===r.amount)&&near(x)).map(x=>({...x,account:'PayPay',memo:x.type+' '+(x.merchant||'')}))];
+ assert.deepEqual(indexed[i].other,legacy);
+}
+assert.equal(JSON.stringify(indexState),snap);
+console.log('PASS v153: indexed candidates equal reference filter in original source order; PayPay is not duplicated; 6,000 records, 1,000 probes');
