@@ -261,6 +261,12 @@ public final class LedgerActivity extends Activity {
                     runChatLink(id,reply,null,"chatSyncDisconnect".equals(type));break;
                 case "restore": startRestore(id,reply);break;
                 case "backup": startBackup(id, msg.optString("data"), reply); break;
+                case "restoreCheckpointSave": case "restoreCheckpointRead":
+                    runRestoreCheckpoint(id,type,msg.optJSONObject("data"),reply);break;
+                case "restoreCheckpointExport":
+                    JSONObject checkpointExport=msg.optJSONObject("data");
+                    if(checkpointExport==null||!(checkpointExport.opt("raw") instanceof String)||!validCheckpointKind(checkpointExport.optString("kind"))){error(reply,id,"退避データの形式が不正です。");break;}
+                    startBackup(id,checkpointExport.optString("raw"),reply,"valid".equals(checkpointExport.optString("kind"))?"Aurelia Ledger【復元前退避】.json":"Aurelia Ledger【読込不能原本】.json");break;
                 case "pdf": startPdf(id,msg.optString("data"),reply);break;
                 case "openPdf": startOpenPdf(id,reply,false);break;
                 case "printPdf": startOpenPdf(id,reply,true);break;
@@ -383,13 +389,39 @@ public final class LedgerActivity extends Activity {
             },"ledger-paypay-rust-preview").start();
         }catch(RuntimeException e){writing=false;error(reply,id,"照合を開始できませんでした。");}
     }
+    private static boolean validCheckpointKind(String kind){return "valid".equals(kind)||"raw".equals(kind);}
+    private void runRestoreCheckpoint(String id,String type,JSONObject data,JavaScriptReplyProxy reply){
+        boolean save="restoreCheckpointSave".equals(type);
+        if(busy()||data==null||!validCheckpointKind(data.optString("kind"))||
+            save&&(!(data.opt("raw") instanceof String)||data.optString("raw").isEmpty()||data.optString("raw").getBytes(StandardCharsets.UTF_8).length>MAX_BACKUP)){
+            error(reply,id,"退避データの形式・容量、または処理中の操作を確認してください。");return;
+        }
+        String kind=data.optString("kind"),raw=save?data.optString("raw"):null;
+        writing=true;
+        try{
+            new Thread(()->{
+                String output=null;
+                try{
+                    JSONObject result=new JSONObject().put("id",id);
+                    if(save){RestoreCheckpoint.save(getNoBackupFilesDir(),kind,raw);result.put("saved",true).put("verified",true);}
+                    else{String found=RestoreCheckpoint.read(getNoBackupFilesDir(),kind);result.put("data",found==null?JSONObject.NULL:found);}
+                    output=result.toString();
+                }catch(Exception ignored){/* no financial data in logs */}
+                final String response=output;
+                runOnUiThread(()->{writing=false;if(response==null)error(reply,id,"復元前退避の保存・確認に失敗しました。空き容量や保存状態を確認してください。");else send(reply,response);});
+            },"ledger-restore-checkpoint").start();
+        }catch(RuntimeException e){writing=false;error(reply,id,"復元前退避を開始できませんでした。");}
+    }
     private void startBackup(String id, String json, JavaScriptReplyProxy reply) {
+        startBackup(id,json,reply,"Aurelia Ledger【全データバックアップ】.json");
+    }
+    private void startBackup(String id, String json, JavaScriptReplyProxy reply,String suggestedName) {
         if (busy() || json.isEmpty() || json.getBytes(StandardCharsets.UTF_8).length > MAX_BACKUP) {
             error(reply,id,"バックアップが大きすぎるか他の処理中です。");return;
         }
         backupId=id;backupJson=json;backupReply=reply;
         Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/json").putExtra(Intent.EXTRA_TITLE,"Aurelia Ledger【全データバックアップ】.json");
+            .setType("application/json").putExtra(Intent.EXTRA_TITLE,suggestedName);
         try { startActivityForResult(save,SAVE_JSON); }
         catch (RuntimeException e) { clearBackup();error(reply,id,"保存先を選択できませんでした。"); }
     }
