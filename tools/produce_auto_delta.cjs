@@ -29,10 +29,7 @@ async function acknowledgement(s,current) {
  }
  if(h.streamId!==current.streamId || h.revision!==current.revision || h.packetHash!==await digest(current))
   return held('acknowledgement_mismatch');
- for(let i=0;i<current.packet.rows.length;i++){
-  const {id,...facts}=current.packet.rows[i],{id:eid,...proof}=current.evidence[i];
-  if(h.receipts[proof.eventHash]!==await digest({facts,proof}))return held('receipt_mismatch');
- }
+ if(!await A.receiptsMatch(h,current,webcrypto))return held('receipt_mismatch');
  return {status:'acknowledged'};
 }
 async function paypayCandidates(s,csvBytes) {

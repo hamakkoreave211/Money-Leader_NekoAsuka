@@ -16,6 +16,21 @@ const plan=(s,p,b=S)=>A.prepare(s,p,b,webcrypto);
  assert.match(result.next.entries[0].memo,/^その他（要確認）/);
  assert.equal(JSON.stringify(base),original);
  assert.equal((await plan(result.next,p)).status,'repeat');
+ // v161: a valid-shaped but damaged receipt history must never be
+ // displayed as an acknowledged repeat. A reset seed must also hold.
+ const reset={schema:A.SCHEMA,kind:'connection',streamId:S,revision:0};
+ const saved=JSON.stringify(result.next);
+ for(const receipts of [{},{[p.evidence[0].eventHash]:hash(9)}]){
+  const damaged={...result.next,autoDeltaHistory:{...result.next.autoDeltaHistory,receipts}};
+  assert(A.validHistory(damaged.autoDeltaHistory));const old=JSON.stringify(damaged);
+  const bad=await plan(damaged,p);
+  assert.equal(bad.status,'held');assert.match(bad.reason,/受領記録/);
+  assert.equal(bad.next,damaged);assert.equal(bad.changes,0);assert.equal(JSON.stringify(damaged),old);
+ }
+ const resetResult=await plan(result.next,reset);
+ assert.equal(resetResult.status,'held');assert.match(resetResult.reason,/初期/);
+ assert.equal(resetResult.next,result.next);assert.equal(resetResult.changes,0);assert.equal(JSON.stringify(result.next),saved);
+
  assert.equal((await plan({...base,entries:[{date:'2026-12-20',kind:'expense',amount:537}]},p)).status,'held');
  assert.equal((await plan(base,p,'2'.repeat(32))).status,'held');
  const changed={...p,packet:{...p.packet,batchId:'other'}};

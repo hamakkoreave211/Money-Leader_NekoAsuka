@@ -19,6 +19,11 @@ const c={rows:[row],evidence:[evidence]};
  assert.equal((await P.acknowledgement(next,p)).status,'acknowledged');
  assert.equal((await P.produce(next,seed,c)).reason,'stream_reset_or_stale_file');
  assert.equal((await P.produce({...next,autoDeltaHistory:{...next.autoDeltaHistory,receipts:{}}},p,c)).reason,'receipt_mismatch');
+ const wrong={...next,autoDeltaHistory:{...next.autoDeltaHistory,receipts:{[evidence.eventHash]:'9'.repeat(64)}}};
+ assert.equal((await P.acknowledgement(wrong,p)).reason,'receipt_mismatch');
+ assert.equal((await A.prepare(wrong,p,seed.streamId,webcrypto)).status,'held');
+ assert.equal((await A.prepare(next,seed,seed.streamId,webcrypto)).status,'held');
+
  assert.equal((await P.produce(next,p,c)).status,'unchanged');
  const r2={...row,id:'order2',orderId:'111-2222222-3333334',amount:321},e2={...evidence,id:r2.id,eventHash:'3'.repeat(64)};
  const n=await P.produce(next,p,{rows:[r2],evidence:[e2]});assert.equal(n.status,'ready');assert.equal(A.parse(n.raw).revision,2);

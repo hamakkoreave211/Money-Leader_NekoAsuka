@@ -14,6 +14,17 @@ async function digest(v,crypto=globalThis.crypto){
  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(stable(v)));
  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
+// Receipt identity ignores only the batch-local row ID. Both publisher and
+// consumer use this exact canonicalization when verifying acknowledgement.
+function receiptHash(r,e,crypto){const {id:rowId,...facts}=r,{id:eid,...proof}=e;return digest({facts,proof},crypto)}
+async function receiptsMatch(h,p,crypto=globalThis.crypto){
+ if(!h?.receipts||p.kind!=='delta')return false;
+ for(let i=0;i<p.packet.rows.length;i++){
+  const e=p.evidence[i];
+  if(!Object.hasOwn(h.receipts,e.eventHash)||h.receipts[e.eventHash]!==await receiptHash(p.packet.rows[i],e,crypto))return false;
+ }
+ return true;
+}
 const revision=s=>s.dataRevision??194;
 const sources=new Set(['official-csv','official-pdf','official-screen','bank-statement','receipt','handwritten-note','gmail','yahoo-mail','notification']);
 const direct=new Set(['official-csv','official-pdf','official-screen','bank-statement','receipt']);
@@ -72,10 +83,10 @@ async function prepare(state,p,binding,crypto=globalThis.crypto){
  if(!stream(binding)||binding!==p.streamId||!validHistory(state.autoDeltaHistory))return held(state,'接続先または反映履歴が一致しません。');
  const history=state.autoDeltaHistory;
  if(history&&history.streamId!==binding)return held(state,'以前の自動反映先とは異なります。自動登録を停止します。');
- if(p.kind==='connection')return {status:'empty',reason:'連携中・照合済み差分待ち',next:state,changes:0};
+ if(p.kind==='connection')return history?held(state,'反映履歴がある接続先に初期接続ファイルが戻っています。最新版の差分を確認してください。'):{status:'empty',reason:'連携中・照合済み差分待ち',next:state,changes:0};
  const ph=await digest(p,crypto);
  if(history&&p.revision<=history.revision){
-  if(p.revision===history.revision&&ph===history.packetHash)return {status:'repeat',reason:'反映済みの同一差分',next:state,changes:0};
+  if(p.revision===history.revision&&ph===history.packetHash)return await receiptsMatch(history,p,crypto)?{status:'repeat',reason:'反映済みの同一差分',next:state,changes:0}:held(state,'反映済み番号の受領記録が欠落または相違しています。バックアップと照合してください。');
   return held(state,'旧版または同一番号の異なるファイルを検出しました。');
  }
  if(p.revision!==(history?.revision??0)+1||p.baseRevision!==revision(state)||p.baseHash!==await digest(state,crypto))return held(state,'帳簿が更新されたか差分の順序が異なります。最新版バックアップと再照合してください。');
@@ -85,8 +96,7 @@ async function prepare(state,p,binding,crypto=globalThis.crypto){
   const r=p.packet.rows[i],e=p.evidence[i];
   // Ignore batch-local row IDs only for receipt identity; all other facts
   // and normalized evidence must remain identical on later receipt replay.
-  const {id:rowId,...facts}=r;const {id:eid,...proof}=e;
-  const rh=await digest({facts,proof},crypto);
+  const rh=await receiptHash(r,e,crypto);
   if(Object.hasOwn(prior,e.eventHash)){
    if(prior[e.eventHash]!==rh)return held(state,'以前の取引IDと内容が相違しています。',[r.id]);
    continue;
@@ -137,5 +147,5 @@ function retryDelay(code,failures=0){
  if(code==='error')return Math.min(120000,15000*2**Math.min(3,Math.max(0,failures-1)));
  return code==='held'?15000:10000;
 }
-return Object.freeze({SCHEMA,MAX_BYTES,validHistory,validate,parse,digest,prepare,retryDelay});
+return Object.freeze({SCHEMA,MAX_BYTES,validHistory,validate,parse,digest,receiptsMatch,prepare,retryDelay});
 });

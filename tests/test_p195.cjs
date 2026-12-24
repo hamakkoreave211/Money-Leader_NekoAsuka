@@ -1287,6 +1287,23 @@ console.log('PASS: Ver.1.0.64 real editor pending status, explicit Other, formal
  await run('pollAutoDelta()');assert.match(nodes.get('autoDeltaStatus').textContent,/反映済み/);assert.equal(run('dataRevision(state)'),beforeAuto+1);
  assert.equal(run('cashBalance()'),beforeCash-1777);
  console.log('PASS: v135 restore hold before and during a read, local save failure rollback, manual edit race, retry, persisted restart and replay');
+ // v161: actual foreground polling shows a hold (rather than success) for
+ // incomplete acknowledgement or a stale seed, and never writes the ledger.
+ const good161=run('JSON.stringify(state)'),saved161=store.get(run('KEY'));c.good161=good161;
+ run('state={...state,autoDeltaHistory:{...state.autoDeltaHistory,receipts:{}}}');
+ const broken161=run('JSON.stringify(state)');store.set(run('KEY'),broken161);
+ const hold161=await run('pollAutoDelta()');assert.equal(hold161.code,'held');
+ assert.match(nodes.get('autoDeltaStatus').textContent,/要確認.*受領記録/);
+ assert.equal(run('JSON.stringify(state)'),broken161);assert.equal(store.get(run('KEY')),broken161);
+ store.set(run('KEY'),saved161);run('state=JSON.parse(good161)');
+ c.window.ledgerFiles.autoDeltaRead=async()=>({linked:true,streamId:c.autoStream,raw:JSON.stringify({schema:c.LedgerAutoDelta.SCHEMA,kind:'connection',streamId:c.autoStream,revision:0})});
+ assert.equal((await run('pollAutoDelta()')).code,'held');assert.match(nodes.get('autoDeltaStatus').textContent,/要確認.*初期接続ファイル/);
+ assert.equal(run('JSON.stringify(state)'),good161);assert.equal(store.get(run('KEY')),saved161);
+ c.window.ledgerFiles.autoDeltaRead=readAuto;
+ assert.equal((await run('pollAutoDelta()')).code,'ok');assert.match(nodes.get('autoDeltaStatus').textContent,/反映済み/);
+ assert.equal(run('JSON.stringify(state)'),good161);assert.equal(store.get(run('KEY')),saved161);
+ console.log('PASS v161: foreground receipt mismatch and reset held, exact replay succeeds, no write or revision increment');
+
  run("statementReviewPending=true");assert.equal(run('!!autoDeltaBlocked()'),true);
  run("statementReviewPending=false;deltaReviewPending=true");assert.equal(run('!!autoDeltaBlocked()'),true);
  run("deltaReviewPending=false;$('statementPreview').replaceChildren(el('p','完了'));$('deltaPreview').replaceChildren(el('p','反映済み'))");assert.equal(run('!!autoDeltaBlocked()'),false);
