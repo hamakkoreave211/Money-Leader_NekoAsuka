@@ -2211,3 +2211,95 @@ console.log('PASS: v151 same day/account and category groups separated by red ex
  console.log('PASS v164: three independent cells, identical products, same store, unrelated refs, caption, rename, totals and old link isolation');
 }
 
+
+// v165: a composite item's derived ID never collides with an already
+// materialized sibling (including a prior split), even with identical names.
+// Test a fresh start, exact cell edits, re-materialization, and restart.
+{
+ const fixture={version:1,opening:10000,dataRevision:205,entries:[
+  {id:'split-165',date:'2026-12-19',kind:'expense',category:'食料品',memo:'合成',amount:300,items:[
+   {name:'同一品名 ／ 同一品名',amount:100,category:'食料品',cellId:'i1'},
+   {name:'同一品名',amount:200,category:'食料品',cellId:'i1-p1'}]},
+  {id:'other-165',date:'2026-12-19',kind:'expense',category:'食料品',memo:'同一品名',amount:400}
+ ]};
+ let b=bootStored141(JSON.stringify(fixture));assert(b.exec('valid(state)'));
+ const ids=Array.from(b.exec('ledgerProductRows(state.entries[0],state).map(r=>r.cellId)'));
+ assert.equal(ids[0],'i1');assert.equal(ids[2],'i1-p1');assert.equal(new Set(ids).size,3);
+ assert(b.exec('ledgerProductRows(state.entries[0],state).every(r=>validCellId(r.cellId))'));
+ assert.deepEqual(Array.from(b.exec('ledgerProductRows(state.entries[0],state).map(r=>r.cellId)')),ids);
+ b.exec(`var r165=ledgerProductRows(state.entries[0],state),ref165='entry:split-165';
+  var edit165=withExactCellLogo(state,ref165,detailExactSlot(r165[0]),'Amazon');
+  edit165=withExactCellLogo(edit165,ref165,detailExactSlot(r165[1]),'PayPay');
+  edit165=withExactCellLogo(edit165,ref165,detailExactSlot(r165[2]),'マクドナルド');
+  edit165=withExactCellLogo(edit165,ref165,categoryExactSlot(r165[1]),'Google Play');
+  edit165=withExactCellLogo(edit165,ref165,accountExactSlot('現金',r165[2]),'りそな銀行');
+  edit165=withExactCellText(edit165,ref165,detailExactSlot(r165[2]),'既存行だけ');
+  edit165=withLogoCaption(edit165,'PayPay','',{ref:ref165,slot:detailExactSlot(r165[1])},'分割分だけ');`);
+ assert.deepEqual(Array.from(b.exec('r165.map(r=>exactCellLogo(edit165,ref165,detailExactSlot(r)))')),['Amazon','PayPay','マクドナルド']);
+ assert.deepEqual(Array.from(b.exec('r165.map(r=>exactCellLogo(edit165,ref165,categoryExactSlot(r)))')), [undefined,'Google Play',undefined]);
+ assert.deepEqual(Array.from(b.exec("r165.map(r=>exactCellLogo(edit165,ref165,accountExactSlot('現金',r)))")), [undefined,undefined,'りそな銀行']);
+ assert.equal(b.exec("exactCellLogo(edit165,'entry:other-165',detailExactSlot(r165[1]))"),undefined);
+ assert.equal(b.exec("exactCellText(edit165,ref165,detailExactSlot(r165[2]))"),'既存行だけ');
+ assert.equal(b.exec("logoCaptionValue(edit165,'PayPay','',{ref:ref165,slot:detailExactSlot(r165[1])})"),'分割分だけ');
+ // A stale selection with the same row index/name but a different identity
+ // is not editable, and materializing the split preserves all remaining IDs.
+ assert.equal(b.exec("editableProductSource(edit165,ref165,{...r165[1],cellId:'not-the-row'})"),null);
+ b.exec("var material165=updateProductRow(edit165,ref165,r165[1],{name:'同一品名',category:'食料品',amount:40})");
+ assert(b.exec('valid(material165)'));
+ assert.deepEqual(Array.from(b.exec('ledgerProductRows(material165.entries[0],material165).map(r=>r.cellId)')),ids);
+ assert.equal(b.exec('material165.entries[0].items.reduce((n,x)=>n+x.amount,0)'),300);
+ const snapshot=b.exec('JSON.stringify(material165)');b=bootStored141(snapshot);
+ assert(b.exec('valid(state)'));assert.equal(b.exec('recoveryRequired'),false);
+ assert.deepEqual(Array.from(b.exec('ledgerProductRows(state.entries[0],state).map(r=>r.cellId)')),ids);
+ assert.deepEqual(Array.from(b.exec("ledgerProductRows(state.entries[0],state).map(r=>exactCellLogo(state,'entry:split-165',detailExactSlot(r)))")),['Amazon','PayPay','マクドナルド']);
+ assert.equal(b.exec("exactCellText(state,'entry:split-165',detailExactSlot(ledgerProductRows(state.entries[0],state)[2]))"),'既存行だけ');
+ assert.equal(b.exec("logoCaptionValue(state,'PayPay','',{ref:'entry:split-165',slot:detailExactSlot(ledgerProductRows(state.entries[0],state)[1])})"),'分割分だけ');
+ assert.equal(b.exec("statementRange(state,'2026-12-19','2026-12-19').expense"),700);
+ assert.deepEqual(b.writes,[]);
+ // The derived fallback also cannot borrow an explicit ID with the same
+ // fallback stem, and 48-character legal base IDs remain legal on expansion.
+ const stem=ids[1],long='x'.repeat(48);
+ const extra={...fixture,entries:[{...fixture.entries[0],amount:500,items:[
+  ...fixture.entries[0].items,{name:'別の品',amount:100,category:'食料品',cellId:stem},
+  {name:'別の品 ／ 追加品',amount:100,category:'食料品',cellId:long}
+ ]}]};
+ b=bootStored141(JSON.stringify(extra));assert(b.exec('valid(state)'));
+ const extraIds=Array.from(b.exec('ledgerProductRows(state.entries[0],state).map(r=>r.cellId)'));
+ assert.equal(extraIds.length,6);assert.equal(new Set(extraIds).size,6);
+ assert.equal(extraIds[3],stem);assert.equal(extraIds[4],long);
+ assert(b.exec('ledgerProductRows(state.entries[0],state).every(r=>validCellId(r.cellId))'));
+ assert.equal(b.exec("statementRange(state,'2026-12-19','2026-12-19').expense"),500);
+ console.log('PASS v165: repeated split ID collision, reserved existing identities, fallback collision, maximum-length identity, isolated logos/captions/text, persisted restart, unchanged totals, stale-row guard');
+}
+
+// Full transaction editor: if the formerly conflicting sibling is deleted,
+// a custom logo on the retained split cell must not jump to the deleted ID.
+{
+ const f={version:1,opening:0,dataRevision:205,entries:[
+  {id:'editor-165',date:'2026-12-19',kind:'expense',category:'食料品',memo:'合成',amount:300,items:[
+   {name:'商品A ／ 商品B',category:'食料品',amount:100,cellId:'i1'},
+   {name:'別商品',category:'食料品',amount:200,cellId:'i1-p1'}]}]};
+ let b=bootStored141(JSON.stringify(f));
+ b.exec("var rows165=ledgerProductRows(state.entries[0],state), split165=rows165[1].cellId; var selected165=withExactCellLogo(state,'entry:editor-165',detailExactSlot(rows165[1]),'PayPay'); selected165=withExactCellLogo(selected165,'entry:editor-165',detailExactSlot(rows165[2]),'Amazon'); selected165=withExactCellText(selected165,'entry:editor-165',detailExactSlot(rows165[1]),'個別補足'); commit(selected165)");
+ const split=b.exec('split165');
+ b.exec('openEdit(state.entries[0])');
+ const domRows=b.cells.get('purchaseRows').children;
+ assert.equal(domRows[0].partCellIds['1'],split);
+ assert.equal(domRows.length,2);
+ domRows.splice(1,1);b.cells.get('amount').value='100';
+ b.exec('confirm=()=>true');b.cells.get('form').onsubmit({preventDefault(){}});
+ assert.equal(b.exec('state.entries[0].items.length'),1);
+ assert.equal(b.exec('state.entries[0].items[0].partCellIds[1]'),split);
+ assert.equal(b.exec('state.entries[0].amount'),100);
+ assert.equal(b.exec("ledgerProductRows(state.entries[0],state)[1].cellId"),split);
+ assert.equal(b.exec("exactCellLogo(state,'entry:editor-165',detailExactSlot(ledgerProductRows(state.entries[0],state)[1]))"),'PayPay');
+ assert.equal(b.exec("exactCellText(state,'entry:editor-165',detailExactSlot(ledgerProductRows(state.entries[0],state)[1]))"),'個別補足');
+ b=bootStored141(b.exec('JSON.stringify(state)'));
+ assert.equal(b.exec('ledgerProductRows(state.entries[0],state)[1].cellId'),split);
+ assert.equal(b.exec("exactCellLogo(state,'entry:editor-165',detailExactSlot(ledgerProductRows(state.entries[0],state)[1]))"),'PayPay');
+ assert(!b.exec('recoveryRequired'));assert.deepEqual(b.writes,[]);
+ for(const bad of ['"x"','[]','{"0":"valid"}','{"1":"INVALID"}','{"1":"abc","2":"abc"}']){
+  assert(!b.exec('validPartCellIds('+bad+')'));
+ }
+ console.log('PASS v165: full editor deletion, alternate split ID retained across save/restart, original sibling logo not inherited, invalid optional-map rejection');
+}
