@@ -111,7 +111,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    [...logoDialog.querySelectorAll('button')].find(b=>b.textContent==='保存').click();
    cat=findCat();const images=[...cat.querySelectorAll('.store-badge img')];
    check(images.length===2&&images.some(img=>img.alt==='モノタロウ')&&images.some(img=>img.alt==='Amazon'),'saved logos displayed by category');
-   check(images.every(img=>img.getBoundingClientRect().width>0)&&!!cat.querySelector('strong'),'logo and category text both visible');
+   check(images.every(img=>img.getBoundingClientRect().width>0)&&!!cat.querySelector('strong'),'logo and category text both visible in category manager');
    check(JSON.stringify(state.bankEntries)===previousEntries&&JSON.stringify(state.categories)===previousCats,'logo edit does not change accounting');
    check(valid(JSON.parse(JSON.stringify(state))),'logo metadata valid in JSON backup');
    const logoTestEntry={id:'logo-ui-test-116',date:'2026-12-20',kind:'expense',category:'日用品',memo:'工具',store:'モノタロウ',amount:123};
@@ -124,8 +124,8 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(logoBook.rows.find(r=>r.editRef==='entry:logo-ui-test-116').categoryLogo==='Amazon','report projection uses selected logo');
    const logoTable=statementBookTable(logoBook);
    check([...logoTable.querySelectorAll('.ledger-detail-artwork img')].some(i=>i.alt==='Amazon'),'selected logo in detail');
-   const target=[...logoTable.querySelectorAll('.category-text-selectable')].find(e=>e.textContent==='日用品'&&e.parentElement.querySelector('img[alt="Amazon"]'));
-   check(target.textContent==='日用品'&&!target.querySelector('img'),'category remains text');
+   const target=[...logoTable.querySelectorAll('.category-text-selectable')].find(e=>e.querySelector('img[alt="Amazon"]')&&e.getAttribute('aria-label').includes('日用品'));
+   check(!!target&&!!target.querySelector('img')&&!target.textContent.includes('日用品'),'selected category logo remains visible');
    check(categoryLogoContent('日用品','',null,'expense').textContent==='日用品','no-logo fallback retains category');
    check(categoryLogoContent('日用品','missing logo',null,'expense').textContent==='日用品','missing artwork fallback retains category');
    check(state.entries.find(e=>e.id===logoTestEntry.id).category==='日用品','stored category remains unchanged');
@@ -159,21 +159,31 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    const item147={id:'item-ui-147',date:'2026-12-21',kind:'expense',category:'食料品',memo:'綾鷹 ／ 菓子 ／ レジ袋',store:'検証店舗',amount:420,items:[{name:'綾鷹',amount:167,category:'食料品'},{name:'菓子',amount:250,category:'食料品'},{name:'レジ袋',amount:3,category:'食料品'}]};
    const check147={...state,entries:[item147]};
    const book147=statementRange(check147,'2026-12','2026-12').books.find(b=>b.title==='現金出納帳');
-   const rows147=[...statementBookTable(book147).querySelectorAll('tr')].filter(row=>row.cells.length===6&&['綾鷹','菓子','レジ袋'].some(x=>row.cells[3].textContent.includes(x)));
-   check(rows147.length===3&&rows147.map(row=>row.cells[5].textContent).join('|')==='¥167|¥250|¥3'&&rows147.every(row=>row.cells[5].rowSpan===1),'each product has own expense cell');
-   check(rows147.map(row=>row.cells[2].textContent).join('|')==='ジュース|食料品|その他','per-product categories shown');
+   const rows147=[...statementBookTable(book147).querySelectorAll('tr')].filter(row=>row.classList.contains('entry-expense')&&['綾鷹','菓子','レジ袋'].some(x=>row.cells[row.cells.length-3].textContent.includes(x)));
+   check(rows147.length===3&&rows147.map(row=>row.cells[row.cells.length-1].textContent).join('|')==='¥167|¥250|¥3'&&rows147.every(row=>row.cells[row.cells.length-1].rowSpan===1),'each product has own expense cell');
+   check(rows147.map(row=>row.cells[row.cells.length-4].textContent).join('|')==='ジュース|食料品|その他','per-product categories shown');
 
+   // v150: two independent payments with different account artwork share exactly one account cell.
+   const before150=state,a150={id:'day-account-a',date:'2026-12-21',kind:'expense',category:'食料品',memo:'検証品A',amount:101},b150={id:'day-account-b',date:'2026-12-21',kind:'expense',category:'趣味',memo:'検証品B',amount:202};
+   state={...state,entries:[a150,b150],ledgerCellLogos:[{ref:'entry:day-account-a',slot:'account:現金',brand:'PayPay'},{ref:'entry:day-account-b',slot:'account:現金',brand:'Amazon'}]};
+   const table150=statementBookTable(statementRange(state,'2026-12','2026-12').books.find(b=>b.title==='現金出納帳')),lines150=[...table150.querySelectorAll('tr.entry-expense')];
+   const shared150=lines150[0].querySelector('.account-cell');
+   check(lines150.length===2&&shared150.rowSpan===2&&!lines150[1].querySelector('.account-cell'),'same day/account merged regardless of separate logo settings');
+   check(shared150.querySelector('img[alt="PayPay"]')&&shared150.querySelector('img[alt="Amazon"]'),'both distinct account logos remain visible inside merged cell');
+   check(lines150.map(r=>r.cells[r.cells.length-1].textContent).join('|')==='¥101|¥202','independent expense amounts');
+   shared150.click();const pick150=document.querySelector('dialog[open]');check(pick150.textContent.includes('検証品A')&&pick150.textContent.includes('検証品B'),'merged account editor lets user choose original transaction');
+   [...pick150.querySelectorAll('button')].find(b=>b.textContent==='取消').click();state=before150;
    const prev149=state,restored149={id:'restore-ui-149',date:'2026-12-19',kind:'expense',category:'趣味',memo:'模型（送料等込み・内訳未確認）',store:'ホビーセンターカトー',amount:2900,items:[{name:'模型（送料等込み・内訳未確認）',amount:2900}]};
    state={...state,entries:[restored149]};
    const render149=()=>statementBookTable(statementRange(state,'2026-12','2026-12').books.find(b=>b.title==='現金出納帳'));
-   const table149=render149();let lines149=[...table149.querySelectorAll('tr')].filter(r=>r.cells.length===6&&r.classList.contains('entry-expense'));
-   check(lines149.length===2&&lines149[0].cells[5].textContent==='¥2,900'&&lines149[1].cells[5].textContent===''&&!lines149[1].textContent.includes('要確認'),'restored product/shipping exactly two expense rows');
-   lines149[1].cells[5].click();let dlg149=document.querySelector('dialog[open]');
+   const table149=render149();let lines149=[...table149.querySelectorAll('tr')].filter(r=>r.classList.contains('entry-expense'));
+   check(lines149.length===2&&lines149[0].cells[lines149[0].cells.length-1].textContent==='¥2,900'&&lines149[1].cells[lines149[1].cells.length-1].textContent===''&&!lines149[1].textContent.includes('要確認'),'restored product/shipping exactly two expense rows');
+   lines149[1].cells[lines149[1].cells.length-1].click();let dlg149=document.querySelector('dialog[open]');
    check(dlg149.querySelector('h2').textContent==='送料を編集'&&dlg149.querySelector('input[type=number]').value==='','blank shipping amount opens row-specific editor');
    dlg149.querySelector('input[type=number]').value='700';[...dlg149.querySelectorAll('button')].find(b=>b.textContent==='保存').click();
    check(state.entries[0].amount===2900&&state.entries[0].items.map(x=>x.amount).join('|')==='2200|700','row save preserved total and resolved counterpart');
-   lines149=[...render149().querySelectorAll('tr')].filter(r=>r.cells.length===6&&r.classList.contains('entry-expense'));
-   check(lines149.map(r=>r.cells[5].textContent).join('|')==='¥2,200|¥700','saved row amounts displayed');
+   lines149=[...render149().querySelectorAll('tr')].filter(r=>r.classList.contains('entry-expense'));
+   check(lines149.map(r=>r.cells[r.cells.length-1].textContent).join('|')==='¥2,200|¥700','saved row amounts displayed');
    state=prev149;
    // A category with no associated logo can choose directly from the global artwork catalog.
    for(const [kind,category] of [['expense','書籍'],['income','給与']]){

@@ -591,13 +591,13 @@ c.group44={version:1,opening:1000,entries:[{id:'a',date:'2026-12-03',kind:'expen
 const group44=run("statementData(group44,'2026-12').books.find(b=>b.title==='現金出納帳')");
 assert.equal(group44.rows[0].group,group44.rows[1].group);assert.equal(group44.rows[0].categoryGroup,group44.rows[1].categoryGroup);assert.notEqual(group44.rows[0].group,group44.rows[2].group);
 c.book44=group44;const table44=run('statementBookTable(book44)').querySelectorAll('table')[0];
-assert.equal(table44.children[1].children[0].rowSpan,2);assert.equal(table44.children[1].children[2].rowSpan,undefined);assert.equal(table44.children[1].children[5].textContent,'¥100');assert.equal(table44.children[2].children[3].textContent,'¥50');assert.equal(table44.children.at(-2).children[0].colSpan,4);
+assert.equal(table44.children[1].children[0].rowSpan,3);assert.equal(table44.children[1].children[2].rowSpan,undefined);assert.equal(table44.children[1].children[5].textContent,'¥100');assert.equal(table44.children[2].children[3].textContent,'¥50');assert.equal(table44.children.at(-2).children[0].colSpan,4);
 assert.equal(run('bookFooterLabelSpan(purchaseHistoryHeaders)'),3);
 store.set('aurelia_authorized_logos_v1',JSON.stringify({'モノタロウ':'data:image/png;base64,AAAA','unknown':'data:image/png;base64,BBBB'}));
 assert.equal(run("merchantPlate('モノタロウ').querySelector('img').tagName"),'IMG');assert.equal(run("Object.keys(logoCache()).length"),1);
 assert.equal(run("statementData(group44,'2026-12').logos['モノタロウ']"),'data:image/png;base64,AAAA');
 store.delete('aurelia_authorized_logos_v1');
-assert.match(brandsNative,/footerSpan/);assert.match(brandsNative,/categoryGroup/);assert.match(brandsNative,/drawBitmap/);
+assert.match(brandsNative,/footerSpan/);assert.match(brandsNative,/accountGroup/);assert.match(brandsNative,/drawBitmap/);
 console.log('PASS: 1.0.44 date precision, concise purchase description, correct PayPay/store split, per-transaction and category grouping, footer merge, shared local logo projection');
 // 1.0.45 display regressions: raw source records are not modified.
 const before45=JSON.stringify(run('state'));
@@ -1959,3 +1959,19 @@ console.log('PASS: v147 exact item amounts, separate unknown total, approved pro
  assert.deepEqual(Array.from(run('nameOnly149.entries[0].items.map(x=>x.amount)')),[100,null,null]);
 }
 console.log('PASS: v149 restored inclusive KATO-shaped payment, two projected rows, blank shipping, independent edit, preserved 2900 total and original memo, no auto overwrite');
+// v150: account identity and full date, not per-row artwork/flow; preserve original data.
+c.a150={version:1,opening:10000,entries:[{id:'one',date:'2026-12-19',kind:'expense',category:'食料品',memo:'A',amount:100},{id:'two',date:'2026-12-19',kind:'expense',category:'趣味',memo:'B',amount:200},{id:'three',date:'2026-12-20',kind:'expense',category:'趣味',memo:'C',amount:300}],ledgerCellLogos:[{ref:'entry:one',slot:'account:現金',brand:'PayPay'},{ref:'entry:two',slot:'account:現金',brand:'Amazon'}],categoryLogoSelections:[{ref:'entry:one',kind:'expense',category:'食料品',brand:'Amazon'}],ledgerLogoDefaults:[{key:'category-summary:趣味',brand:'PayPay'}]};
+assert.equal(run('valid(a150)'),true);
+const snap150=JSON.stringify(c.a150);
+const g150=run("statementRange(a150,'2026-12','2026-12').books.find(b=>b.title==='現金出納帳').rows.filter(r=>r.editRef)");
+assert.equal(g150.length,3);
+assert.equal(g150[0].accountGroup,g150[1].accountGroup);assert.notEqual(g150[1].accountGroup,g150[2].accountGroup);assert.equal(g150[0].accountLogo,'PayPay');assert.equal(g150[1].accountLogo,'Amazon');assert.equal(g150[0].selectedCategoryLogo,'Amazon');
+assert.equal(g150[0].values[5],'¥100');assert.equal(g150[1].values[5],'¥200');
+assert.equal(JSON.stringify(c.a150),snap150);
+c.recovery150={schema:'aurelia-missing-entry-backup-v1',entries:[{id:'lost',date:'2026-12-19',kind:'expense',category:'趣味',memo:'模型（送料等込み・内訳未確認）',amount:2900,items:[{name:'模型（送料等込み・内訳未確認）',amount:2900}]}]};
+assert.equal(run('missingEntryRestorePlan(a150,recovery150).rows.length'),1);
+assert.equal(run('missingEntryRestorePlan(missingEntryRestorePlan(a150,recovery150).next,recovery150).rows.length'),0);
+assert.equal(run("missingEntryRestorePlan({...a150,entries:[...a150.entries,{...recovery150.entries[0],id:'possible-duplicate'}]},recovery150).held.length"),1);
+const restored150=run("retainCurrentLogoSettings(a150,{...a150,ledgerCellLogos:[],categoryLogoSelections:[],ledgerLogoDefaults:[]})");
+assert.deepEqual(JSON.parse(JSON.stringify(restored150.ledgerCellLogos)),c.a150.ledgerCellLogos);assert.deepEqual(JSON.parse(JSON.stringify(restored150.categoryLogoSelections)),c.a150.categoryLogoSelections);assert.deepEqual(JSON.parse(JSON.stringify(restored150.ledgerLogoDefaults)),c.a150.ledgerLogoDefaults);
+console.log('PASS: v150 same day/account grouping across individual logos, category artwork and independent amounts; exact-ID safe recovery, ambiguous hold and current logo preservation');
