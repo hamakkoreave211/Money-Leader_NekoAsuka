@@ -2004,3 +2004,67 @@ assert.equal(run("ledgerGroupSpan(g151,0,'dayCategoryGroup')"),2);
 assert.equal(run("ledgerGroupSpan(g151,5,'dayCategoryGroup')"),2);
 assert.match(brandsNative,/dayCategoryGroup/);
 console.log('PASS: v151 same day/account and category groups separated by red expense, blue income and green actual; green takes precedence, original entries and amounts unchanged');
+
+// v155: selectively rescue independent cash entries from an ordinary full backup.
+// Everything except chosen IDs and their personal display settings stays current.
+{
+ const x=(id,amount,extras={})=>({id,date:'2026-12-09',kind:'expense',amount,category:'趣味',memo:id,...extras});
+ const cur={version:1,opening:12000,dataRevision:205,entries:[x('edited',101,{memo:'手動編集済み'}),x('duplicate',102)],
+  categoryRules:[{kind:'expense',match:'一致する摘要',category:'趣味'}],
+  ledgerCellLogos:[{ref:'entry:edited',slot:'detail',brand:'PayPay'},{ref:'entry:lost',slot:'detail',brand:'Paidy'}],
+  ledgerTextOverrides:[{ref:'entry:edited',key:'memo:edited',text:'現在の文字'}],bankAccounts:[{id:'b',name:'検証銀行',opening:0}],bankEntries:[{id:'b1',accountId:'b',date:'2026-12-10',kind:'expense',amount:103,category:'その他',memo:'確認用'}]};
+ const full={version:1,opening:5,dataRevision:194,entries:[
+  x('edited',100),x('same-amount',102),x('bank-ambiguous',103),x('lost',104,{items:[{name:'模型',amount:104},{name:'送料',amount:null}]}),
+  x('second',105,{category:'その他（要確認）',memo:'一致する摘要'}),x('wallet',106,{payment:'PayPay'}),x('transfer',107,{category:'現金振替'}),x('support',108,{category:'生活費（社協）',kind:'income'}),
+  x('group-a',109),x('group-b',109),x('linked',110),x('not-selected',111),
+  x('evidence',112),x('other-source',113),x('juice',114,{juiceOriginal:164})
+ ],paidyLinks:{'2026-12':{entryId:'linked',signature:'test'}},
+  bankAccounts:[{id:'bb',name:'別の検証銀行',opening:0}],bankEntries:[{id:'other',accountId:'bb',date:'2026-12-08',kind:'expense',amount:113,category:'その他',memo:'確認用'}],
+  notificationRecords:[{id:'a'.repeat(64),service:'PayPay',origin:'PayPay',event:'支払い',amount:112,receivedAt:Date.parse('2026-12-09T12:00:00Z'),disposition:'reference'}],
+  ledgerCellLogos:[{ref:'entry:lost',slot:'detail',brand:'KATO'},{ref:'entry:second',slot:'detail',brand:'KATO'},{ref:'entry:edited',slot:'detail',brand:'KATO'},{ref:'entry:not-selected',slot:'detail',brand:'KATO'}],
+  ledgerTextOverrides:[{ref:'entry:second',key:'memo:second',text:'復元する文字'}],ledgerLogoDefaults:[{key:'test',brand:'KATO'}]};
+ const b=bootStored141(JSON.stringify(cur));
+ b.exec('var full155='+JSON.stringify(full));
+ assert(b.exec('valid(state)'));
+ assert(b.exec('valid(full155)'), 'full backup fixture must validate');
+ const before=b.exec('JSON.stringify(state)');
+ const plan=b.exec('missingEntryRestorePlan(state,full155)');
+ assert.deepEqual(Array.from(plan.rows,e=>e.id),['lost','second','not-selected']);
+ assert.equal(plan.registered,1);assert.equal(plan.changed,1);assert.equal(plan.held.length,11);
+ assert.equal(b.exec('JSON.stringify(state)'),before);
+ assert.throws(()=>b.exec("missingEntryRestorePlan(state,{version:1,opening:0,entries:[{id:'bad'}]})"),/バックアップ/);
+ // Display is read only and all boxes start unselected.
+ b.exec('showMissingEntryBackup(full155)');
+ const dialog=b.exec('document.body.children.at(-1)'),checkboxes=dialog.querySelectorAll('input'),apply=dialog.querySelectorAll('button').find(x=>x.textContent==='選択した取引を復元');
+ assert.equal(checkboxes.length,3);assert(checkboxes.every(x=>!x.checked));
+ apply.onclick();assert.equal(b.exec('JSON.stringify(state)'),before);
+ b.exec('confirm=()=>true');checkboxes[0].checked=true;checkboxes[1].checked=true;
+ apply.onclick();
+ const saved155=JSON.parse(b.exec('JSON.stringify(state)'));
+ assert.equal(saved155.dataRevision,206);assert.equal(saved155.opening,cur.opening);
+ assert.deepEqual(saved155.entries.filter(e=>cur.entries.some(x=>x.id===e.id)),cur.entries);
+ assert.deepEqual(saved155.entries.find(e=>e.id==='lost'),full.entries.find(e=>e.id==='lost'));
+ assert.deepEqual(saved155.entries.find(e=>e.id==='second'),full.entries.find(e=>e.id==='second'));
+ assert.equal(saved155.entries.length,4);assert.deepEqual(saved155.bankEntries,cur.bankEntries);
+ assert.deepEqual(saved155.ledgerCellLogos,[...cur.ledgerCellLogos,full.ledgerCellLogos[1]]);
+ assert.deepEqual(saved155.ledgerTextOverrides,[...cur.ledgerTextOverrides,full.ledgerTextOverrides[0]]);
+ assert.equal(saved155.ledgerLogoDefaults,undefined);assert.equal(saved155.paidyLinks,undefined);
+ assert.deepEqual(saved155.categoryRules,cur.categoryRules);
+ const replay=b.exec('missingEntryRestorePlan(state,full155)');assert.deepEqual(Array.from(replay.rows,e=>e.id),['not-selected']);
+ // Starting another action or changing the ledger while the preview is open blocks the save.
+ b.exec('showMissingEntryBackup(full155)');
+ const stale=b.exec('document.body.children.at(-1)');stale.querySelectorAll('input')[0].checked=true;
+ b.exec('commit({...state,opening:9999})');
+ stale.querySelectorAll('button').find(x=>x.textContent==='選択した取引を復元').onclick();
+ assert.equal(b.exec('state.entries.length'),4);assert.equal(b.exec('dataRevision(state)'),206);
+ assert.equal(b.exec("state.entries.some(e=>e.id==='not-selected')"),false);
+ // Cancel and simulated storage failure keep the existing state and revision.
+ b.exec('showMissingEntryBackup(full155)');
+ const failed=b.exec('document.body.children.at(-1)');failed.querySelectorAll('input')[0].checked=true;
+ const save=failed.querySelectorAll('button').find(x=>x.textContent==='選択した取引を復元');
+ b.exec('confirm=()=>false');save.onclick();assert.equal(b.exec('dataRevision(state)'),206);
+ b.exec("confirm=()=>true;localStorage.setItem=()=>{throw Error('quota')}");save.onclick();
+ assert.equal(b.exec('state.entries.length'),4);assert.equal(b.exec('dataRevision(state)'),206);
+ assert.equal(failed.open,true);
+ console.log('PASS v155: ordinary backup preview, current ID preservation, independent cash-only recovery, duplicate/link holds, explicit selected rows, original categories/items, per-ID settings, one P increment, replay and stale preview guard');
+}
