@@ -1472,6 +1472,30 @@ const dynamic113=run(`(()=>{const p=supportFromItems({date:'2026-12-08',actualCa
 assert.equal(dynamic113.plan.total,15200);assert.equal(dynamic113.plan.actual,0);assert.equal(dynamic113.plan.actualCount,1);
 assert.deepEqual(require("../app/src/main/assets/ledger-projection-audit.js").inspectCompact(dynamic113).failures,[]);
 assert.equal(dynamic113.expense,1500);
+
+// v160: equal amounts in distinct support categories must not hide a lost
+// category, nor may the aggregate disagree with the derived cash period.
+const support160=run(`(()=>{const pack={version:1,opening:10000,entries:[
+ {id:'cash160',date:'2026-12-08',kind:'expense',category:'食料品',memo:'合成支出',amount:300},
+ {id:'income160',date:'2026-12-08',kind:'income',category:'給与',memo:'合成収入',amount:100},
+ {id:'online160',date:'2026-12-08',kind:'expense',category:'食料品',memo:'電子決済',amount:900,payment:'PayPay'}
+ ],bankAccounts:[],bankEntries:[],supportPlans:[supportFromItems({date:'2026-12-08',endDate:'2026-12-21'},[{category:'生活費',amount:14000},{category:'交通費',amount:500},{category:'日用品',amount:500}])]};
+ const snapshot=JSON.stringify(pack),report=statementRange(pack,'2026-12-08','2026-12-10');if(JSON.stringify(pack)!==snapshot)throw Error('state mutated');return report})()`);
+assert.deepEqual(audit159.inspectCompact(support160).failures,[]);
+assert.equal(support160.plan.actual,-200);
+const supportTamper160=(edit,message)=>{const report=JSON.parse(JSON.stringify(support160));edit(report);assert(audit159.inspectCompact(report).failures.some(x=>x.includes(message)),message)};
+supportTamper160(r=>r.plan.items[2].category=r.plan.items[1].category,'支援予定の科目別内訳の差異');
+supportTamper160(r=>{r.plan.rows[0].actualCashNet=-300;r.plan.actual=-300;r.monthlyComparison[0].actual=-300},'支援期間と実際の収支の差異');
+supportTamper160(r=>{delete r.plan.rows[0].actualCashNet;r.plan.actual=0;r.plan.actualCount=0;r.monthlyComparison[0].actual=0;r.monthlyComparison[0].actualCount=0},'支援期間と実際の収支の差異');
+supportTamper160(r=>r.plan.rows[0].supportPeriod.income=101,'支援期間と実際の収支の差異');
+supportTamper160(r=>delete r.plan.rows[0].supportPeriod,'支援期間の形式');
+supportTamper160(r=>r.plan.rows[0].supportPeriod.through='2026-12-11','支援期間の対象日付');
+supportTamper160(r=>r.plan.rows[0].supportPeriod.days=5,'支援期間の日数');
+supportTamper160(r=>delete r.plan.actualCount,'支援期間の形式');
+const oldSupport160=JSON.parse(JSON.stringify(support160));delete oldSupport160.supportPeriodVersion;delete oldSupport160.plan.rows[0].supportPeriod;assert.deepEqual(audit159.inspectCompact(oldSupport160).failures,[]);
+const supportSnapshot160=JSON.stringify(support160);audit159.inspectCompact(support160);assert.equal(JSON.stringify(support160),supportSnapshot160);
+console.log('PASS: v160 support item identity, derived cash period, date cutoff, electronic exclusion, missing actual detection, no mutation');
+
 // v114: signed ratio uses registered actual / configured living costs, never guesses a missing actual.
 assert.equal(run("supportRatioText({life:14000,actual:11200,actualCount:1})"),'0.0%');
 assert.equal(run("supportRatioText({life:14000,actual:-11200,actualCount:1})"),'80.0%');

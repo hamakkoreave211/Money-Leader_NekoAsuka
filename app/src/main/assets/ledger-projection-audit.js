@@ -108,16 +108,34 @@ function inspectCompact(report){
  });
  check('月別実績・生活費予定',()=>{
   const first=month(report.month),last=month(report.endMonth),rows=report.monthlyComparison,p=report.plan;
+  const periodAudit=report.supportPeriodVersion===1;
+  expect(report.supportPeriodVersion===undefined||periodAudit,'支援期間の形式');
+  if(periodAudit)expect(Array.isArray(p.items)&&Number.isSafeInteger(p.actual)&&Number.isSafeInteger(p.actualCount)&&p.actualCount>=0,'支援期間の形式');
+  const signed=n=>{expect(Number.isSafeInteger(n),'収支金額不正');return n};
+  const dates=new Set();
   expect(last>=first&&last-first<12&&rows.length===last-first+1,'対象期間不一致');
   if(report.fromDate!==undefined||report.toDate!==undefined)expect(date(report.fromDate)<=date(report.toDate)&&report.fromDate.startsWith(report.month+'-')&&report.toDate.startsWith(report.endMonth+'-'),'指定日付不一致');
   const scheduled=new Map();for(const r of p.rows){const m=month(date(r.date).slice(0,7));expect(m>=first&&m<=last&&(!report.fromDate||r.date>=report.fromDate&&r.date<=report.toDate),'支援予定の対象期間不一致');
    if(r.items!==undefined){expect(Array.isArray(r.items)&&r.items.every(x=>typeof x.category==='string'&&x.category.trim()));expect(sum(r.items)===r.total&&sum(r.items.filter(x=>x.category==='生活費'))===r.life&&sum(r.items.filter(x=>x.category==='散髪代'))===r.hair)}else expect(add(r.life,r.hair)===r.total);
-   const v=scheduled.get(m)||{life:0,count:0,actual:0,actualCount:0};if(r.actualCashNet!==undefined){expect(Number.isSafeInteger(r.actualCashNet));v.actual+=r.actualCashNet;v.actualCount++}scheduled.set(m,{...v,life:add(v.life,r.life),count:add(v.count,1)})}
-  rows.forEach((r,i)=>{const v=scheduled.get(first+i)||{life:0,count:0,actual:0,actualCount:0};expect(month(r.month)===first+i&&r.net===positive(r.income)-positive(r.expense)&&r.life===v.life&&r.count===v.count);if(r.actualCount!==undefined)expect(r.actualCount===v.actualCount&&r.actual===v.actual)});
+   if(periodAudit){
+    const q=r.supportPeriod;
+    expect(q&&typeof q==='object'&&q.start===r.date&&!dates.has(r.date),'支援期間の形式');dates.add(r.date);
+    expect(q.end===null||date(q.end)>=r.date,'支援期間の対象日付');
+    if(r.endDate!==undefined)expect(q.end===r.endDate,'支援期間の対象日付');
+    expect(q.days===(q.end===null?null:(Date.parse(q.end)-Date.parse(r.date))/86400000+1),'支援期間の日数');
+    if(q.through===null)expect(q.actual===undefined&&q.income===undefined&&q.expense===undefined&&r.actualCashNet===undefined,'支援期間と実際の収支の差異');
+    else{
+     expect(date(q.through)>=r.date&&(q.end===null||q.through<=q.end)&&month(q.through.slice(0,7))<=last&&(!report.toDate||q.through<=report.toDate),'支援期間の対象日付');
+     expect(signed(q.actual)===positive(q.income)-positive(q.expense)&&r.actualCashNet===q.actual,'支援期間と実際の収支の差異');
+    }
+   }
+   const v=scheduled.get(m)||{life:0,count:0,actual:0,actualCount:0};if(r.actualCashNet!==undefined){v.actual=signed(v.actual+signed(r.actualCashNet));v.actualCount++}scheduled.set(m,{...v,life:add(v.life,r.life),count:add(v.count,1)})}
+  if(periodAudit){const ordered=[...p.rows].sort((a,b)=>a.date.localeCompare(b.date));for(let i=1;i<ordered.length;i++)expect(ordered[i-1].supportPeriod.end!==null&&ordered[i-1].supportPeriod.end<ordered[i].date,'支援期間の重複')}
+  rows.forEach((r,i)=>{const v=scheduled.get(first+i)||{life:0,count:0,actual:0,actualCount:0};expect(month(r.month)===first+i&&r.net===positive(r.income)-positive(r.expense)&&r.life===v.life&&r.count===v.count);if(periodAudit||r.actualCount!==undefined)expect(r.actualCount===v.actualCount&&r.actual===v.actual)});
   expect(sum(rows,'income')===report.income&&sum(rows,'expense')===report.expense&&sum(rows,'life')===p.life&&sum(rows,'count')===p.count);
   expect(sum(p.rows,'life')===p.life&&sum(p.rows,'hair')===p.hair&&sum(p.rows,'total')===p.total&&p.rows.length===p.count);
-  if(p.items!==undefined){expect(sum(p.items)===p.total);const by=new Map();for(const r of p.rows)for(const x of (r.items??[{category:'生活費',amount:r.life},{category:'散髪代',amount:r.hair}]))by.set(x.category,add(by.get(x.category)||0,x.amount));expect(p.items.length===by.size&&p.items.every(x=>by.get(x.category)===x.amount))}else expect(add(p.life,p.hair)===p.total);
-  if(p.actualCount!==undefined)expect(p.actualCount===sum(rows,'actualCount')&&p.actual===rows.reduce((n,r)=>n+r.actual,0));
+  if(p.items!==undefined){expect(sum(p.items)===p.total);const by=new Map();for(const r of p.rows)for(const x of (r.items??[{category:'生活費',amount:r.life},{category:'散髪代',amount:r.hair}]))by.set(x.category,add(by.get(x.category)||0,x.amount));expect(p.items.length===by.size&&new Set(p.items.map(x=>x.category)).size===by.size&&p.items.every(x=>by.get(x.category)===x.amount),'支援予定の科目別内訳の差異')}else expect(add(p.life,p.hair)===p.total);
+  if(periodAudit||p.actualCount!==undefined)expect(p.actualCount===sum(rows,'actualCount')&&p.actual===rows.reduce((n,r)=>signed(n+signed(r.actual)),0));
  });
  check('預金残高',()=>{
   expect([2,4].includes(report.books.filter(b=>b.title!==CATEGORY_BOOK).length)&&report.books[0].title==='預金残高','帳票構成');
