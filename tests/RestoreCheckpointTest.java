@@ -18,7 +18,8 @@ public final class RestoreCheckpointTest {
             RestoreCheckpoint.save(d,"raw","\uFEFF壊れた原本");require("\uFEFF壊れた原本".equals(RestoreCheckpoint.read(d,"raw")));require(a.equals(RestoreCheckpoint.read(d,"valid")));
             fails(()->RestoreCheckpoint.save(d,"valid",""));fails(()->RestoreCheckpoint.save(d,"invalid",b));
             fails(()->RestoreCheckpoint.save(d,"valid","x".repeat(BackupIntegrity.MAX_BYTES+1)));require(a.equals(RestoreCheckpoint.read(d,"valid")));
-            RestoreCheckpoint.save(d,"valid",b);require(b.equals(RestoreCheckpoint.read(d,"valid")));
+            RestoreCheckpoint.save(d,"alternate",a);require(a.equals(RestoreCheckpoint.read(d,"alternate")));
+            RestoreCheckpoint.save(d,"valid",b);require(b.equals(RestoreCheckpoint.read(d,"valid")));require(a.equals(RestoreCheckpoint.read(d,"alternate")));
             Path p=dir.resolve("restore-checkpoint-valid.bin");
             byte[] bytes=Files.readAllBytes(p);bytes[bytes.length-2]^=1;Files.write(p,bytes);
             fails(()->RestoreCheckpoint.read(d,"valid"));require("\uFEFF壊れた原本".equals(RestoreCheckpoint.read(d,"raw")));

@@ -11,7 +11,7 @@ final class RestoreCheckpoint {
     private static final byte[] MAGIC={'A','L','R','1'};
     private RestoreCheckpoint(){}
     private static File target(File dir,String kind) throws IOException {
-        if(!"valid".equals(kind)&&!"raw".equals(kind))throw new IOException("checkpoint kind");
+        if(!"valid".equals(kind)&&!"alternate".equals(kind)&&!"raw".equals(kind))throw new IOException("checkpoint kind");
         return new File(dir,"restore-checkpoint-"+kind+".bin");
     }
     private static byte[] hash(byte[] data) throws IOException {

@@ -266,7 +266,7 @@ public final class LedgerActivity extends Activity {
                 case "restoreCheckpointExport":
                     JSONObject checkpointExport=msg.optJSONObject("data");
                     if(checkpointExport==null||!(checkpointExport.opt("raw") instanceof String)||!validCheckpointKind(checkpointExport.optString("kind"))){error(reply,id,"退避データの形式が不正です。");break;}
-                    startBackup(id,checkpointExport.optString("raw"),reply,"valid".equals(checkpointExport.optString("kind"))?"Aurelia Ledger【復元前退避】.json":"Aurelia Ledger【読込不能原本】.json");break;
+                    startBackup(id,checkpointExport.optString("raw"),reply,"raw".equals(checkpointExport.optString("kind"))?"Aurelia Ledger【読込不能原本】.json":"alternate".equals(checkpointExport.optString("kind"))?"Aurelia Ledger【退避復元前】.json":"Aurelia Ledger【復元前退避】.json");break;
                 case "pdf": startPdf(id,msg.optString("data"),reply);break;
                 case "openPdf": startOpenPdf(id,reply,false);break;
                 case "printPdf": startOpenPdf(id,reply,true);break;
@@ -389,7 +389,7 @@ public final class LedgerActivity extends Activity {
             },"ledger-paypay-rust-preview").start();
         }catch(RuntimeException e){writing=false;error(reply,id,"照合を開始できませんでした。");}
     }
-    private static boolean validCheckpointKind(String kind){return "valid".equals(kind)||"raw".equals(kind);}
+    private static boolean validCheckpointKind(String kind){return "valid".equals(kind)||"alternate".equals(kind)||"raw".equals(kind);}
     private void runRestoreCheckpoint(String id,String type,JSONObject data,JavaScriptReplyProxy reply){
         boolean save="restoreCheckpointSave".equals(type);
         if(busy()||data==null||!validCheckpointKind(data.optString("kind"))||

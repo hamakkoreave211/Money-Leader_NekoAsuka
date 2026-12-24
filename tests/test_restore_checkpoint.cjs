@@ -39,6 +39,13 @@ function boot(raw=JSON.stringify(current),native=null,protectedState=false){
  a=boot(JSON.stringify(current),{available:()=>true,restoreCheckpointSave:()=>new Promise(r=>resolve=r)});
  const pending=a.run('restoreWithCheckpoint(backup)');a.ctx.state={...current,opening:900};a.storage.set(KEY,JSON.stringify(a.ctx.state));resolve(true);
  await assert.rejects(pending,/帳簿が変更/);assert(!a.calls.length);assert.equal(JSON.parse(a.storage.get(KEY)).opening,900);
+ // A checkpoint is the target of a restore; it must survive failure or interruption.
+ a=boot();a.storage.set(CP+'valid',JSON.stringify(backup));a.ctx.restorePreservingLogos=()=>false;
+ assert.equal(a.run("restoreWithCheckpoint(backup,'valid')"),false);assert.equal(a.storage.get(CP+'valid'),JSON.stringify(backup));assert.equal(a.storage.get(CP+'alternate'),JSON.stringify(current));
+ a.ctx.restorePreservingLogos=()=>false;
+ assert.equal(a.run("restoreWithCheckpoint(backup,'alternate')"),false);assert.equal(a.storage.get(CP+'alternate'),JSON.stringify(current));
+ writes=[];a=boot(JSON.stringify(current),{available:()=>true,restoreCheckpointSave:async(k,v)=>{writes.push([k,v]);return true}});
+ a.ctx.restorePreservingLogos=()=>false;assert.equal(await a.run("restoreWithCheckpoint(backup,'valid')"),false);assert.deepEqual(writes,[['alternate',JSON.stringify(current)]]);
  // UI action releases busy state after native failure, never calls the restore.
  a=boot(JSON.stringify(current),{available:()=>true,restoreCheckpointSave:async()=>false});
  await a.run('restoreAction(backup)');assert.equal(a.ctx.nativeBackupBusy,false);assert(!a.calls.length);assert.match(a.messages.at(-1),/確認できません/);
