@@ -55,7 +55,7 @@ function bootStored141(raw){
  const grouped={...s,entries:[{...proof,items:[{name:'品物A／品物B',amount:753,category:'その他'}]}]};
  const g=bootStored141(JSON.stringify(grouped));g.context.packet=packet;
  const held=await g.exec('prepareAutoItemEvidence(state,packet,packet.streamId)');
- assert.equal(held.status,'unchanged');assert.equal(held.held,1);assert.deepEqual(g.writes,[]);
+ assert.equal(held.status,'ready');assert.equal(held.held,1);assert.equal(held.count,0);assert.equal(held.next.itemEvidenceHistory.revision,1);assert.deepEqual(g.writes,[]);
  g.exec('state={...state,ledgerTextOverrides:[],ledgerCellLogos:[]}');
  const groupPlan=await g.exec('prepareAutoItemEvidence(state,packet,packet.streamId)');
  assert.equal(groupPlan.count,1);assert.deepEqual(Array.from(groupPlan.next.entries[0].items.map(x=>x.category)),['その他','その他']);
@@ -67,6 +67,48 @@ function bootStored141(raw){
  const completePlan=await complete.exec('prepareAutoItemEvidence(state,packet,packet.streamId)');
  assert.equal(completePlan.count,0);assert.equal(completePlan.status,'ready');
  assert.equal(JSON.stringify(completePlan.next.entries),JSON.stringify([proof]));
+ // v152: a newer valid envelope is recorded even when its entries have not
+ // arrived yet. No transaction or P change, no receipt for unmatched IDs.
+ const missing=bootStored141(JSON.stringify({...s,entries:[]}));
+ const v2={...packet,revision:2};missing.context.packet=v2;
+ missing.context.window.ledgerFiles={available:()=>true,itemEvidenceStatus:async()=>({linked:true,streamId:packet.streamId,backgroundScheduled:true,backgroundRevision:2,backgroundResult:'new_candidate',backgroundRead:Date.now(),backgroundAttempt:Date.now()}),itemEvidenceRead:async()=>({linked:true,streamId:packet.streamId,raw:JSON.stringify(v2)})};
+ await missing.exec('pollItemEvidence(true)');
+ assert.equal(missing.exec('dataP(state)'),'P205');
+ assert.equal(missing.exec('state.entries.length'),0);
+ assert.equal(missing.exec('state.itemEvidenceHistory.revision'),2);
+ assert.equal(missing.exec('state.itemEvidenceHistory.receipts.length'),0);
+ assert.match(missing.cells.get('itemEvidenceStatus').textContent,/到着待ち 1件/);
+ assert.match(missing.cells.get('itemEvidenceBackground').textContent,/読取番号 2/);
+ const waiting=bootStored141(missing.persist.get('neko_money_master_v1'));
+ waiting.context.packet=packet;waiting.context.newest=v2;waiting.context.existing=existing;
+ assert.equal((await waiting.exec('prepareAutoItemEvidence(state,packet,packet.streamId)')).status,'held');
+ waiting.context.changed={...v2,entries:[]};
+ assert.equal((await waiting.exec('prepareAutoItemEvidence(state,changed,packet.streamId)')).status,'held');
+ waiting.exec('state={...state,entries:[existing]}');
+ const arrived=await waiting.exec('prepareAutoItemEvidence(state,newest,newest.streamId)');
+ assert.equal(arrived.status,'ready');assert.equal(arrived.count,1);assert.equal(arrived.next.entries[0].amount,753);
+ assert.equal(arrived.next.entries[0].items[1].amount,350);
+ // Empty envelopes also advance the revision, with no duplicate writes.
+ waiting.context.empty={...packet,revision:3,entries:[]};
+ const empty=await waiting.exec('prepareAutoItemEvidence(state,empty,empty.streamId)');
+ assert.equal(empty.status,'ready');assert.equal(empty.count,0);assert.equal(empty.next.itemEvidenceHistory.revision,3);
+ waiting.context.emptyState=empty.next;
+ assert.equal((await waiting.exec('prepareAutoItemEvidence(emptyState,empty,empty.streamId)')).status,'unchanged');
+ assert.equal((await waiting.exec('prepareAutoItemEvidence(emptyState,newest,newest.streamId)')).status,'held');
+ // Background data is merely an observation and must never be parsed as a
+ // financial posting; only the previously tested foreground path may commit.
+ const javaDir=path.join(__dirname,'../app/src/main/java/jp/neko/moneyocr');
+ const native=fs.readFileSync(path.join(javaDir,'ItemEvidenceLink.java'),'utf8');
+ const service=fs.readFileSync(path.join(javaDir,'ItemEvidenceProbeJobService.java'),'utf8');
+ const scheduler=fs.readFileSync(path.join(javaDir,'ItemEvidenceScheduler.java'),'utf8');
+ assert.match(native,/active.getAsBoolean\(\).*current\(c,uri,id,token\)/);
+ assert.match(native,/AutoDeltaProbePolicy.compare/);
+ assert.match(native,/ItemEvidenceScheduler.ensure\(c\)/);
+ assert.match(service,/extends AutoDeltaProbeJobService/);
+ assert.match(service,/ItemEvidenceLink.probe\(this,active\)/);
+ assert.match(scheduler,/JOB_ID=73106/);
+ const manifest=fs.readFileSync(path.join(__dirname,'../app/src/main/AndroidManifest.xml'),'utf8');
+ assert.match(manifest,/name="\.ItemEvidenceProbeJobService" android:exported="true"\s+android:permission="android.permission.BIND_JOB_SERVICE"/);
  // A concurrent edit during the asynchronous read prevents the save.
  const race=bootStored141(JSON.stringify(s));race.context.packet=packet;
  let finish,started;const reading=new Promise(resolve=>started=resolve);
@@ -76,5 +118,5 @@ function bootStored141(raw){
  finish({linked:true,streamId:packet.streamId,raw:JSON.stringify(packet)});await job;
  assert.deepEqual(race.writes,[]);assert.equal(race.exec('state.entries[0].memo'),'編集中');
  assert.match(race.cells.get('itemEvidenceStatus').textContent,/変更/);
- console.log('PASS: auto item evidence exact identity, per-item manual categories/text/logo, group manual edit hold, no new transactions, exact totals, commit once, P once, restart, replay, revision conflict and concurrent edit guard');
+ console.log('PASS: auto item evidence exact identity, per-item manual categories/text/logo, group manual edit hold, no new transactions, exact totals, commit once, P once, restart, replay, revision conflict, empty/pending high-water, late arrival, read-only background reservation and concurrent edit guard');
 })().catch(e=>{console.error(e);process.exitCode=1});

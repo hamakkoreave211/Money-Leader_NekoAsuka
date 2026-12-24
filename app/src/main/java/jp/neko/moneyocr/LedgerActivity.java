@@ -134,6 +134,7 @@ public final class LedgerActivity extends Activity {
         AutoSyncCoordinator.ensureScheduled(this);
         ChatSyncScheduler.ensure(this);
         AutoDeltaScheduler.ensure(this);
+        ItemEvidenceScheduler.ensure(this);
         AutoSyncCoordinator.checkNotification(this,false);
         GmailConnector.schedule(this);GmailConnector.silent(this,false,null);
     }

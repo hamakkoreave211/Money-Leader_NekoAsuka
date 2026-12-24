@@ -74,8 +74,8 @@ const reply=(id,overrides={})=>native.onmessage({data:JSON.stringify({id,...stat
  assert.match(manifest,/name="\.ChatSyncJobService" android:exported="true"\s+android:permission="android.permission.BIND_JOB_SERVICE"/);
  const deltaJobs=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/AutoDeltaScheduler.java','utf8'),deltaService=fs.readFileSync('app/src/main/java/jp/neko/moneyocr/AutoDeltaProbeJobService.java','utf8');
  assert.match(deltaJobs,/setPeriodic\(AutoDeltaProbePolicy.INTERVAL_MILLIS\).setPersisted\(true\)/);
- assert.match(deltaJobs,/setBackoffCriteria/);assert.match(deltaJobs,/!AutoDeltaLink.linked\(c\)/);
- assert.match(deltaService,/AutoDeltaLink.probe\(this,run.active::get\)/);assert.match(deltaService,/run.active.set\(false\)/);
+ assert.match(deltaJobs,/setBackoffCriteria/);assert.match(deltaJobs,/AutoDeltaLink.linked\(c\)/);assert.match(deltaJobs,/if\(!linked.getAsBoolean\(\)\)\{s.cancel\(jobId\)/);
+ assert.match(deltaService,/AutoDeltaLink.probe\(this,active\)/);assert.match(deltaService,/retry=probe\(run.active::get\)/);assert.match(deltaService,/run.active.set\(false\)/);
  assert.match(autoJava,/token==generation/);assert.match(autoJava,/!active.getAsBoolean\(\)\|\|!current/);
  assert.doesNotMatch(deltaService,/WebView|openOutputStream|commit\(plan|startActivity/);
  assert.match(manifest,/name="\.AutoDeltaProbeJobService" android:exported="true"\s+android:permission="android.permission.BIND_JOB_SERVICE"/);

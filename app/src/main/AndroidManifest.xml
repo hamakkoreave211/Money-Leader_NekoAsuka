@@ -33,6 +33,8 @@
             android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service android:name=".AutoDeltaProbeJobService" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <service android:name=".ItemEvidenceProbeJobService" android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service android:name=".LedgerSyncJobService" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service android:name=".GmailSyncJobService" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>

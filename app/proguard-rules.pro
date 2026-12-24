@@ -6,3 +6,7 @@
 
 # JNI names must remain stable in minified release builds.
 -keep class jp.neko.moneyocr.LedgerNative { native <methods>; }
+
+# Persisted JobScheduler components must keep their class names across upgrades.
+-keepnames class jp.neko.moneyocr.AutoDeltaProbeJobService
+-keepnames class jp.neko.moneyocr.ItemEvidenceProbeJobService

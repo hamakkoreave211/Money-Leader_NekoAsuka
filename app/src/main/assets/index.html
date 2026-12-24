@@ -906,7 +906,7 @@ dialog select,dialog option,dialog input,dialog textarea,#report .statement-lege
 <div class="import-divider"><p id="autoDeltaStatus" class="muted" role="status">未接続</p><p id="autoDeltaLastCheck" class="muted"></p><p id="autoDeltaBackground" class="muted" role="status"></p>
 <details><summary>連携設定・差分ファイル</summary><div class="import-actions"><button id="autoDeltaConnect" type="button">連携ファイルを選択</button><button id="autoDeltaRun" type="button" disabled>今すぐ反映確認</button></div><div class="import-actions"><button id="autoDeltaDisconnect" type="button" disabled>自動反映を停止</button><button id="autoDeltaBasis" type="button">照合基準</button></div><textarea id="autoDeltaBasisText" readonly hidden aria-label="照合基準"></textarea><button id="chooseDelta" type="button">差分JSONを選択</button><input id="deltaFile" type="file" accept=".json,application/json" hidden><details><summary>登録先口座ID</summary><div id="deltaAccounts"></div></details><details><summary>接続テスト</summary><p id="chatSyncStatus" class="muted" role="status">要確認</p><div class="import-actions"><button id="chatSyncConnect" type="button">確認用ファイル</button><button id="chatSyncCheck" type="button">接続確認</button><button id="chatSyncDisconnect" type="button">解除</button></div><label class="row"><input id="chatSyncDaily" type="checkbox" disabled>1日1回の接続確認</label><p id="chatSyncBackground" class="muted" role="status"></p><button id="chatSyncTest" type="button" disabled>バックグラウンド確認</button></details></details>
 <div id="deltaPreview" aria-live="polite"></div></div>
-<div class="import-divider"><h3>商品別金額の自動補完</h3><p id="itemEvidenceStatus" class="muted" role="status">未接続</p><div class="import-actions"><button id="itemEvidenceConnect" type="button">補完ファイルを接続</button><button id="itemEvidenceRun" type="button" disabled>今すぐ照合</button><button id="itemEvidenceDisconnect" type="button" disabled>解除</button></div><p class="muted">非公開の補完専用JSONを一度選択すると起動時に照合します。確定済みの金額・編集内容は優先し、支払総額を変えません。</p></div>
+<div class="import-divider"><h3>商品別金額の自動補完</h3><p id="itemEvidenceStatus" class="muted" role="status">未接続</p><p id="itemEvidenceBackground" class="muted">定期補完読取：停止</p><div class="import-actions"><button id="itemEvidenceConnect" type="button">補完ファイルを接続</button><button id="itemEvidenceRun" type="button" disabled>今すぐ照合</button><button id="itemEvidenceDisconnect" type="button" disabled>解除</button></div><p class="muted">非公開の補完専用JSONを一度選択すると起動時に照合します。確定済みの金額・編集内容は優先し、支払総額を変えません。</p></div>
 <div id="serviceRustPanel" hidden><h3>保存済み明細の照合</h3><select id="serviceRustSource" hidden aria-label="照合サービス"><option>Amazon</option><option>Paidy</option><option>Uber Eats</option><option>メルペイ</option><option>Google Play</option></select><label for="serviceRustMonth">対象月</label><input type="month" id="serviceRustMonth"><button id="serviceRustRun" type="button">保存済み明細を照合</button><div id="serviceRustResult" role="status"></div></div>
 <div hidden><p id="reconcileCoreStatus" role="status"></p><button id="reconcileCoreTest" type="button">内部検査</button></div>
 </section>
@@ -2049,8 +2049,9 @@ function itemEvidencePlan(s,packet,auto=false,receipts=new Set()){
  if(!packet||!Array.isArray(packet.entries)||packet.entries.length>50000)throw Error('商品別明細の照合ファイルを確認してください。');
  const candidates=new Map(),duplicate=new Set(),candidateIds=new Set();
  for(const e of packet.entries){if(!e||typeof e.id!=='string'||e.kind!=='expense'||!itemEvidenceComplete(e))continue;const key=itemEvidenceIdentity(e);candidateIds.add(e.id);if(candidates.has(key))duplicate.add(key);else candidates.set(key,e)}
- const updates=new Map(),handled=[],held=[];
+ const updates=new Map(),handled=[],held=[],present=new Set();
  for(const e of s.entries){
+  present.add(e.id);
   const key=itemEvidenceIdentity(e),proof=candidates.get(key);if(receipts.has(e.id))continue;
   if(!proof||duplicate.has(key)||e.itemRowsManuallyEdited||e.kind!=='expense'||e.transfer||e.transferId||e.flowExcluded||excludedFlow(e.category)||e.walletMode==='cash-charge'){if(auto&&candidateIds.has(e.id))held.push(e.id);continue;}
   const current=e.items||[],known=proof.items;
@@ -2063,7 +2064,7 @@ function itemEvidencePlan(s,packet,auto=false,receipts=new Set()){
    :{name:ordered?current[i].name:x.name,amount:x.amount,category:ordered?(current[i].category||x.category||e.category):(x.category||e.category)});
   const next={...e,items};if(itemEvidenceComplete(next)){updates.set(e.id,next);handled.push(e.id)}
  }
- return {count:updates.size,handled,held,next:updates.size?{...s,entries:s.entries.map(e=>updates.get(e.id)||e)}:s}
+ return {count:updates.size,handled,held,missing:auto?[...candidateIds].filter(id=>!present.has(id)&&!receipts.has(id)).length:0,next:updates.size?{...s,entries:s.entries.map(e=>updates.get(e.id)||e)}:s}
 }
 async function prepareAutoItemEvidence(s,packet,binding){
  validateItemEvidencePacket(packet);
@@ -2076,9 +2077,14 @@ async function prepareAutoItemEvidence(s,packet,binding){
  if(receipts.size>20000)return hold('補完履歴の上限です。');
  // A complete current split is also protected by a receipt, so later manual
  // edits cannot be silently restored from the same old evidence.
- if(!plan.handled.length)return {status:'unchanged',next:s,count:0,held:plan.held.length};
+ // Observe even an empty or wholly pending valid revision. A newer file
+ // must not leave an older packet eligible after restart. Same revision and
+ // digest can still complete a newly arrived transaction; receipt IDs alone
+ // prevent replay of completed rows.
+ const pending={held:plan.held.length,missing:plan.missing};
+ if(!plan.handled.length&&prior?.revision===packet.revision)return {status:'unchanged',next:s,count:0,...pending};
  const next={...plan.next,itemEvidenceHistory:{streamId:binding,revision:packet.revision,packetHash:hash,receipts:[...receipts]}};
- return {status:'ready',next,count:plan.count,held:plan.held.length};
+ return {status:'ready',next,count:plan.count,...pending};
 }
 function openItemEvidenceImport(){
  const picker=el('input');picker.type='file';picker.accept='.json,application/json';picker.hidden=true;document.body.append(picker);
@@ -3827,9 +3833,15 @@ function itemEvidenceButtons(){
  $('itemEvidenceRun').disabled=itemEvidenceBusy||!itemEvidenceLinked;
  $('itemEvidenceDisconnect').disabled=itemEvidenceBusy||!itemEvidenceLinked;
 }
+function documentProbeText(v,title,linked){
+ const labels={not_checked:'未確認',checking:'確認中（中断時は次回確認）',invalid:'形式・接続先要確認',read_error:'読取失敗・再試行',older_candidate:'旧番号を検出',same_candidate:'同じファイル',changed_candidate:'同一番号のファイル内容変化・反映時検証',connection_seed:'配信待ち',new_candidate:'新しい差分候補'};
+ const time=x=>Number.isSafeInteger(x)&&x>0?new Date(x).toLocaleString('ja-JP'):'未実行';
+ return linked?title+'（約1時間・Androidの実行条件による）：'+(v.backgroundScheduled?'予約済み':'予約未確認')+' ／ 最終試行 '+time(v.backgroundAttempt)+' ／ '+(labels[v.backgroundResult]||'未確認')+' ／ 最終読取 '+time(v.backgroundRead)+(Number.isInteger(v.backgroundRevision)&&v.backgroundRevision>=0?' ／ 読取番号 '+v.backgroundRevision:'')+' ／ 帳簿反映は別途検証':title+'：停止';
+}
 function itemEvidenceLink(v){
  itemEvidenceLinked=v.linked===true;itemEvidenceStream=itemEvidenceLinked?v.streamId:'';
  if(!itemEvidenceLinked)itemEvidenceText('未接続：補完専用ファイルを選択');
+ const bg=$('itemEvidenceBackground');if(bg)updateReceiptText(bg,documentProbeText(v,'定期補完読取',itemEvidenceLinked));
  itemEvidenceButtons();
 }
 async function pollItemEvidence(force=false){
@@ -3851,14 +3863,14 @@ async function pollItemEvidence(force=false){
   if(plan.status==='held'){itemEvidenceText('要確認：'+plan.reason);return}
   if(plan.status==='ready'&&(!valid(plan.next)||archiveChanged(before,plan.next)||!commit(plan.next,false,plan.count>0))){itemEvidenceText('要確認：補完の保存に失敗。次回再試行します。');return}
   itemEvidenceLastRaw=got.raw;itemEvidenceLastState=state;
-  itemEvidenceText((plan.count?'自動補完完了：'+plan.count+'件 ／ '+dataP(state):'照合済み：新しい補完なし')+(plan.held?' ／ 編集・内訳相違のため保留 '+plan.held+'件':''));
+  itemEvidenceText((plan.count?'自動補完完了：'+plan.count+'件 ／ '+dataP(state):'照合済み：新しい補完なし')+(plan.held?' ／ 編集・内訳相違のため保留 '+plan.held+'件':'')+(plan.missing?' ／ 対応取引の到着待ち '+plan.missing+'件':''));
  }catch(e){itemEvidenceText('要確認：'+String(e?.message||e))}
  finally{itemEvidenceBusy=false;itemEvidenceButtons()}
 }
 $('itemEvidenceConnect').onclick=async()=>{
  if(itemEvidenceBusy||chatReviewBusy||!window.ledgerFiles?.itemEvidenceConnect)return;
  if(itemEvidenceBlocked()){itemEvidenceText(backupRestoreHold()?'復元後の全データバックアップ照合を先に完了してください。':'別の保存・編集処理が終了してから接続してください。');return}
- if(!confirm('本人の非公開の「Aurelia Ledger【商品別金額補完】.json」を選択し、起動時・定期的な読み取りと一致した未確定金額の補完を許可しますか？ 元の支払総額、確定済み明細、手動編集は優先します。'))return;
+ if(!confirm('本人の非公開の「Aurelia Ledger【商品別金額補完】.json」を選択し、起動時・定期的な読み取り（バックグラウンドでは更新確認のみ）と一致した未確定金額の補完を許可しますか？ 元の支払総額、確定済み明細、手動編集は優先します。'))return;
  itemEvidenceBusy=true;itemEvidenceEpoch++;itemEvidenceButtons();
  try{itemEvidenceLink(await window.ledgerFiles.itemEvidenceConnect());itemEvidenceText('接続済み：照合待ち');itemEvidenceLastRaw=null;itemEvidenceLastState=null}
  catch(e){itemEvidenceText(String(e?.message||e))}
@@ -3880,9 +3892,7 @@ function autoDeltaLinkStatus(v){
  autoDeltaLinkKnown=true;autoDeltaLinked=v.linked===true;autoDeltaStream=autoDeltaLinked?v.streamId:'';
  $('autoDeltaRun').disabled=!autoDeltaLinked||autoDeltaBusy;
  $('autoDeltaDisconnect').disabled=!autoDeltaLinked||autoDeltaBusy;
- const labels={not_checked:'未確認',checking:'確認中（中断時は次回確認）',invalid:'形式・接続先要確認',read_error:'読取失敗・再試行',older_candidate:'旧番号を検出',same_candidate:'同じファイル',changed_candidate:'同一番号のファイル内容変化・反映時検証',connection_seed:'配信待ち',new_candidate:'新しい差分候補'};
- const time=x=>Number.isSafeInteger(x)&&x>0?new Date(x).toLocaleString('ja-JP'):'未実行';
- const bg=$('autoDeltaBackground');if(bg)updateReceiptText(bg,autoDeltaLinked?'定期差分読取（約1時間・Androidの実行条件による）：'+(v.backgroundScheduled?'予約済み':'予約未確認')+' ／ 最終試行 '+time(v.backgroundAttempt)+' ／ '+(labels[v.backgroundResult]||'未確認')+' ／ 最終読取 '+time(v.backgroundRead)+(Number.isInteger(v.backgroundRevision)&&v.backgroundRevision>=0?' ／ 読取番号 '+v.backgroundRevision:'')+' ／ 帳簿反映は別途検証':'定期差分読取：停止');
+ const bg=$('autoDeltaBackground');if(bg)updateReceiptText(bg,documentProbeText(v,'定期差分読取',autoDeltaLinked));
 }
 function autoDeltaMessage(t,checked=false){$('autoDeltaStatus').textContent=reviewText(t);if(checked)$('autoDeltaLastCheck').textContent='最終確認 '+new Date().toLocaleTimeString('ja-JP');}
 async function refreshAutoDelta(){
