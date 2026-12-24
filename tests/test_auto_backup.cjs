@@ -22,7 +22,8 @@ assert.match(files,/autoBackupSync:data=>request\("autoBackupSync",data\)/);
 const start=page.indexOf('var autoBackupReady=false'),end=page.indexOf('let scopeChanging=false',start);
 assert(start>=0&&end>start);
 const source=page.slice(start,end);
-const storage=new Map(),elements=new Map(),calls=[],checks=[];
+const storage=new Map(),elements=new Map(),calls=[],checks=[],timers=new Map();
+let timerId=0;
 let revalidateResult="conflict";
 const el=id=>{if(!elements.has(id))elements.set(id,{disabled:false,textContent:''});return elements.get(id)};
 const state={version:1,opening:0,entries:[],dataRevision:201};
@@ -31,12 +32,20 @@ const api={available:()=>true,autoBackupStatus:async()=>({linked:true,result:'ve
 const ctx=vm.createContext({state,KEY:'state',valid:()=>true,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
  window:{ledgerFiles:api,addEventListener(){}},document:{hidden:false,querySelector:()=>null,addEventListener(){}},$:el,confirm:()=>true,
  nativeBackupBusy:false,itemEvidenceBusy:false,chatReviewBusy:false,autoDeltaBusy:false,receiptSyncRunning:false,recoveryRequired:false,statementBusy:false,statementReviewPending:false,deltaReviewPending:false,
- setTimeout:()=>1,clearTimeout(){},setInterval(){}});
+ setTimeout:fn=>{const id=++timerId;timers.set(id,fn);return id},clearTimeout:id=>timers.delete(id),setInterval(){}});
 (async()=>{
  vm.runInContext(source,ctx);
  storage.set('state',JSON.stringify(state));
+ assert.match(page,/id="autoBackupStatus"[^>]*>確認中…<\/span>/);
+ // An overlapping item-evidence read at startup must retry the status lookup, not the write tick.
+ ctx.itemEvidenceBusy=true;
  await vm.runInContext('refreshAutoBackup()',ctx);
+ assert.equal(calls.length,0);
+ assert.equal(timers.size,1);
+ ctx.itemEvidenceBusy=false;
+ const [id,retry]=[...timers.entries()][0];timers.delete(id);await retry();
  await new Promise(r=>setImmediate(r));
+ assert.match(el('autoBackupStatus').textContent,/保存先確認済み/);
  assert.equal(calls.length,1);
  await vm.runInContext('autoBackupTick()',ctx);assert.equal(calls.length,1);
  state.dataRevision++;await vm.runInContext('autoBackupTick()',ctx);assert.equal(calls.length,1,'uncommitted state must not sync');

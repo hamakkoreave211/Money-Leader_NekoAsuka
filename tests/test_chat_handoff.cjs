@@ -37,6 +37,8 @@ const reply=v=>native.onmessage({data:JSON.stringify({id:outgoing.id,...v})});
  assert.match(code,/https:\/\/chatgpt.com\//);
  assert.doesNotMatch(code,/getSharedPreferences|openInputStream|openOutputStream|evaluateJavascript|msg.opt|backupJson/);
  for(const word of ['2026年10月1日','読み取り専用','本人','二重計上','定期配信タスク','現金出納帳','預金出納帳','電子決済帳','購入履歴','総勘定元帳','収支計算書','完了と報告しない'])assert(brief.includes(word),word);
+ for(const obsolete of ["オオサカガス→水道光熱費", "KDDI→通信費（携帯代）", "APソフトバンク→通信費（WiFi代）", "摘要の部分一致の例だよ"])assert(!brief.includes(obsolete),obsolete);
+ assert(brief.includes("正式な勘定科目名と登録済みルールを各帳簿に反映"));
  assert.match(brief,/PACKAGE="com.openai.chatgpt"/);
  assert.match(fs.readFileSync(root+'AndroidManifest.xml','utf8'),/package android:name="com.openai.chatgpt"/);
  console.log('PASS: explicit ChatGPT handoff, fixed non-sensitive brief, validated result, no automatic completion or direct financial write');
