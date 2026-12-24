@@ -120,6 +120,7 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    const cashUiOriginal=state;const cashUiEntry={...logoTestEntry,payment:'Uber Eats',cashSettlement:true};state={...state,entries:state.entries.map(e=>e.id===cashUiEntry.id?cashUiEntry:e)};
    const cashUiState=JSON.stringify(state);
    openEdit(cashUiEntry);
+   check(!document.getElementById('store')&&!Array.from($('editor').querySelectorAll('label')).some(l=>l.textContent==='店舗名'),'redundant merchant input removed');
    const cashField=$('cashSettlementField'),cashCheck=$('cashSettlement'),cashLabel=cashField.querySelector('label'),cashText=cashLabel.querySelector('span');
    const cr=cashCheck.getBoundingClientRect(),lr=cashLabel.getBoundingClientRect(),tr=cashText.getBoundingClientRect();
    check(!cashField.hidden&&cashCheck.checked&&getComputedStyle(cashLabel).display==='flex','cash option visible, checked, horizontal flex');
@@ -134,15 +135,16 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(!!logoSelectEl&&[...logoSelectEl.options].some(o=>o.value==='Amazon')&&[...logoSelectEl.options].some(o=>o.value==='モノタロウ'),'transaction selector lists registered logos');
    logoSelectEl.value='Amazon';logoSelectEl.dispatchEvent(new Event('change'));state=applyTransactionLogos(state,logoTestEntry);$('editor').close();
    const logoBook=statementRange(state,'2026-12-01','2026-12-31').books.find(b=>b.title==='現金出納帳');
-   check(logoBook.rows.find(r=>r.editRef==='entry:logo-ui-test-116').categoryLogo==='Amazon','report projection uses selected logo');
+   check(logoBook.rows.find(r=>r.editRef==='entry:logo-ui-test-116').selectedCategoryLogo==='Amazon','report projection uses selected category logo');
    const logoTable=statementBookTable(logoBook);
-   check([...logoTable.querySelectorAll('.ledger-detail-artwork img')].some(i=>i.alt==='Amazon'),'selected logo in detail');
+   check(![...logoTable.querySelectorAll('.ledger-detail-artwork img')].some(i=>i.alt==='Amazon'),'category logo does not change detail mark');
    const target=[...logoTable.querySelectorAll('.category-text-selectable')].find(e=>e.querySelector('img[alt="Amazon"]')&&e.getAttribute('aria-label').includes('日用品'));
    check(!!target&&!!target.querySelector('img')&&!target.textContent.includes('日用品'),'selected category logo remains visible');
    check(categoryLogoContent('日用品','',null,'expense').textContent==='日用品','no-logo fallback retains category');
    check(categoryLogoContent('日用品','missing logo',null,'expense').textContent==='日用品','missing artwork fallback retains category');
    check(state.entries.find(e=>e.id===logoTestEntry.id).category==='日用品','stored category remains unchanged');
    target.click();
+   [...document.querySelector('dialog[open]').querySelectorAll('button')].find(b=>b.textContent==='勘定科目を変更').click();
    const rowLogoDialog=document.querySelector('dialog[open]');check(rowLogoDialog.querySelector('input[aria-label], input[type=text]').value==='日用品','category-cell opens text input');
    const catPicker=rowLogoDialog.querySelector('select[aria-label="登録済み勘定科目"]');check(catPicker.value==='日用品'&&[...catPicker.options].some(o=>o.value==='その他'),'registered category dropdown');
    catPicker.value='その他';catPicker.dispatchEvent(new Event('change'));check(rowLogoDialog.querySelector('input[type=text]').value==='その他','dropdown selection fills editor');
@@ -152,10 +154,10 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(detailDialog.querySelector('textarea').value.includes('工具'),'detail text has separate editor');
    [...detailDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
    target.parentElement.querySelector('.ledger-detail-artwork .merchant-plate').click();
-   detailDialog=document.querySelector('dialog[open]');check(!!detailDialog.querySelector('select[aria-label="変更範囲"]'),'artwork has separate scope selector');
+   detailDialog=document.querySelector('dialog[open]');check(!detailDialog.querySelector('select[aria-label="変更範囲"]')&&!!detailDialog.querySelector('select[aria-label="ロゴマーク"]'),'artwork has an individual cell-only selector');
    [...detailDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
    const electronicCategory=categoryEntryCell('Paidy','category-cell','','order:123-1234567-1234567','expense',true);
-   electronicCategory.click();const electronicDialog=document.querySelector('dialog[open]');
+   electronicCategory.click();[...document.querySelector('dialog[open]').querySelectorAll('button')].find(b=>b.textContent==='勘定科目を変更').click();const electronicDialog=document.querySelector('dialog[open]');
    check(!electronicDialog.querySelector('input[type=text]')&&[...electronicDialog.querySelector('select').options].some(o=>o.value==='その他'),'electronic category uses registered selection only');
    [...electronicDialog.querySelectorAll('button')].find(b=>b.textContent==='取消').click();
    check([...electronicDialog.querySelectorAll('select')].length===1,'electronic category remains selection-only');
@@ -181,10 +183,10 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    state={...state,entries:[a150,b150],ledgerCellLogos:[{ref:'entry:day-account-a',slot:'account:現金',brand:'PayPay'},{ref:'entry:day-account-b',slot:'account:現金',brand:'Amazon'}]};
    const table150=statementBookTable(statementRange(state,'2026-12','2026-12').books.find(b=>b.title==='現金出納帳')),lines150=[...table150.querySelectorAll('tr.entry-expense')];
    const shared150=lines150[0].querySelector('.account-cell');
-   check(lines150.length===2&&shared150.rowSpan===2&&!lines150[1].querySelector('.account-cell'),'same day/account merged regardless of separate logo settings');
-   check(shared150.querySelector('img[alt="PayPay"]')&&shared150.querySelector('img[alt="Amazon"]'),'both distinct account logos remain visible inside merged cell');
+   check(lines150.length===2&&shared150.rowSpan===1&&lines150[1].querySelector('.account-cell').rowSpan===1,'different account logos occupy different cells');
+   check(shared150.querySelector('img[alt="PayPay"]')&&lines150[1].querySelector('.account-cell img[alt="Amazon"]')&&!shared150.querySelector('img[alt="Amazon"]'),'distinct account logos are isolated');
    check(lines150.map(r=>r.cells[r.cells.length-1].textContent).join('|')==='¥101|¥202','independent expense amounts');
-   shared150.click();const pick150=document.querySelector('dialog[open]');check(pick150.textContent.includes('検証品A')&&pick150.textContent.includes('検証品B'),'merged account editor lets user choose original transaction');
+   shared150.click();const pick150=document.querySelector('dialog[open]');check(pick150.querySelector('select[aria-label="ロゴマーク"]').value==='PayPay','account cell opens its own logo');
    [...pick150.querySelectorAll('button')].find(b=>b.textContent==='取消').click();state=before150;
    // v151: same account and category merge only within the same flow color.
    const before151=state,aa151={id:'flow-a',date:'2026-12-22',kind:'expense',category:'食料品',memo:'食品A',amount:101},bb151={id:'flow-b',date:'2026-12-22',kind:'expense',category:'食料品',memo:'食品B',amount:102},cc151={id:'flow-c',date:'2026-12-22',kind:'income',category:'その他',memo:'収入A',amount:201};
@@ -198,13 +200,13 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
      {date:cc151.date,kind:'expense',excluded:true,values:['12月22日','現金','口座間振替','振替B','','¥300']}
    ];
    const rows151=[...statementBookTable({title:'現金出納帳',headers:h151,rows:dayAccountGroupRows(state,h151,rr151)}).querySelectorAll('tr')].slice(1);
-   check([0,2,4].every(i=>rows151[i].querySelector('.account-cell').rowSpan===2&&rows151[i].querySelector('.category-cell').rowSpan===2),'three separately merged account and category color groups');
-   check([1,3,5].every(i=>!rows151[i].querySelector('.account-cell')&&!rows151[i].querySelector('.category-cell')),'no repeated merged cells');
+   check([0,2,4].every(i=>rows151[i].querySelector('.account-cell').rowSpan===2)&&[2,4].every(i=>rows151[i].querySelector('.category-cell').rowSpan===2)&&[0,1].every(i=>rows151[i].querySelector('.category-cell').rowSpan===1),'only identical artwork and color groups merge');
+   check([1,3,5].every(i=>!rows151[i].querySelector('.account-cell'))&&[3,5].every(i=>!rows151[i].querySelector('.category-cell')),'no repeated merged cells');
    check(rows151[0].classList.contains('entry-expense')&&rows151[2].classList.contains('entry-income')&&rows151[4].classList.contains('entry-excluded')&&rows151[5].classList.contains('entry-excluded'),'all three original color classifications preserved');
    check(rows151.map(r=>r.cells[r.cells.length-1].textContent).join('|')==='¥101|¥102||||¥300','separate amounts unchanged');
    const cat151=rows151[0].querySelector('.category-cell');
-   check(cat151.querySelector('img[alt="PayPay"]')&&cat151.querySelector('img[alt="Amazon"]'),'distinct category logos stay visible');
-   cat151.click();const pick151=document.querySelector('dialog[open]');check(pick151.textContent.includes('食品A')&&pick151.textContent.includes('食品B'),'each original category remains editable');
+   check(cat151.querySelector('img[alt="PayPay"]')&&rows151[1].querySelector('.category-cell img[alt="Amazon"]')&&!cat151.querySelector('img[alt="Amazon"]'),'distinct category logos stay individual');
+   cat151.click();const pick151=document.querySelector('dialog[open]');check([...pick151.querySelectorAll('button')].some(b=>b.textContent==='ロゴマークを選択'),'each category cell opens its own editor');
    [...pick151.querySelectorAll('button')].find(b=>b.textContent==='取消').click();state=before151;
    const prev149=state,restored149={id:'restore-ui-149',date:'2026-12-19',kind:'expense',category:'趣味',memo:'模型（送料等込み・内訳未確認）',store:'ホビーセンターカトー',amount:2900,items:[{name:'模型（送料等込み・内訳未確認）',amount:2900}]};
    state={...state,entries:[restored149]};
@@ -226,8 +228,8 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
      const picker=$('transactionLogoFields').querySelector('select');
      check(!!picker&&[...picker.options].some(o=>o.value==='Amazon'),'all category types have logo picker');
      picker.value='Amazon';picker.dispatchEvent(new Event('change'));state=applyTransactionLogos(state,sample);$('editor').close();
-     check(categoryLogoBrands(state,kind,category).includes('Amazon'),'new selection adds category association');
-     check(categoryLogoFor(state,kind,category,'entry:'+sample.id)==='Amazon','new selection visible in ledger');
+     check(!categoryLogoBrands(state,kind,category).includes('Amazon'),'individual selection does not alter category-wide associations');
+     check(selectedCategoryArtwork(state,'entry:'+sample.id,kind,category)==='Amazon','new selection visible in its category cell');
      const bare=categoryEntryCell(category,'category-cell','', 'entry:'+sample.id,kind);
      check(bare.classList.contains('category-text-selectable'),'all category cells retain category editing access');
      check(state.entries.find(e=>e.id===sample.id).category===category,'category name retained');

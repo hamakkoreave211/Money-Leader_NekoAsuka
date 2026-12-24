@@ -120,7 +120,7 @@ final class ReportPdf {
         source.recycle();return result;
     }
     private final Map<String,String> logoCaptions=new HashMap<>();
-    private String captionRef="",captionSlot="";
+    private String captionRef="",captionSlot="",captionLegacySlot="";
     private static String captionKey(String ref,String slot,String name,String original){
         return new JSONArray().put(ref).put(slot).put(name).put(original).toString();
     }
@@ -134,7 +134,9 @@ final class ReportPdf {
     }
     private String captionFor(String name,String original){
         String fallback=logoCaptions.getOrDefault(captionKey("","",name,original),original);
-        return captionRef.isEmpty()?fallback:logoCaptions.getOrDefault(captionKey(captionRef,captionSlot,name,original),fallback);
+        if(captionRef.isEmpty())return fallback;
+        if(!captionLegacySlot.isEmpty())fallback=logoCaptions.getOrDefault(captionKey(captionRef,captionLegacySlot,name,original),fallback);
+        return logoCaptions.getOrDefault(captionKey(captionRef,captionSlot,name,original),fallback);
     }
     private void storeBadgeAt(Canvas c,String name,String branch,float x,float cy,float width){
         storeBadgeAt(c,name,branch,x,cy,width,LOGO_WIDTH,false);
@@ -672,6 +674,12 @@ final class ReportPdf {
     }
     private boolean detailArtwork(JSONObject row,String header){return header.equals("内訳")&&logos.containsKey(row.optString("detailLogo"));}
     private String detailCaptionSlot(JSONObject row){return row.optString("detailLogoSlot","内訳");}
+    private void setRowCaption(JSONObject row,String header,String value){
+        captionRef=row.optString("editRef","");
+        captionLegacySlot=categoryHeader(header)?"category:"+value:header.equals("内訳")?row.optString("detailLogoLegacySlot","内訳"):header;
+        captionSlot=categoryHeader(header)?row.optString("categoryLogoSlot",captionLegacySlot):header.equals("口座")?row.optString("accountLogoSlot","口座"):header.equals("内訳")?detailCaptionSlot(row):header;
+    }
+    private void resetRowCaption(){captionRef="";captionSlot="";captionLegacySlot="";}
     private float detailArtWidth(float width){return Math.min(LOGO_WIDTH,Math.max(24,width-2*CELL_PAD-PdfBadgeLayout.GUTTER));}
     private boolean detailInline(float width){return width>=LOGO_WIDTH+2*CELL_PAD+PdfBadgeLayout.GUTTER+65;}
     private float detailTextWidth(float width){return Math.max(10,width-2*CELL_PAD-(detailInline(width)?detailArtWidth(width)+PdfBadgeLayout.GUTTER+4:0));}
@@ -785,10 +793,10 @@ final class ReportPdf {
         return PdfBadgeLayout.tableHeight(!captionFor(name,branch).isEmpty());
     }
     private float rowCellHeight(JSONObject row,String header,String value,List<String> lines,String categoryLogo){
-        String oldRef=captionRef,oldSlot=captionSlot;
-        captionRef=row.optString("editRef","");captionSlot=categoryHeader(header)?"category:"+value:header;
+        String oldRef=captionRef,oldSlot=captionSlot,oldLegacy=captionLegacySlot;
+        setRowCaption(row,header,value);
         try{return cellContentHeight(header,value,lines,categoryLogo);}
-        finally{captionRef=oldRef;captionSlot=oldSlot;}
+        finally{captionRef=oldRef;captionSlot=oldSlot;captionLegacySlot=oldLegacy;}
     }
     private float cellContentHeight(String header,String value,List<String> lines,String categoryLogo){
         if(lines.isEmpty())return 0;
@@ -908,12 +916,12 @@ final class ReportPdf {
                 if(i>=span){
                     float h;
                     if(badge){
-                        captionRef=item.optString("editRef","");captionSlot=detailCaptionSlot(item);
-                        try{h=detailArtworkHeight(item,l,widths[i]);}finally{captionRef="";captionSlot="";}
-                    }else if(summaryArtwork(item,headers[i])){captionRef=item.optString("editRef","");captionSlot="category:"+vals.getString(i);try{h=summaryArtworkHeight(item,widths[i],l);}finally{captionRef="";captionSlot="";}
+                        setRowCaption(item,headers[i],vals.getString(i));
+                        try{h=detailArtworkHeight(item,l,widths[i]);}finally{resetRowCaption();}
+                    }else if(summaryArtwork(item,headers[i])){setRowCaption(item,headers[i],vals.getString(i));try{h=summaryArtworkHeight(item,widths[i],l);}finally{resetRowCaption();}
                     }else if(accountBadge){
-                        captionRef=item.optString("editRef","");captionSlot="口座";
-                        try{h=accountArtHeight(item,widths[i]);}finally{captionRef="";captionSlot="";}
+                        setRowCaption(item,headers[i],vals.getString(i));
+                        try{h=accountArtHeight(item,widths[i]);}finally{resetRowCaption();}
                     }else h=rowCellHeight(item,headers[i],vals.getString(i),l,null);
                     if(!item.has(groupKey(headers[i]))||badge||accountBadge||categoryBadge||cellHasBadge(headers[i],vals.getString(i),null))contentHeight=Math.max(contentHeight,h);
                     if(!item.has(groupKey(headers[i])))count=Math.max(count,lineCount);
@@ -978,10 +986,10 @@ final class ReportPdf {
                     if(!continuation){
                         int last=r+1;while(last<end&&sameGroup(row,meta.get(last),key))last++;
                         float cellBottom=ys[last-start];
-                        captionRef=row.optString("editRef","");captionSlot=categoryHeader(headers[i])?"category:"+vals.getString(i):headers[i];
+                        setRowCaption(row,headers[i],vals.getString(i));
                         try{
                             int color=bookColor(kind,headers[i],vals.getString(i),(row.optBoolean("excluded",false)||row.optBoolean("green",false)));
-                            if(detailArtwork(row,headers[i])){captionSlot=detailCaptionSlot(row);drawDetailArtwork(c,row,cells.get(r).get(i),x,top,widths[i],cellBottom-top,color);}
+                            if(detailArtwork(row,headers[i])){drawDetailArtwork(c,row,cells.get(r).get(i),x,top,widths[i],cellBottom-top,color);}
                             else if((headers[i].equals("口座")||categoryHeader(headers[i]))&&last>r+1){
                                 boolean cat=categoryHeader(headers[i]);
                                 // Same day/account is one cell even for different individually selected marks.
@@ -990,28 +998,28 @@ final class ReportPdf {
                                 boolean mixed=false;String flow=row.optString("accountGroupColor");
                                 for(int k=r;k<last;k++){
                                     JSONObject part=meta.get(k);String name=cat?categoryArtworkName(part):part.optString("accountLogo"),branch=cat?retailerBranch(name,name):part.optString("accountLogoBranch");
-                                    captionRef=part.optString("editRef","");captionSlot=cat?"category:"+vals.getString(i):"口座";
+                                    setRowCaption(part,headers[i],vals.getString(i));
                                     String identity=logos.containsKey(name)?name+"\n"+captionFor(name,branch):"";
                                     if(seen.add(identity))marks.add(k);
                                     if(!flow.equals(part.optString("accountGroupColor")))mixed=true;
                                 }
                                 if(marks.size()==1){
-                                    JSONObject part=meta.get(marks.get(0));captionRef=part.optString("editRef","");captionSlot=cat?"category:"+vals.getString(i):"口座";
+                                    JSONObject part=meta.get(marks.get(0));setRowCaption(part,headers[i],vals.getString(i));
                                     String name=cat?categoryArtworkName(part):part.optString("accountLogo"),branch=cat?retailerBranch(name,name):part.optString("accountLogoBranch");
                                     if(cat?summaryArtwork(part,headers[i]):accountArtwork(part,headers[i]))storeBadgeAt(c,name,branch,x+CELL_PAD,(top+cellBottom)/2,widths[i]-2*CELL_PAD);
                                     else drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],cellBottom-top,mixed?INK:color,null);
                                 }else{
-                                    for(int k:marks){JSONObject part=meta.get(k);captionRef=part.optString("editRef","");captionSlot=cat?"category:"+vals.getString(i):"口座";float partTop=ys[k-start],partBottom=ys[k-start+1];
+                                    for(int k:marks){JSONObject part=meta.get(k);setRowCaption(part,headers[i],vals.getString(i));float partTop=ys[k-start],partBottom=ys[k-start+1];
                                         String name=cat?categoryArtworkName(part):part.optString("accountLogo"),branch=cat?retailerBranch(name,name):part.optString("accountLogoBranch");
                                         if(cat?summaryArtwork(part,headers[i]):accountArtwork(part,headers[i]))storeBadgeAt(c,name,branch,x+CELL_PAD,(partTop+partBottom)/2,widths[i]-2*CELL_PAD);
                                         else drawCell(c,headers[i],vals.getString(i),cells.get(k).get(i),x,partTop,widths[i],partBottom-partTop,mixed?INK:color,null);
                                     }
                                 }
                             }else if(summaryArtwork(row,headers[i])){String name=categoryArtworkName(row),branch=retailerBranch(name,name);storeBadgeAt(c,name,branch,x+CELL_PAD,(top+cellBottom)/2,widths[i]-2*CELL_PAD);}
-                            else if(accountArtwork(row,headers[i])){captionSlot="口座";storeBadgeAt(c,row.optString("accountLogo"),row.optString("accountLogoBranch"),x+CELL_PAD,(top+cellBottom)/2,widths[i]-2*CELL_PAD);}
+                            else if(accountArtwork(row,headers[i])){storeBadgeAt(c,row.optString("accountLogo"),row.optString("accountLogoBranch"),x+CELL_PAD,(top+cellBottom)/2,widths[i]-2*CELL_PAD);}
                             else drawCell(c,headers[i],vals.getString(i),cells.get(r).get(i),x,top,widths[i],cellBottom-top,color,null);
                         }
-                        finally{captionRef="";captionSlot="";}
+                        finally{resetRowCaption();}
                         line(c,x,cellBottom,x+widths[i],cellBottom,RULE,.6f);
                     }
                     x+=widths[i];

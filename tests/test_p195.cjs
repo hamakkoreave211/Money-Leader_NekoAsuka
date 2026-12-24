@@ -1874,7 +1874,7 @@ console.log('PASS: v143 independent account/detail artwork, merchant removal onl
  assert.equal(run("accountLogoProjection(withLedgerCellLogo(v144bank,'bank:a',accountLogoSlot('りそな銀行'),''),'bank:a','りそな銀行').accountLogo"),undefined);
  assert.equal(run("shippingMemo(shippingMemo('送料【配送業者】（要確認）'))"),'送料【配送業者】（未確認）');
  const ship=run("detailLogoProjection(v144,'expense','日用品','entry:logo116-cash','送料【配送業者】（要確認）','モノタロウ')");
- assert.equal(ship.detailCellSlot,'shipping');assert.equal(ship.detailLogo,undefined);
+ assert.equal(ship.detailCellSlot,'detail:cell:i0');assert.equal(ship.detailLogo,undefined);
  assert.equal(run("detailLogoProjection(v144,'expense','日用品','entry:logo116-cash','送料【佐川急便】','モノタロウ').detailLogo"),'佐川急便');
  assert.equal(run("bankDisplayMemo({accountId:'a',kind:'expense',category:'現金振替',memo:'カード セブン-123456'})"),'出金（ATM）');
  assert.equal(run("bankDisplayMemo({accountId:'a',kind:'expense',category:'その他',memo:'カード 買物'})"),'カード 買物');
@@ -2021,7 +2021,7 @@ assert.equal(run('valid(a150)'),true);
 const snap150=JSON.stringify(c.a150);
 const g150=run("statementRange(a150,'2026-12','2026-12').books.find(b=>b.title==='現金出納帳').rows.filter(r=>r.editRef)");
 assert.equal(g150.length,3);
-assert.equal(g150[0].accountGroup,g150[1].accountGroup);assert.notEqual(g150[1].accountGroup,g150[2].accountGroup);assert.equal(g150[0].accountLogo,'PayPay');assert.equal(g150[1].accountLogo,'Amazon');assert.equal(g150[0].selectedCategoryLogo,'Amazon');
+assert.notEqual(g150[0].accountGroup,g150[1].accountGroup);assert.notEqual(g150[1].accountGroup,g150[2].accountGroup);assert.equal(g150[0].accountLogo,'PayPay');assert.equal(g150[1].accountLogo,'Amazon');assert.equal(g150[0].selectedCategoryLogo,'Amazon');
 assert.equal(g150[0].values[5],'¥100');assert.equal(g150[1].values[5],'¥200');
 assert.equal(JSON.stringify(c.a150),snap150);
 c.recovery150={schema:'aurelia-missing-entry-backup-v1',entries:[{id:'lost',date:'2026-12-19',kind:'expense',category:'趣味',memo:'模型（送料等込み・内訳未確認）',amount:2900,items:[{name:'模型（送料等込み・内訳未確認）',amount:2900}]}]};
@@ -2030,7 +2030,7 @@ assert.equal(run('missingEntryRestorePlan(missingEntryRestorePlan(a150,recovery1
 assert.equal(run("missingEntryRestorePlan({...a150,entries:[...a150.entries,{...recovery150.entries[0],id:'possible-duplicate'}]},recovery150).held.length"),1);
 const restored150=run("retainCurrentLogoSettings(a150,{...a150,ledgerCellLogos:[],categoryLogoSelections:[],ledgerLogoDefaults:[]})");
 assert.deepEqual(JSON.parse(JSON.stringify(restored150.ledgerCellLogos)),c.a150.ledgerCellLogos);assert.deepEqual(JSON.parse(JSON.stringify(restored150.categoryLogoSelections)),c.a150.categoryLogoSelections);assert.deepEqual(JSON.parse(JSON.stringify(restored150.ledgerLogoDefaults)),c.a150.ledgerLogoDefaults);
-console.log('PASS: v150 same day/account grouping across individual logos, category artwork and independent amounts; exact-ID safe recovery, ambiguous hold and current logo preservation');
+console.log('PASS: v150 same day/account group separates distinct logos, category artwork and independent amounts; exact-ID safe recovery, ambiguous hold and current logo preservation');
 
 // v151: display-only three-color grouping, plus category grouping nested inside each account/color run.
 c.r151=[
@@ -2140,7 +2140,7 @@ console.log('PASS: v151 same day/account and category groups separated by red ex
  b.cells.get('cashSettlement').checked=true;b.exec('confirm=()=>true');b.cells.get('form').onsubmit({preventDefault(){}});
  const changed=JSON.parse(b.exec('JSON.stringify(state)'));
  assert.equal(changed.entries[0].payment,'Uber Eats');assert.equal(changed.entries[0].cashSettlement,true);
- assert.deepEqual(changed.entries.slice(1),fixture.entries.slice(1));assert.deepEqual(changed.entries[0].items,fixture.entries[0].items);assert.equal(changed.entries[0].amount,2515);
+ assert.deepEqual(changed.entries.slice(1),fixture.entries.slice(1));assert.deepEqual(changed.entries[0].items,fixture.entries[0].items);assert.equal(changed.entries[0].store,fixture.entries[0].store);assert.equal(changed.entries[0].amount,2515);
  assert.equal(amountIn('現金出納帳'),'¥2,715');assert.equal(amountIn('電子決済帳'),'¥1,100');
  assert.equal(b.exec("statementRange(state,'2026-12-19','2026-12-19').expense"),3815);
  assert.equal(b.exec("electronicRows(state,'2026-12','Uber Eats').payments"),600);
@@ -2156,21 +2156,58 @@ console.log('PASS: v151 same day/account and category groups separated by red ex
  b.cells.get('cashSettlement').checked=false;b.cells.get('form').onsubmit({preventDefault(){}});
  assert.equal(amountIn('現金出納帳'),'¥200');assert.equal(amountIn('電子決済帳'),'¥3,615');
  assert.equal(b.exec('state.entries[0].cashSettlement'),undefined);
- // The default choice is one transaction, never bulk merely because a merchant key exists.
- b.exec("editLedgerCellLogo('entry:cash-platform','detail','合成商品A',logoIdentity('合成店舗'))");
+ // Individual selection never offers a bulk change option.
+ b.exec("editLedgerCellLogo('entry:cash-platform',detailExactSlot({cellId:'i1'}),'合成商品A',logoIdentity('合成店舗'))");
  const dialog=b.exec('document.body.children.at(-1)'),scope=dialog.querySelectorAll('select').find(x=>x['aria-label']==='変更範囲'),logo=dialog.querySelectorAll('select').find(x=>x['aria-label']==='ロゴマーク');
- assert.equal(scope.value,'one');logo.value='Amazon';dialog.querySelectorAll('button').find(x=>x.textContent==='保存').onclick();
- assert.equal(b.exec("ledgerCellLogoSelection(state,'entry:cash-platform','detail')"),'Amazon');
- assert.equal(b.exec("ledgerCellLogoSelection(state,'entry:electronic-platform','detail')"),undefined);
+ assert.equal(scope,undefined);logo.value='Amazon';dialog.querySelectorAll('button').find(x=>x.textContent==='保存').onclick();
+ assert.equal(b.exec("exactCellLogo(state,'entry:cash-platform','detail:cell:i1')"),'Amazon');
+ assert.equal(b.exec("exactCellLogo(state,'entry:electronic-platform','detail:cell:i1')"),undefined);
  assert.equal(b.exec("ledgerLogoDefault(state,logoIdentity('合成店舗'))"),undefined);
  assert.equal(b.exec("detailLogoProjection(state,'expense','食料品','entry:electronic-platform','合成購入B','合成店舗').detailLogo"),undefined);
- // Explicit bulk selection remains possible, but only after confirmation.
- b.exec("editLedgerCellLogo('entry:electronic-platform','detail','合成購入B',logoIdentity('合成店舗'))");
- const d2=b.exec('document.body.children.at(-1)'),s2=d2.querySelectorAll('select').find(x=>x['aria-label']==='変更範囲'),l2=d2.querySelectorAll('select').find(x=>x['aria-label']==='ロゴマーク'),save=d2.querySelectorAll('button').find(x=>x.textContent==='保存');
- s2.value='all';s2.onchange();l2.value='PayPay';b.exec('confirm=()=>false');save.onclick();assert.equal(b.exec("ledgerLogoDefault(state,logoIdentity('合成店舗'))"),undefined);
- b.exec('confirm=()=>true');save.onclick();
- assert.equal(b.exec("ledgerLogoDefault(state,logoIdentity('合成店舗'))"),'PayPay');
- assert.equal(b.exec("ledgerCellLogoSelection(state,'entry:cash-platform','detail')"),'Amazon');
  assert(b.exec('valid(state)'));assert.equal(b.exec("statementRange(state,'2026-12-19','2026-12-19').expense"),3815);
- console.log('PASS v162: individual settlement edit, mixed same-store payments, preserved purchase channel/items, no amount change, isolated logo selection and deliberate bulk confirmation');
+ console.log('PASS v162: individual settlement edit, mixed same-store payments, preserved purchase channel/items, no amount change, isolated logo selection without bulk options');
 }
+// v164: repeated product names, same merchant/date and different columns remain independent.
+{
+ const fixture={version:1,opening:10000,entries:[
+  {id:'cell-164-a',date:'2026-12-19',kind:'expense',category:'食料品',memo:'同一品名',store:'マクドナルド北野田駅東口店',amount:300,items:[{name:'同一品名',category:'食料品',amount:100},{name:'同一品名',category:'食料品',amount:200}]},
+  {id:'cell-164-b',date:'2026-12-19',kind:'expense',category:'食料品',memo:'同一品名',store:'マクドナルド北野田駅東口店',amount:400,items:[{name:'同一品名',category:'食料品',amount:400}]},
+  {id:'cell-164-c',date:'2026-12-19',kind:'expense',category:'趣味',memo:'同一品名',store:'ホビーセンターカトー',amount:500,payment:'PayPay'}
+ ]};
+ c.fixture164=fixture;
+ c.iso164=run(`(()=>{
+  let s=fixture164,ref='entry:cell-164-a',rows=ledgerProductRows(s.entries[0],s),a=rows[0],b=rows[1];
+  s=withExactCellLogo(s,ref,detailExactSlot(a),'Amazon');
+  s=withExactCellLogo(s,ref,detailExactSlot(b),'PayPay');
+  s=withExactCellLogo(s,ref,categoryExactSlot(b),'Google Play');
+  s=withExactCellLogo(s,ref,accountExactSlot('現金',a),'りそな銀行');
+  s=withExactCellText(s,ref,detailExactSlot(a),'この行のみ');
+  s=withLogoCaption(s,'Amazon','オンライン',{ref,slot:detailExactSlot(a)},'個別店舗');
+  return s
+ })()`);
+ const book=run("statementRange(iso164,'2026-12-19','2026-12-19').books.find(b=>b.title==='現金出納帳')");
+ const r=book.rows.filter(x=>x.editRef?.startsWith('entry:cell-164-'));
+ assert.deepEqual(Array.from(r.map(x=>x.detailLogo)),['Amazon','PayPay','マクドナルド']);
+ assert.deepEqual(Array.from(r.map(x=>x.accountLogo)),['りそな銀行',undefined,undefined]);
+ assert.deepEqual(Array.from(r.map(x=>x.selectedCategoryLogo)),['','Google Play','']);
+ assert.equal(r[0].detailText,'（この行のみ）');assert(r[1].detailText.includes('同一品名'));assert(r[2].detailText.includes('同一品名'));
+ assert.notEqual(r[0].detailLogoSlot,r[1].detailLogoSlot);assert.notEqual(r[0].accountLogoSlot,r[1].accountLogoSlot);assert.notEqual(r[0].categoryLogoSlot,r[1].categoryLogoSlot);
+ assert.equal(run("logoCaptionValue(iso164,'Amazon','オンライン',{ref:'entry:cell-164-a',slot:'detail:cell:i1'})"),'個別店舗');
+ assert.equal(run("logoCaptionValue(iso164,'Amazon','オンライン',{ref:'entry:cell-164-a',slot:'detail:cell:i2'})"),'オンライン');
+ assert.equal(run("JSON.stringify(iso164.entries)"),run("JSON.stringify(fixture164.entries)"));
+ c.renamed164=run("updateProductRow(iso164,'entry:cell-164-a',ledgerProductRows(iso164.entries[0],iso164)[0],{name:'変更品名',category:'食料品',amount:100})");
+ const renamed=run("statementRange(renamed164,'2026-12-19','2026-12-19').books.find(b=>b.title==='現金出納帳').rows.filter(x=>x.editRef?.startsWith('entry:cell-164-'))");
+ assert.deepEqual(Array.from(renamed.map(x=>x.detailLogo)),['Amazon','PayPay','マクドナルド']);assert(renamed[0].detailText.includes('変更品名'));
+ assert.equal(renamed[1].detailText,r[1].detailText);assert.equal(renamed[2].detailText,r[2].detailText);
+ assert.equal(run("statementRange(renamed164,'2026-12-19','2026-12-19').expense"),1200);
+ assert.equal(run("valid(JSON.parse(JSON.stringify(renamed164)))"),true);
+ assert.equal(run("selectedCategoryArtwork(withLedgerLogoDefault(iso164,'category-summary-only:食料品','Amazon'),'entry:cell-164-a','expense','食料品',{cellId:'i1'})"),'');
+ assert.equal(run("summaryCategoryLogo(withLedgerLogoDefault(iso164,'category-summary-only:食料品','Amazon'),'食料品')"),'Amazon');
+ // New exact logo writes do not propagate through old confirmed-source links.
+ c.link164=run("withExactCellLogo(v146learn,'entry:link-e146',detailExactSlot(null),'Amazon')");
+ assert.equal(run("exactCellLogo(link164,'bank:link-b146',detailExactSlot(null))"),undefined);
+ assert.equal(run("exactCellLogo(link164,'entry:unrelated-e146',detailExactSlot(null))"),undefined);
+ // Deleting a preceding item in the full editor keeps the surviving item's original ID.
+ console.log('PASS v164: three independent cells, identical products, same store, unrelated refs, caption, rename, totals and old link isolation');
+}
+
