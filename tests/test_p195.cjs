@@ -591,7 +591,7 @@ c.group44={version:1,opening:1000,entries:[{id:'a',date:'2026-12-03',kind:'expen
 const group44=run("statementData(group44,'2026-12').books.find(b=>b.title==='現金出納帳')");
 assert.equal(group44.rows[0].group,group44.rows[1].group);assert.equal(group44.rows[0].categoryGroup,group44.rows[1].categoryGroup);assert.notEqual(group44.rows[0].group,group44.rows[2].group);
 c.book44=group44;const table44=run('statementBookTable(book44)').querySelectorAll('table')[0];
-assert.equal(table44.children[1].children[0].rowSpan,3);assert.equal(table44.children[1].children[2].rowSpan,undefined);assert.equal(table44.children[1].children[5].textContent,'¥100');assert.equal(table44.children[2].children[3].textContent,'¥50');assert.equal(table44.children.at(-2).children[0].colSpan,4);
+assert.equal(table44.children[1].children[0].rowSpan,3);assert.equal(table44.children[1].children[2].rowSpan,3);assert.equal(table44.children[1].children[5].textContent,'¥100');assert.equal(table44.children[2].children[2].textContent,'¥50');assert.equal(table44.children.at(-2).children[0].colSpan,4);
 assert.equal(run('bookFooterLabelSpan(purchaseHistoryHeaders)'),3);
 store.set('aurelia_authorized_logos_v1',JSON.stringify({'モノタロウ':'data:image/png;base64,AAAA','unknown':'data:image/png;base64,BBBB'}));
 assert.equal(run("merchantPlate('モノタロウ').querySelector('img').tagName"),'IMG');assert.equal(run("Object.keys(logoCache()).length"),1);
@@ -1959,7 +1959,7 @@ console.log('PASS: v147 exact item amounts, separate unknown total, approved pro
  assert.deepEqual(Array.from(run('nameOnly149.entries[0].items.map(x=>x.amount)')),[100,null,null]);
 }
 console.log('PASS: v149 restored inclusive KATO-shaped payment, two projected rows, blank shipping, independent edit, preserved 2900 total and original memo, no auto overwrite');
-// v150: account identity and full date, not per-row artwork/flow; preserve original data.
+// v150/v151: account identity and full date, not per-row artwork; preserve original data.
 c.a150={version:1,opening:10000,entries:[{id:'one',date:'2026-12-19',kind:'expense',category:'食料品',memo:'A',amount:100},{id:'two',date:'2026-12-19',kind:'expense',category:'趣味',memo:'B',amount:200},{id:'three',date:'2026-12-20',kind:'expense',category:'趣味',memo:'C',amount:300}],ledgerCellLogos:[{ref:'entry:one',slot:'account:現金',brand:'PayPay'},{ref:'entry:two',slot:'account:現金',brand:'Amazon'}],categoryLogoSelections:[{ref:'entry:one',kind:'expense',category:'食料品',brand:'Amazon'}],ledgerLogoDefaults:[{key:'category-summary:趣味',brand:'PayPay'}]};
 assert.equal(run('valid(a150)'),true);
 const snap150=JSON.stringify(c.a150);
@@ -1975,3 +1975,32 @@ assert.equal(run("missingEntryRestorePlan({...a150,entries:[...a150.entries,{...
 const restored150=run("retainCurrentLogoSettings(a150,{...a150,ledgerCellLogos:[],categoryLogoSelections:[],ledgerLogoDefaults:[]})");
 assert.deepEqual(JSON.parse(JSON.stringify(restored150.ledgerCellLogos)),c.a150.ledgerCellLogos);assert.deepEqual(JSON.parse(JSON.stringify(restored150.categoryLogoSelections)),c.a150.categoryLogoSelections);assert.deepEqual(JSON.parse(JSON.stringify(restored150.ledgerLogoDefaults)),c.a150.ledgerLogoDefaults);
 console.log('PASS: v150 same day/account grouping across individual logos, category artwork and independent amounts; exact-ID safe recovery, ambiguous hold and current logo preservation');
+
+// v151: display-only three-color grouping, plus category grouping nested inside each account/color run.
+c.r151=[
+ {date:'2026-12-21',kind:'expense',values:['12月21日','現金','食料品','A','','¥101']},
+ {date:'2026-12-21',kind:'expense',values:['12月21日','現金','食料品','B','','¥102']},
+ {date:'2026-12-21',kind:'expense',values:['12月21日','現金','趣味','C','','¥103']},
+ {date:'2026-12-21',kind:'income',values:['12月21日','現金','趣味','D','¥201','']},
+ {date:'2026-12-21',kind:'income',values:['12月21日','現金','趣味','E','¥202','']},
+ {date:'2026-12-21',kind:'expense',green:true,values:['12月21日','現金','口座間振替','F','','¥300']},
+ {date:'2026-12-21',kind:'income',excluded:true,values:['12月21日','現金','口座間振替','G','¥300','']},
+ {date:'2026-12-21',kind:'reward',values:['12月21日','現金','ポイント還元','H','¥5','']},
+ {date:'2026-12-21',kind:'expense',values:['12月21日','現金','食料品','I','','¥104']},
+ {date:'2026-12-22',kind:'expense',values:['12月22日','現金','食料品','J','','¥105']}
+];
+const snapshot151=JSON.stringify(c.r151);
+const result151=run("dayAccountGroupRows(a150,['日付','口座','勘定科目','内訳','入金','出金'],r151)");
+assert.equal(result151.map(r=>r.accountGroupColor).join(','),'red,red,red,blue,blue,green,green,green,red,red');
+assert.equal(result151.map(r=>r.accountGroup).join(','),'account-day-1,account-day-1,account-day-1,account-day-2,account-day-2,account-day-3,account-day-3,account-day-3,account-day-4,account-day-5');
+assert.equal(result151.map(r=>r.dayCategoryGroup).join(','),'category-day-1,category-day-1,category-day-2,category-day-3,category-day-3,category-day-4,category-day-4,category-day-5,category-day-6,category-day-7');
+assert.equal(JSON.stringify(c.r151),snapshot151);
+assert.equal(JSON.stringify(result151.map(r=>r.values)),JSON.stringify(c.r151.map(r=>r.values)));
+c.g151=result151;
+assert.equal(run("ledgerGroupSpan(g151,0,'accountGroup')"),3);
+assert.equal(run("ledgerGroupSpan(g151,3,'accountGroup')"),2);
+assert.equal(run("ledgerGroupSpan(g151,5,'accountGroup')"),3);
+assert.equal(run("ledgerGroupSpan(g151,0,'dayCategoryGroup')"),2);
+assert.equal(run("ledgerGroupSpan(g151,5,'dayCategoryGroup')"),2);
+assert.match(brandsNative,/dayCategoryGroup/);
+console.log('PASS: v151 same day/account and category groups separated by red expense, blue income and green actual; green takes precedence, original entries and amounts unchanged');

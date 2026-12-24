@@ -173,6 +173,26 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(lines150.map(r=>r.cells[r.cells.length-1].textContent).join('|')==='¥101|¥202','independent expense amounts');
    shared150.click();const pick150=document.querySelector('dialog[open]');check(pick150.textContent.includes('検証品A')&&pick150.textContent.includes('検証品B'),'merged account editor lets user choose original transaction');
    [...pick150.querySelectorAll('button')].find(b=>b.textContent==='取消').click();state=before150;
+   // v151: same account and category merge only within the same flow color.
+   const before151=state,aa151={id:'flow-a',date:'2026-12-22',kind:'expense',category:'食料品',memo:'食品A',amount:101},bb151={id:'flow-b',date:'2026-12-22',kind:'expense',category:'食料品',memo:'食品B',amount:102},cc151={id:'flow-c',date:'2026-12-22',kind:'income',category:'その他',memo:'収入A',amount:201};
+   state={...state,entries:[aa151,bb151,cc151],categoryLogoSelections:[{ref:'entry:flow-a',kind:'expense',category:'食料品',brand:'PayPay'},{ref:'entry:flow-b',kind:'expense',category:'食料品',brand:'Amazon'}]};
+   const h151=['日付','口座','勘定科目','内訳','入金','出金'],rr151=[
+     {date:aa151.date,kind:'expense',editRef:'entry:flow-a',values:['12月22日','現金','食料品','食品A','','¥101']},
+     {date:bb151.date,kind:'expense',editRef:'entry:flow-b',values:['12月22日','現金','食料品','食品B','','¥102']},
+     {date:cc151.date,kind:'income',editRef:'entry:flow-c',values:['12月22日','現金','その他','収入A','¥201','']},
+     {date:cc151.date,kind:'income',values:['12月22日','現金','その他','収入B','¥202','']},
+     {date:cc151.date,kind:'income',excluded:true,values:['12月22日','現金','口座間振替','振替A','¥300','']},
+     {date:cc151.date,kind:'expense',excluded:true,values:['12月22日','現金','口座間振替','振替B','','¥300']}
+   ];
+   const rows151=[...statementBookTable({title:'現金出納帳',headers:h151,rows:dayAccountGroupRows(state,h151,rr151)}).querySelectorAll('tr')].slice(1);
+   check([0,2,4].every(i=>rows151[i].querySelector('.account-cell').rowSpan===2&&rows151[i].querySelector('.category-cell').rowSpan===2),'three separately merged account and category color groups');
+   check([1,3,5].every(i=>!rows151[i].querySelector('.account-cell')&&!rows151[i].querySelector('.category-cell')),'no repeated merged cells');
+   check(rows151[0].classList.contains('entry-expense')&&rows151[2].classList.contains('entry-income')&&rows151[4].classList.contains('entry-excluded')&&rows151[5].classList.contains('entry-excluded'),'all three original color classifications preserved');
+   check(rows151.map(r=>r.cells[r.cells.length-1].textContent).join('|')==='¥101|¥102||||¥300','separate amounts unchanged');
+   const cat151=rows151[0].querySelector('.category-cell');
+   check(cat151.querySelector('img[alt="PayPay"]')&&cat151.querySelector('img[alt="Amazon"]'),'distinct category logos stay visible');
+   cat151.click();const pick151=document.querySelector('dialog[open]');check(pick151.textContent.includes('食品A')&&pick151.textContent.includes('食品B'),'each original category remains editable');
+   [...pick151.querySelectorAll('button')].find(b=>b.textContent==='取消').click();state=before151;
    const prev149=state,restored149={id:'restore-ui-149',date:'2026-12-19',kind:'expense',category:'趣味',memo:'模型（送料等込み・内訳未確認）',store:'ホビーセンターカトー',amount:2900,items:[{name:'模型（送料等込み・内訳未確認）',amount:2900}]};
    state={...state,entries:[restored149]};
    const render149=()=>statementBookTable(statementRange(state,'2026-12','2026-12').books.find(b=>b.title==='現金出納帳'));
