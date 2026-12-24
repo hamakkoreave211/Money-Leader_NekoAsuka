@@ -2124,3 +2124,53 @@ console.log('PASS: v151 same day/account and category groups separated by red ex
  assert.equal(failed.open,true);
  console.log('PASS v155: ordinary backup preview, current ID preservation, independent cash-only recovery, duplicate/link holds, explicit selected rows, original categories/items, per-ID settings, one P increment, replay and stale preview guard');
 }
+
+// v162: distinguish purchase channel from settlement, and avoid cross-transaction logo leakage.
+{
+ const fixture={version:1,opening:10000,dataRevision:300,entries:[
+  {id:'cash-platform',date:'2026-12-19',kind:'expense',category:'食料品',memo:'合成購入A',store:'合成店舗',payment:'Uber Eats',amount:2515,items:[{name:'合成商品A',amount:2515,category:'食料品'}]},
+  {id:'electronic-platform',date:'2026-12-19',kind:'expense',category:'食料品',memo:'合成購入B',store:'合成店舗',payment:'Uber Eats',amount:600},
+  {id:'paypay',date:'2026-12-19',kind:'expense',category:'食料品',memo:'合成購入C',store:'合成店舗',payment:'PayPay',amount:500},
+  {id:'direct-cash',date:'2026-12-19',kind:'expense',category:'食料品',memo:'合成購入D',store:'合成店舗',amount:200}
+ ],bankAccounts:[],bankEntries:[],orders:[]};
+ const b=bootStored141(JSON.stringify(fixture));assert(b.exec('valid(state)'));
+ const amountIn=title=>b.exec("statementRange(state,'2026-12-19','2026-12-19').books.find(b=>b.title==="+JSON.stringify(title)+").rows.find(r=>r.kind==='total').values[5]");
+ const before=b.exec('JSON.stringify(state)');assert.equal(amountIn('現金出納帳'),'¥200');assert.equal(amountIn('電子決済帳'),'¥3,615');
+ b.exec("openEdit(state.entries[0])");assert(!b.cells.get('cashSettlementField').hidden);assert(!b.cells.get('cashSettlement').checked);
+ b.cells.get('cashSettlement').checked=true;b.exec('confirm=()=>true');b.cells.get('form').onsubmit({preventDefault(){}});
+ const changed=JSON.parse(b.exec('JSON.stringify(state)'));
+ assert.equal(changed.entries[0].payment,'Uber Eats');assert.equal(changed.entries[0].cashSettlement,true);
+ assert.deepEqual(changed.entries.slice(1),fixture.entries.slice(1));assert.deepEqual(changed.entries[0].items,fixture.entries[0].items);assert.equal(changed.entries[0].amount,2515);
+ assert.equal(amountIn('現金出納帳'),'¥2,715');assert.equal(amountIn('電子決済帳'),'¥1,100');
+ assert.equal(b.exec("statementRange(state,'2026-12-19','2026-12-19').expense"),3815);
+ assert.equal(b.exec("electronicRows(state,'2026-12','Uber Eats').payments"),600);
+ assert.equal(b.exec("paymentOf(state.entries[0])"),'Uber Eats');
+ assert.equal(b.exec("actualPaymentOf(state.entries[0])"),'');
+ assert(b.exec("purchaseHistoryBook(state,'2026-12').rows.some(r=>r.editRef==='entry:cash-platform'||r.values.some(v=>String(v).includes('合成購入A')))"));
+ // Reopening another transaction must not carry the checkbox.
+ b.exec("openEdit(state.entries[1])");assert(!b.cells.get('cashSettlement').checked);
+ b.exec("openEdit(state.entries[2])");assert(b.cells.get('cashSettlementField').hidden);
+ b.exec("openEdit(state.entries[0])");assert(b.cells.get('cashSettlement').checked);
+ const after=b.exec('JSON.stringify(state)');assert.notEqual(after,before);
+ // A real purchase can be reversed by the user without modifying any other row.
+ b.cells.get('cashSettlement').checked=false;b.cells.get('form').onsubmit({preventDefault(){}});
+ assert.equal(amountIn('現金出納帳'),'¥200');assert.equal(amountIn('電子決済帳'),'¥3,615');
+ assert.equal(b.exec('state.entries[0].cashSettlement'),undefined);
+ // The default choice is one transaction, never bulk merely because a merchant key exists.
+ b.exec("editLedgerCellLogo('entry:cash-platform','detail','合成商品A',logoIdentity('合成店舗'))");
+ const dialog=b.exec('document.body.children.at(-1)'),scope=dialog.querySelectorAll('select').find(x=>x['aria-label']==='変更範囲'),logo=dialog.querySelectorAll('select').find(x=>x['aria-label']==='ロゴマーク');
+ assert.equal(scope.value,'one');logo.value='Amazon';dialog.querySelectorAll('button').find(x=>x.textContent==='保存').onclick();
+ assert.equal(b.exec("ledgerCellLogoSelection(state,'entry:cash-platform','detail')"),'Amazon');
+ assert.equal(b.exec("ledgerCellLogoSelection(state,'entry:electronic-platform','detail')"),undefined);
+ assert.equal(b.exec("ledgerLogoDefault(state,logoIdentity('合成店舗'))"),undefined);
+ assert.equal(b.exec("detailLogoProjection(state,'expense','食料品','entry:electronic-platform','合成購入B','合成店舗').detailLogo"),undefined);
+ // Explicit bulk selection remains possible, but only after confirmation.
+ b.exec("editLedgerCellLogo('entry:electronic-platform','detail','合成購入B',logoIdentity('合成店舗'))");
+ const d2=b.exec('document.body.children.at(-1)'),s2=d2.querySelectorAll('select').find(x=>x['aria-label']==='変更範囲'),l2=d2.querySelectorAll('select').find(x=>x['aria-label']==='ロゴマーク'),save=d2.querySelectorAll('button').find(x=>x.textContent==='保存');
+ s2.value='all';s2.onchange();l2.value='PayPay';b.exec('confirm=()=>false');save.onclick();assert.equal(b.exec("ledgerLogoDefault(state,logoIdentity('合成店舗'))"),undefined);
+ b.exec('confirm=()=>true');save.onclick();
+ assert.equal(b.exec("ledgerLogoDefault(state,logoIdentity('合成店舗'))"),'PayPay');
+ assert.equal(b.exec("ledgerCellLogoSelection(state,'entry:cash-platform','detail')"),'Amazon');
+ assert(b.exec('valid(state)'));assert.equal(b.exec("statementRange(state,'2026-12-19','2026-12-19').expense"),3815);
+ console.log('PASS v162: individual settlement edit, mixed same-store payments, preserved purchase channel/items, no amount change, isolated logo selection and deliberate bulk confirmation');
+}
