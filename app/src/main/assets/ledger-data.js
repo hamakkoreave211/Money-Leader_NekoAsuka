@@ -141,10 +141,12 @@ function imageCorrection(stage,r){
  if(!unchanged)rows[rows.indexOf(old)]=next;
  return {table,value:next,before:old,result:unchanged?'登録済み':'内訳・照合情報を訂正',candidate:false,evidence:r.evidence};
 }
-function prepare(state,packet){
+function prepare(state,packet,manualCorrection){
  if(!obj(packet)||packet.schema!==schema||!key(packet.batchId)||!Array.isArray(packet.rows)||!packet.rows.length||packet.rows.length>limit)fail('明細差分ファイルの形式が不正です。');
- const ids=new Set,stage={...state},lines=[];
- for(const k of ['entries','bankEntries','orders','supportPlans'])stage[k]=[...(state[k]||[])];
+ const correctionOnly=packet.rows.some(r=>r?.type==='transaction-correction');
+ if(correctionOnly&&(typeof manualCorrection!=='function'||packet.rows.length>100||packet.rows.some(r=>r?.type!=='transaction-correction')))fail('既存取引の訂正は訂正専用ファイルを手動で確認・登録してください。');
+ const ids=new Set,targets=new Set,lines=[];let stage={...state};
+ if(!correctionOnly)for(const k of ['entries','bankEntries','orders','supportPlans'])stage[k]=[...(state[k]||[])];
  if(!PayPay.valid(state.paypayTransactions))fail('既存PayPay明細が不正です。');
  if(!validPurchases(state.purchaseRecords))fail('既存購入履歴が不正です。');
  if(state.walletStarts||packet.rows.some(r=>r?.type==='wallet-start'))stage.walletStarts=[...(state.walletStarts||[])];
@@ -158,6 +160,10 @@ function prepare(state,packet){
  }
  for(const r of packet.rows){
   if(!obj(r)||!key(r.id)||ids.has(r.id))fail('明細IDが不正または重複しています。');ids.add(r.id);
+  if(r.type==='transaction-correction'){
+   if(targets.has(r.targetRef))fail('同じ取引の訂正は1ファイルにつき1件です。');targets.add(r.targetRef);
+   const result=manualCorrection(stage,r);stage=result.next;lines.push(result.line);continue;
+  }
   if(['cash-cod-breakdown-correction','purchase-detail-correction','notification-cod-correction'].includes(r.type)){lines.push(imageCorrection(stage,r));continue}
   if(['cash-description-correction','purchase-status-correction'].includes(r.type)){lines.push(descriptionCorrection(stage,r));continue}
   const t=typed(r,packet.batchId);
@@ -197,9 +203,9 @@ function prepare(state,packet){
  const refs=new Set();for(const r of stage.purchaseRecords||[])for(const ref of r.links){if(refs.has(ref))fail('購入履歴と取引の照合先が重複しています。');refs.add(ref)}
  if(!PayPay.valid(stage.paypayTransactions))fail('PayPayの保存件数が上限を超えています。');
  if(!notifications().validRecords(stage.notificationRecords))fail('通知参考明細の保存形式が不正、または保存件数が上限を超えています。');
- const changes=lines.filter(x=>x.result==='追加'||x.result==='不足情報を追加'||x.result==='内訳・照合情報を訂正').length;
+ const changes=lines.filter(x=>x.result==='追加'||x.result==='不足情報を追加'||x.result==='内訳・照合情報を訂正'||x.result==='勘定科目・内訳を訂正').length;
  if(changes){stage.ledgerDataImports={...batches,[packet.batchId]:true};}
- return {next:changes?stage:state,lines,changes,repeat:false};
+ return {next:changes?stage:state,lines,changes,repeat:false,correctionOnly};
 }
 return {schema,prepare,validPurchases};
 });
