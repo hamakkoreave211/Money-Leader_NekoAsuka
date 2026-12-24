@@ -116,6 +116,19 @@ const dir=path.resolve(__dirname,'../app/src/main/assets'),temp=path.join(dir,'.
    check(valid(JSON.parse(JSON.stringify(state))),'logo metadata valid in JSON backup');
    const logoTestEntry={id:'logo-ui-test-116',date:'2026-12-20',kind:'expense',category:'日用品',memo:'工具',store:'モノタロウ',amount:123};
    state={...state,entries:[...state.entries,logoTestEntry]};
+   // v163: real layout at 360px viewport; a checkbox sits to the left of its label.
+   const cashUiOriginal=state;const cashUiEntry={...logoTestEntry,payment:'Uber Eats',cashSettlement:true};state={...state,entries:state.entries.map(e=>e.id===cashUiEntry.id?cashUiEntry:e)};
+   const cashUiState=JSON.stringify(state);
+   openEdit(cashUiEntry);
+   const cashField=$('cashSettlementField'),cashCheck=$('cashSettlement'),cashLabel=cashField.querySelector('label'),cashText=cashLabel.querySelector('span');
+   const cr=cashCheck.getBoundingClientRect(),lr=cashLabel.getBoundingClientRect(),tr=cashText.getBoundingClientRect();
+   check(!cashField.hidden&&cashCheck.checked&&getComputedStyle(cashLabel).display==='flex','cash option visible, checked, horizontal flex');
+   check(cr.width>=18&&cr.width<=22&&cr.height>=18&&cr.height<=22,'compact checkbox dimensions');
+   check(cr.right<tr.left&&Math.abs((cr.top+cr.bottom-tr.top-tr.bottom)/2)<2,'cash checkbox left of vertically centered text');
+   check(lr.height>=44&&cr.left-lr.left>=8&&tr.right<=lr.right&&tr.height<32,'cash option tap target and one-line text fit at mobile width');
+   cashText.click();check(!cashCheck.checked,'text click toggles checkbox');cashText.click();check(cashCheck.checked,'text click restores checkbox');
+   $('payment').value='PayPay';$('payment').dispatchEvent(new Event('change'));check(cashField.hidden&&getComputedStyle(cashField).display==='none','non-purchase payment hides cash option');
+   $('editor').close();check(JSON.stringify(state)===cashUiState,'layout and unsaved toggles do not modify ledger');state=cashUiOriginal;
    openEdit(logoTestEntry);
    const logoSelectEl=$('transactionLogoFields').querySelector('select');
    check(!!logoSelectEl&&[...logoSelectEl.options].some(o=>o.value==='Amazon')&&[...logoSelectEl.options].some(o=>o.value==='モノタロウ'),'transaction selector lists registered logos');
