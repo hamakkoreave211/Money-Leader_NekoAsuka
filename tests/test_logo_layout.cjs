@@ -9,6 +9,12 @@ const script=`<script>
 (async()=>{
  const result=document.createElement('pre');result.id='logo-test-result';document.body.append(result);
  try {
+ // Real WebView-equivalent PNG decode for an actual browser-created image.
+ const logoCanvas=document.createElement('canvas');logoCanvas.width=32;logoCanvas.height=16;
+ logoCanvas.getContext('2d').fillRect(0,0,32,16);
+ const candidate=logoCanvas.toDataURL('image/png');
+ const decoded=await checkLogoImageBackup(JSON.stringify({schema:LOGO_BACKUP_SCHEMA,images:{PayPay:candidate}}));
+ if(decoded.PayPay!==candidate)throw Error('Image backup round trip failed');
  const fixture=document.createElement('section');fixture.id='test-logo-fixture';fixture.style.cssText='width:340px;padding:4px;margin:10px auto;background:#fff';
  const scroll=document.createElement('div');scroll.className='ledger-scroll';const table=document.createElement('table');table.className='ledger-table';table.style.width='100%';fixture.append(scroll);scroll.append(table);document.body.append(fixture);
  for(const name of Object.keys(builtinLogoFiles)) {

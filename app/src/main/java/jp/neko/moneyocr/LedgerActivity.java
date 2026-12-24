@@ -261,6 +261,9 @@ public final class LedgerActivity extends Activity {
                     runChatLink(id,reply,null,"chatSyncDisconnect".equals(type));break;
                 case "restore": startRestore(id,reply);break;
                 case "backup": startBackup(id, msg.optString("data"), reply); break;
+                case "logoBackupExport":
+                    if(!(msg.opt("data") instanceof String)||msg.optString("data").getBytes(StandardCharsets.UTF_8).length>1105000){error(reply,id,"ロゴ画像バックアップの形式・容量が不正です。");break;}
+                    startBackup(id,msg.optString("data"),reply,"Aurelia Ledger【ロゴ画像バックアップ】.json");break;
                 case "restoreCheckpointSave": case "restoreCheckpointRead":
                     runRestoreCheckpoint(id,type,msg.optJSONObject("data"),reply);break;
                 case "restoreCheckpointExport":
