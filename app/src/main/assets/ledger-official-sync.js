@@ -8,7 +8,7 @@
  if(typeof module==='object'&&module.exports)module.exports=api;else root.LedgerOfficialSync=api;
 })(globalThis,Bank=>{
 'use strict';
-const SCHEMA='ledger.official-bank.v1',providers=new Set(['resona','yucho']),MAX=2000;
+const SCHEMA='ledger.official-bank.v1',providers=new Set(['resona']),MAX=2000;
 const reject=()=>{throw Error('公式API用の内部明細形式・残高連続性が不正です。')};
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const keys=(v,k)=>obj(v)&&Object.keys(v).length===k.length&&k.every(x=>Object.hasOwn(v,x));

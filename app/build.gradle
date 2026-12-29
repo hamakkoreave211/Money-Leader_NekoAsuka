@@ -4,22 +4,27 @@ plugins {
 android {
     namespace 'jp.neko.moneyocr'
     compileSdk 35
-    ndkVersion '27.2.12479018'
-    externalNativeBuild {
-        cmake {
-            path file('src/main/cpp/CMakeLists.txt')
-            version '3.22.1'
+    if (!project.hasProperty('ledgerPrebuiltNative')) {
+        ndkVersion '27.2.12479018'
+        externalNativeBuild {
+            cmake {
+                path file('src/main/cpp/CMakeLists.txt')
+                version '3.22.1'
+            }
         }
+    } else {
+        sourceSets.main.jniLibs.srcDirs = ['src/prebuilt/jniLibs']
+        packaging { jniLibs.keepDebugSymbols += ['**/libledger_native.so'] }
     }
     defaultConfig {
         applicationId 'jp.neko.moneyledger.v2'
         minSdk 28
         targetSdk 34
         testInstrumentationRunner 'jp.neko.moneyocr.PdfSmokeInstrumentation'
-        versionCode 166
-        versionName '1.0.166'
-        externalNativeBuild {
-            cmake { arguments '-DANDROID_STL=none' }
+        versionCode 167
+        versionName '1.0.167'
+        if (!project.hasProperty('ledgerPrebuiltNative')) {
+            externalNativeBuild { cmake { arguments '-DANDROID_STL=none' } }
         }
     }
     buildTypes {
